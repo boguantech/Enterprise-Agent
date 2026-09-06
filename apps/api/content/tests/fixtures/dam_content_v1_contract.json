@@ -1,0 +1,192 @@
+{
+  "contract_version": "dam-content.v1",
+  "content_api_prefix": "/api/v1",
+  "dam_api_prefix": "/api/v1/dam/{workspace_id}",
+  "consumer_operations": {
+    "D-01": {
+      "method": "POST",
+      "path": "/api/v1/dam/{workspace_id}/review-tasks",
+      "write": true
+    },
+    "D-02": {
+      "method": "GET",
+      "path": "/api/v1/dam/{workspace_id}/review-tasks/{task_id}",
+      "write": false
+    },
+    "D-03": {
+      "method": "GET",
+      "path": "/api/v1/dam/{workspace_id}/media",
+      "write": false
+    },
+    "D-04": {
+      "method": "GET",
+      "path": "/api/v1/dam/{workspace_id}/media/{media_id}",
+      "write": false
+    },
+    "D-05": {
+      "method": "GET",
+      "path": "/api/v1/dam/{workspace_id}/media/{media_id}/download",
+      "write": false
+    },
+    "D-06": {
+      "method": "GET",
+      "path": "/api/v1/dam/{workspace_id}/videos",
+      "write": false
+    },
+    "D-07": {
+      "method": "GET",
+      "path": "/api/v1/dam/{workspace_id}/videos/{video_id}",
+      "write": false
+    },
+    "D-08": {
+      "method": "GET",
+      "path": "/api/v1/dam/{workspace_id}/videos/{video_id}/download",
+      "write": false
+    }
+  },
+  "provider_operations": {
+    "C-01": {
+      "method": "POST",
+      "path": "/api/v1/publish/callback",
+      "write": true
+    },
+    "C-02": {
+      "method": "POST",
+      "path": "/api/v1/integrations/dam/events",
+      "write": true
+    },
+    "C-03": {
+      "method": "GET",
+      "path": "/api/v1/publish/jobs/{publishing_job_id}",
+      "write": false
+    },
+    "C-04": {
+      "method": "GET",
+      "path": "/api/v1/publish/jobs",
+      "write": false
+    }
+  },
+  "required_headers": [
+    "X-Service-Id",
+    "X-Key-Id",
+    "X-Timestamp",
+    "X-Nonce",
+    "X-Content-Signature",
+    "X-Correlation-Id"
+  ],
+  "write_required_headers": [
+    "Idempotency-Key"
+  ],
+  "enums": {
+    "actor_type": [
+      "user",
+      "service"
+    ],
+    "approval_callback": [
+      "approved",
+      "rejected"
+    ],
+    "content_approval": [
+      "pending",
+      "confirmed",
+      "rejected"
+    ],
+    "content_review": [
+      "queued",
+      "delivered",
+      "failed"
+    ],
+    "media_availability": [
+      "available",
+      "unavailable",
+      "deleted"
+    ],
+    "review_task": [
+      "pending_review",
+      "approved",
+      "rejected"
+    ],
+    "target_type": [
+      "proposal",
+      "script"
+    ],
+    "video_review": [
+      "pending_review",
+      "approved",
+      "rejected"
+    ]
+  },
+  "lifecycle_events": [
+    "media.availability_changed",
+    "media.deleted",
+    "media.tags_changed",
+    "video.availability_changed",
+    "video.review_changed",
+    "video.deleted"
+  ],
+  "error_codes": {
+    "IDEMPOTENCY_PAYLOAD_CONFLICT": 409,
+    "SNAPSHOT_HASH_CONFLICT": 409,
+    "SOURCE_UNAVAILABLE": 409,
+    "SERVICE_KEY_EXPIRED": 401,
+    "SERVICE_SIGNATURE_INVALID": 401,
+    "SERVICE_TIMESTAMP_INVALID": 401,
+    "SERVICE_NONCE_REPLAYED": 401,
+    "WORKSPACE_MISMATCH": 403,
+    "CONTRACT_VERSION_UNSUPPORTED": 422,
+    "CONTRACT_RESPONSE_INVALID": 502
+  },
+  "snapshot_invariants": {
+    "source_submission_id": "Content PublishingJob.id",
+    "target_id_equals_source_submission_id": true,
+    "hash_algorithm": "sha256",
+    "payload_canonicalization": "RFC8785",
+    "same_submission_different_hash": {
+      "http_status": 409,
+      "error_code": "SNAPSHOT_HASH_CONFLICT",
+      "requires_new_publishing_job_id": true
+    }
+  },
+  "state_machine": {
+    "review_status": {
+      "queued": [
+        "delivered",
+        "failed"
+      ],
+      "delivered": [],
+      "failed": [
+        "queued"
+      ]
+    },
+    "approval_status": {
+      "pending": [
+        "confirmed",
+        "rejected"
+      ],
+      "confirmed": [],
+      "rejected": []
+    },
+    "availability": {
+      "available": [
+        "unavailable",
+        "deleted"
+      ],
+      "unavailable": [
+        "available",
+        "deleted"
+      ],
+      "deleted": []
+    }
+  },
+  "hmac_vector": {
+    "secret": "dam-content-contract-test-secret-v1",
+    "method": "POST",
+    "path": "/api/v1/publish/callback",
+    "canonical_query": "",
+    "timestamp": 1785227400,
+    "nonce": "00000000-0000-4000-8000-000000000003",
+    "canonical_body": "{\"contract_version\":\"dam-content.v1\",\"event_id\":\"00000000-0000-4000-8000-000000000001\",\"workspace_id\":\"00000000-0000-4000-8000-000000000002\"}",
+    "body_sha256": "8a8acba5146a1e18bb03caf4eff02813bd3c73374661644a5bf13327898e8ab5",
+    "signature": "v1=39d67a6f114aca02190a86ca6e1ffe872a09d48ffda126eca290d95e06025b5c"
+  }
+}

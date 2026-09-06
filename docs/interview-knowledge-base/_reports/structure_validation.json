@@ -1,0 +1,94 @@
+{
+  "summary": {
+    "pages_validated": 8,
+    "pages_missing": 0,
+    "sections_validated": 24,
+    "sections_missing": 0,
+    "total_errors": 0,
+    "total_warnings": 10,
+    "is_valid": true
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "file": "README.md",
+      "line": 5,
+      "severity": "warning",
+      "category": "link",
+      "message": "Link to '/C:/Users/24965/Desktop/reset-worktrees/feat-submit-adapters/AGENTS.md:1' not defined in TOC",
+      "fix_hint": "Verify the target file exists or update the link"
+    },
+    {
+      "file": "README.md",
+      "line": 6,
+      "severity": "warning",
+      "category": "link",
+      "message": "Link to '/C:/Users/24965/Desktop/reset-worktrees/feat-submit-adapters/docs/Content/00-AGENT-HANDOVER.md:1' not defined in TOC",
+      "fix_hint": "Verify the target file exists or update the link"
+    },
+    {
+      "file": "README.md",
+      "line": 38,
+      "severity": "warning",
+      "category": "link",
+      "message": "Link to '/C:/Users/24965/Desktop/reset-worktrees/feat-submit-adapters/AGENTS.md:1' not defined in TOC",
+      "fix_hint": "Verify the target file exists or update the link"
+    },
+    {
+      "file": "README.md",
+      "line": 38,
+      "severity": "warning",
+      "category": "link",
+      "message": "Link to '/C:/Users/24965/Desktop/reset-worktrees/feat-submit-adapters/docs/Content/00-AGENT-HANDOVER.md:1' not defined in TOC",
+      "fix_hint": "Verify the target file exists or update the link"
+    },
+    {
+      "file": "01-project-overview.md",
+      "line": 8,
+      "severity": "warning",
+      "category": "link",
+      "message": "Link to '/C:/Users/24965/Desktop/reset-worktrees/feat-submit-adapters/frontend/AGENTS.md:1' not defined in TOC",
+      "fix_hint": "Verify the target file exists or update the link"
+    },
+    {
+      "file": "01-project-overview.md",
+      "line": 27,
+      "severity": "warning",
+      "category": "link",
+      "message": "Link to '/C:/Users/24965/Desktop/reset-worktrees/feat-submit-adapters/docs/Content/00-AGENT-HANDOVER.md:1' not defined in TOC",
+      "fix_hint": "Verify the target file exists or update the link"
+    },
+    {
+      "file": "01-project-overview.md",
+      "line": 58,
+      "severity": "warning",
+      "category": "link",
+      "message": "Link to '/C:/Users/24965/Desktop/reset-worktrees/feat-submit-adapters/frontend/AGENTS.md:1' not defined in TOC",
+      "fix_hint": "Verify the target file exists or update the link"
+    },
+    {
+      "file": "06-metrics-and-validation.md",
+      "line": 39,
+      "severity": "warning",
+      "category": "link",
+      "message": "Link to '/C:/Users/24965/Desktop/reset-worktrees/feat-submit-adapters/docs/Content/00-AGENT-HANDOVER.md:1' not defined in TOC",
+      "fix_hint": "Verify the target file exists or update the link"
+    },
+    {
+      "file": "07-interview-qa-glossary.md",
+      "line": 124,
+      "severity": "warning",
+      "category": "link",
+      "message": "Link to '/C:/Users/24965/Desktop/reset-worktrees/feat-submit-adapters/interview-knowledge-base/02-fact-baseline.md:1' not defined in TOC",
+      "fix_hint": "Verify the target file exists or update the link"
+    },
+    {
+      "file": "07-interview-qa-glossary.md",
+      "line": 124,
+      "severity": "warning",
+      "category": "link",
+      "message": "Link to '/C:/Users/24965/Desktop/reset-worktrees/feat-submit-adapters/interview-knowledge-base/05-code-evidence-map.md:1' not defined in TOC",
+      "fix_hint": "Verify the target file exists or update the link"
+    }
+  ]
+}

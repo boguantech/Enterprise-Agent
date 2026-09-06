@@ -1,0 +1,54 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+ARG OPENCLI_VERSION=1.8.4
+ARG OPENCLI_EXTENSION_URL=https://github.com/jackwener/OpenCLI/releases/download/v1.8.4/opencli-extension-v1.0.20.zip
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    ffmpeg \
+    fonts-noto-cjk \
+    fonts-noto-core \
+    gnupg \
+    novnc \
+    openbox \
+    poppler-utils \
+    socat \
+    tesseract-ocr \
+    tesseract-ocr-chi-sim \
+    tesseract-ocr-eng \
+    unzip \
+    websockify \
+    wget \
+    x11vnc \
+    xvfb \
+    chromium \
+    && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
+    && npm install -g "@jackwener/opencli@${OPENCLI_VERSION}" \
+    && mkdir -p /opt/opencli-extension \
+    && curl -fsSL "${OPENCLI_EXTENSION_URL}" -o /tmp/opencli-extension.zip \
+    && unzip -q /tmp/opencli-extension.zip -d /opt/opencli-extension \
+    && rm -f /tmp/opencli-extension.zip \
+    && test -n "$(find /opt/opencli-extension -type f -name manifest.json -print -quit)" \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY . .
+RUN mkdir -p /app/.opencli/clis/weixin
+RUN addgroup --system --gid 10001 openlucid \
+    && adduser --system --uid 10001 --ingroup openlucid --home /app openlucid \
+    && mkdir -p /app/uploads /app/executor-artifacts /profiles /tmp/openbox \
+    && chown -R openlucid:openlucid /app /profiles /tmp/openbox /opt/opencli-extension
+
+USER openlucid
+
+ENV CONTENT_EXECUTOR_PROFILE_ROOT=/profiles \
+    OPENCLI_BIN=opencli \
+    OPENCLI_BROWSER_EXTENSION_DIR=/opt/opencli-extension
+
+CMD ["bash", "/app/scripts/browser-worker-entrypoint.sh"]

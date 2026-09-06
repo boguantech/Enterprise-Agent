@@ -1,0 +1,338 @@
+# Content 域 Docker Compose
+# 默认预览: 前端使用 next build + next start，避免验收时逐页按需编译卡顿。
+# 开发热重载: 临时把 frontend command 改回 pnpm dev，或另行叠加本地 dev override。
+# 生产: 使用 .env 配置密码和密钥。
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-content}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      POSTGRES_DB: ${DB_NAME:-content_platform}
+    ports:
+      - "${DB_PORT:-5433}:5432"
+    volumes:
+      - content_pgdata:/var/lib/postgresql/data
+      - golden_seed_data:/golden-seed-data
+      - golden_seed_backup:/golden-seed-backup
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-content}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  content-storage-init:
+    image: alpine:3.20
+    restart: "no"
+    user: "0:0"
+    command: >-
+      sh -c "mkdir -p /uploads /executor-artifacts /profiles &&
+      chmod -R a+rwX /uploads /executor-artifacts /profiles"
+    volumes:
+      - content_uploads:/uploads
+      - content_executor_artifacts:/executor-artifacts
+      - content_worker_profiles:/profiles
+
+  api:
+    build:
+      context: ../../apps/api/content
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${API_PORT:-8001}:8000"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${DB_USER:-content}:${DB_PASSWORD}@postgres:5432/${DB_NAME:-content_platform}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      CONTENT_GLOBAL_ADMIN_EMAILS: ${CONTENT_GLOBAL_ADMIN_EMAILS:-acceptance-admin@example.com}
+      APP_URL: ${APP_URL:-http://localhost:8081}
+      STORAGE_BASE_PATH: /app/uploads
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      ALLOW_OPEN_ACCESS: ${ALLOW_OPEN_ACCESS:-false}
+      DISABLE_AUTH: ${DISABLE_AUTH:-false}
+      CONTENT_API_EMBEDDED_WORKER: "false"
+      PI_RUNTIME_URL: ${PI_RUNTIME_URL:-http://pi-runtime:8787}
+      PI_RUNTIME_TIMEOUT_SECONDS: ${PI_RUNTIME_TIMEOUT_SECONDS:-600}
+      # The PI sidecar reaches the sole MCP endpoint through Compose DNS.
+      # Keep FastMCP DNS-rebinding protection enabled while allowing only the
+      # internal service hostname in addition to its localhost defaults.
+      MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:-api}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      ANTHROPIC_AUTH_TOKEN: ${ANTHROPIC_AUTH_TOKEN:-}
+      ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
+      IMAGE_PROVIDER: ${IMAGE_PROVIDER:-}
+      IMAGE_API_KEY: ${IMAGE_API_KEY:-}
+      IMAGE_BASE_URL: ${IMAGE_BASE_URL:-}
+      IMAGE_MODEL: ${IMAGE_MODEL:-}
+      IMAGE_TASK_PATH_TEMPLATE: ${IMAGE_TASK_PATH_TEMPLATE:-/v1/tasks/{task_id}}
+      IMAGE_MAX_POLLS: ${IMAGE_MAX_POLLS:-180}
+      IMAGE_POLL_INTERVAL_SECONDS: ${IMAGE_POLL_INTERVAL_SECONDS:-2}
+      IMAGE_REQUEST_TIMEOUT_SECONDS: ${IMAGE_REQUEST_TIMEOUT_SECONDS:-20}
+      IMAGE_POLL_RETRY_ATTEMPTS: ${IMAGE_POLL_RETRY_ATTEMPTS:-5}
+      IMAGE_WALL_TIMEOUT_SECONDS: ${IMAGE_WALL_TIMEOUT_SECONDS:-600}
+      ORANSIM_BASE_URL: ${ORANSIM_BASE_URL:-http://oransim:8001}
+      MAIL_TYPE: ${MAIL_TYPE:-}
+      FEEDBACK_TO_EMAIL: ${FEEDBACK_TO_EMAIL:-}
+      FEEDBACK_FALLBACK_URL: ${FEEDBACK_FALLBACK_URL:-}
+      DAM_INTEGRATION_MODE: ${DAM_INTEGRATION_MODE:-compat}
+      DAM_API_BASE: ${DAM_API_BASE:-}
+      DAM_HMAC_CURRENT_KEY_ID: ${DAM_HMAC_CURRENT_KEY_ID:-}
+      DAM_HMAC_CURRENT_SECRET: ${DAM_HMAC_CURRENT_SECRET:-}
+      DAM_HMAC_PREVIOUS_KEY_ID: ${DAM_HMAC_PREVIOUS_KEY_ID:-}
+      DAM_HMAC_PREVIOUS_SECRET: ${DAM_HMAC_PREVIOUS_SECRET:-}
+      DAM_CONTRACT_PROBE_VERIFIED: ${DAM_CONTRACT_PROBE_VERIFIED:-false}
+      DAM_PROXY_MAX_BYTES: ${DAM_PROXY_MAX_BYTES:-52428800}
+      CONTENT_EXECUTOR_ENABLED: ${CONTENT_EXECUTOR_ENABLED:-true}
+      CONTENT_EXECUTOR_FAKE: ${CONTENT_EXECUTOR_FAKE:-false}
+      CONTENT_EXECUTOR_ARTIFACT_DIR: /app/executor-artifacts
+      CONTENT_EXECUTOR_ALLOW_DIRECT: ${CONTENT_EXECUTOR_ALLOW_DIRECT:-false}
+      CONTENT_EXECUTOR_COMMAND_TIMEOUT_SECONDS: ${CONTENT_EXECUTOR_COMMAND_TIMEOUT_SECONDS:-180}
+      CONTENT_EXECUTOR_PROFILE_ROOT: /profiles
+      OPENCLI_BIN: ${OPENCLI_BIN:-opencli}
+      WECHATSYNC_BRIDGE_BIN: ${WECHATSYNC_BRIDGE_BIN:-}
+      WECHAT_OFFICIAL_API_BASE: ${WECHAT_OFFICIAL_API_BASE:-https://api.weixin.qq.com/cgi-bin}
+      CONTENT_BROWSER_HANDOFF_BASE_URL: "${CONTENT_BROWSER_HANDOFF_BASE_URL:-http://localhost:${API_PORT:-8001}/api/v1/platform-accounts/browser-handoff/open}"
+      CONTENT_BROWSER_HANDOFF_TOKEN_TTL_SECONDS: ${CONTENT_BROWSER_HANDOFF_TOKEN_TTL_SECONDS:-600}
+      CONTENT_BROWSER_HANDOFF_SECRET: ${CONTENT_BROWSER_HANDOFF_SECRET:-}
+      CONTENT_BROWSER_RUNTIME_ENABLED: ${CONTENT_BROWSER_RUNTIME_ENABLED:-true}
+      CONTENT_BROWSER_GATEWAY_ENABLED: ${CONTENT_BROWSER_GATEWAY_ENABLED:-false}
+      CONTENT_BROWSER_WORKER_HOST: content-worker
+      CONTENT_BROWSER_MAX_SESSIONS: ${CONTENT_BROWSER_MAX_SESSIONS:-4}
+      CONTENT_BROWSER_VNC_PORT_BASE: 5901
+      CONTENT_BROWSER_CDP_PORT_BASE: 9222
+      CONTENT_BROWSER_CDP_RELAY_PORT_BASE: 9322
+      CONTENT_BROWSER_SESSION_IDLE_SECONDS: ${CONTENT_BROWSER_SESSION_IDLE_SECONDS:-900}
+      CONTENT_BROWSER_SESSION_ABSOLUTE_SECONDS: ${CONTENT_BROWSER_SESSION_ABSOLUTE_SECONDS:-1800}
+      CONTENT_BROWSER_NOVNC_ASSET_URL: http://content-worker-novnc:6080
+      CONTENT_BROWSER_RUNTIME_READINESS_FILE: /profiles/.content-worker-readiness.json
+      CONTENT_CHANNEL_ENCRYPTION_KEY: ${CONTENT_CHANNEL_ENCRYPTION_KEY:-}
+      ACCEPTANCE_FEISHU_WEBHOOK_URL: ${ACCEPTANCE_FEISHU_WEBHOOK_URL:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      oransim:
+        condition: service_healthy
+      content-storage-init:
+        condition: service_completed_successfully
+    volumes:
+      - content_uploads:/app/uploads
+      - content_executor_artifacts:/app/executor-artifacts:ro
+      - content_worker_profiles:/profiles
+      - ../../frontend/public:/app/frontend:ro
+      - ../../apps/api/content/app:/app/app:ro  # 开发热重载
+      - ../../apps/api/content/scripts:/app/scripts:ro  # 验收脚本使用当前 worktree 源码
+      - golden_seed_secrets:/golden-secrets:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  pi-runtime:
+    build:
+      context: ../../apps/api/content/pi-runtime
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    expose:
+      - "8787"
+    environment:
+      PI_RUNTIME_PORT: "8787"
+      PI_MCP_URL: ${PI_MCP_URL:-http://api:8000/mcp}
+      PI_MODEL_GATEWAY_URL: ${PI_MODEL_GATEWAY_URL:-http://api:8000/internal/assistant/model-stream}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/health').then(r => { if (!r.ok) process.exit(1) })"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  content-worker:
+    build:
+      context: ../../apps/api/content
+      dockerfile: Dockerfile.browser
+    image: ${CONTENT_WORKER_BROWSER_IMAGE:-content-worker-browser:local}
+    restart: unless-stopped
+    command: bash /app/scripts/browser-worker-entrypoint.sh
+    expose:
+      - "5901"
+      - "5902"
+      - "5903"
+      - "5904"
+      - "9222"
+      - "9223"
+      - "9224"
+      - "9225"
+      - "9322"
+      - "9323"
+      - "9324"
+      - "9325"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${DB_USER:-content}:${DB_PASSWORD}@postgres:5432/${DB_NAME:-content_platform}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      STORAGE_BASE_PATH: /app/uploads
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      ALLOW_OPEN_ACCESS: ${ALLOW_OPEN_ACCESS:-false}
+      DISABLE_AUTH: ${DISABLE_AUTH:-false}
+      CONTENT_API_EMBEDDED_WORKER: "true"
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      DAM_INTEGRATION_MODE: ${DAM_INTEGRATION_MODE:-compat}
+      DAM_API_BASE: ${DAM_API_BASE:-}
+      DAM_HMAC_CURRENT_KEY_ID: ${DAM_HMAC_CURRENT_KEY_ID:-}
+      DAM_HMAC_CURRENT_SECRET: ${DAM_HMAC_CURRENT_SECRET:-}
+      DAM_HMAC_PREVIOUS_KEY_ID: ${DAM_HMAC_PREVIOUS_KEY_ID:-}
+      DAM_HMAC_PREVIOUS_SECRET: ${DAM_HMAC_PREVIOUS_SECRET:-}
+      DAM_CONTRACT_PROBE_VERIFIED: ${DAM_CONTRACT_PROBE_VERIFIED:-false}
+      IMAGE_PROVIDER: ${IMAGE_PROVIDER:-}
+      IMAGE_API_KEY: ${IMAGE_API_KEY:-}
+      IMAGE_BASE_URL: ${IMAGE_BASE_URL:-}
+      IMAGE_MODEL: ${IMAGE_MODEL:-}
+      IMAGE_TASK_PATH_TEMPLATE: ${IMAGE_TASK_PATH_TEMPLATE:-/v1/tasks/{task_id}}
+      IMAGE_MAX_POLLS: ${IMAGE_MAX_POLLS:-180}
+      IMAGE_POLL_INTERVAL_SECONDS: ${IMAGE_POLL_INTERVAL_SECONDS:-2}
+      IMAGE_REQUEST_TIMEOUT_SECONDS: ${IMAGE_REQUEST_TIMEOUT_SECONDS:-20}
+      IMAGE_POLL_RETRY_ATTEMPTS: ${IMAGE_POLL_RETRY_ATTEMPTS:-5}
+      IMAGE_WALL_TIMEOUT_SECONDS: ${IMAGE_WALL_TIMEOUT_SECONDS:-600}
+      ORANSIM_BASE_URL: ${ORANSIM_BASE_URL:-http://oransim:8001}
+      CONTENT_EXECUTOR_ENABLED: ${CONTENT_EXECUTOR_ENABLED:-true}
+      CONTENT_EXECUTOR_FAKE: ${CONTENT_EXECUTOR_FAKE:-false}
+      CONTENT_EXECUTOR_ARTIFACT_DIR: /app/executor-artifacts
+      CONTENT_EXECUTOR_ALLOW_DIRECT: ${CONTENT_EXECUTOR_ALLOW_DIRECT:-false}
+      CONTENT_EXECUTOR_COMMAND_TIMEOUT_SECONDS: ${CONTENT_EXECUTOR_COMMAND_TIMEOUT_SECONDS:-180}
+      CONTENT_EXECUTOR_PROFILE_ROOT: /profiles
+      OPENCLI_BIN: ${OPENCLI_BIN:-opencli}
+      WECHATSYNC_BRIDGE_BIN: ${WECHATSYNC_BRIDGE_BIN:-}
+      WECHAT_OFFICIAL_API_BASE: ${WECHAT_OFFICIAL_API_BASE:-https://api.weixin.qq.com/cgi-bin}
+      CONTENT_BROWSER_HANDOFF_BASE_URL: "${CONTENT_BROWSER_HANDOFF_BASE_URL:-http://localhost:${API_PORT:-8001}/api/v1/platform-accounts/browser-handoff/open}"
+      CONTENT_BROWSER_HANDOFF_TOKEN_TTL_SECONDS: ${CONTENT_BROWSER_HANDOFF_TOKEN_TTL_SECONDS:-600}
+      CONTENT_BROWSER_HANDOFF_SECRET: ${CONTENT_BROWSER_HANDOFF_SECRET:-}
+      CONTENT_BROWSER_RUNTIME_ENABLED: ${CONTENT_BROWSER_RUNTIME_ENABLED:-true}
+      CONTENT_BROWSER_GATEWAY_ENABLED: ${CONTENT_BROWSER_GATEWAY_ENABLED:-false}
+      CONTENT_BROWSER_WORKER_ID: content-worker-browser
+      CONTENT_CHANNEL_ENCRYPTION_KEY: ${CONTENT_CHANNEL_ENCRYPTION_KEY:-}
+      CONTENT_BROWSER_MAX_SESSIONS: ${CONTENT_BROWSER_MAX_SESSIONS:-4}
+      CONTENT_BROWSER_VNC_PORT_BASE: 5901
+      CONTENT_BROWSER_CDP_PORT_BASE: 9222
+      CONTENT_BROWSER_CDP_RELAY_PORT_BASE: 9322
+      CONTENT_BROWSER_SESSION_IDLE_SECONDS: ${CONTENT_BROWSER_SESSION_IDLE_SECONDS:-900}
+      CONTENT_BROWSER_SESSION_ABSOLUTE_SECONDS: ${CONTENT_BROWSER_SESSION_ABSOLUTE_SECONDS:-1800}
+      CONTENT_BROWSER_RUNTIME_READINESS_FILE: /profiles/.content-worker-readiness.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+      oransim:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+      content-storage-init:
+        condition: service_completed_successfully
+    volumes:
+      - content_uploads:/app/uploads
+      - content_executor_artifacts:/app/executor-artifacts
+      - content_worker_profiles:/profiles
+      - ../../apps/api/content/app:/app/app:ro
+
+  content-worker-novnc:
+    build:
+      context: ../../apps/api/content
+      dockerfile: Dockerfile.browser
+    image: ${CONTENT_WORKER_BROWSER_IMAGE:-content-worker-browser:local}
+    restart: unless-stopped
+    command: python -m http.server 6080 --directory /usr/share/novnc
+    expose:
+      - "6080"
+    depends_on:
+      content-worker:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:6080/core/rfb.js', timeout=2).read()"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  oransim:
+    build:
+      context: ${ORANSIM_SOURCE_DIR:-../../../../oransim}
+      dockerfile: docker/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${ORANSIM_PORT:-8003}:8001"
+    environment:
+      POP_SIZE: ${ORANSIM_POP_SIZE:-100000}
+      SOUL_POOL_N: ${ORANSIM_SOUL_POOL_N:-100}
+      LLM_MODE: ${ORANSIM_LLM_MODE:-mock}
+      LLM_PROVIDER: ${ORANSIM_LLM_PROVIDER:-openai}
+      LLM_BASE_URL: ${ORANSIM_LLM_BASE_URL:-https://api.openai.com/v1}
+      LLM_MODEL: ${ORANSIM_LLM_MODEL:-gpt-5.4}
+      LLM_API_KEY: ${ORANSIM_LLM_API_KEY:-}
+      LLM_STREAM: ${ORANSIM_LLM_STREAM:-0}
+      SOUL_MAX_TOKENS: ${ORANSIM_SOUL_MAX_TOKENS:-4096}
+      PORT: "8001"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8001/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+  frontend:
+    build:
+      context: ../../frontend
+      dockerfile: Dockerfile
+    image: content-frontend:local
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      CONTENT_API_INTERNAL_URL: ${CONTENT_API_INTERNAL_URL:-http://api:8000}
+      NEXT_PUBLIC_CONTENT_API_URL: ""
+      NEXT_TELEMETRY_DISABLED: "1"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "set -eu; page=$$(wget -qO- http://127.0.0.1:3000/login); chunk=$$(printf '%s' \"$$page\" | grep -o '/_next/static/[^\" ]*\\.js' | head -n 1); test -n \"$$chunk\"; wget -q --spider \"http://127.0.0.1:3000$$chunk\""]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 120s
+
+  nginx:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "${NGINX_PORT:-8081}:80"
+    volumes:
+      - ./nginx.dev.conf:/etc/nginx/conf.d/default.conf:ro
+      - content_uploads:/app/uploads:ro
+    depends_on:
+      frontend:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+
+volumes:
+  content_pgdata:
+  content_uploads:
+  content_executor_artifacts:
+  content_worker_profiles:
+  golden_seed_secrets:
+    external: true
+    name: ${GOLDEN_SEED_SECRETS_VOLUME:-content_feat_submit_adapters_goldenseed_secrets}
+  golden_seed_data:
+    external: true
+    name: ${GOLDEN_SEED_DATA_VOLUME:-content_feat_submit_adapters_goldenseed_data}
+  golden_seed_backup:
+    external: true
+    name: ${GOLDEN_SEED_BACKUP_VOLUME:-content_feat_submit_adapters_goldenseed_backup}

@@ -1,0 +1,224 @@
+# ──────────────────────────────────────
+# 前端 + Content API 后端共同提交到公共仓库
+# ──────────────────────────────────────
+
+# 排除后端非 Content 目录（apps/web, apps/other 等本地保留）
+/apps/*
+!/apps/api/
+/apps/api/*
+!/apps/api/content/
+/apps/api/content/*
+!/apps/api/content/app/
+!/apps/api/content/.opencli/
+!/apps/api/content/.opencli/clis/
+!/apps/api/content/.opencli/clis/weixin/
+!/apps/api/content/.opencli/clis/weixin/drafts.js
+!/apps/api/content/.opencli/clis/weixin/sent.js
+!/apps/api/content/.dockerignore
+!/apps/api/content/.env.example
+!/apps/api/content/alembic.ini
+!/apps/api/content/Dockerfile
+!/apps/api/content/Dockerfile.browser
+!/apps/api/content/pyproject.toml
+!/apps/api/content/requirements-dev.txt
+!/apps/api/content/requirements-test.txt
+!/apps/api/content/requirements.txt
+!/apps/api/content/pi-runtime/
+!/apps/api/content/pi-runtime/**
+/apps/api/content/pi-runtime/node_modules/
+/apps/api/content/pi-runtime/dist/
+!/apps/api/content/alembic/
+!/apps/api/content/alembic/**
+!/apps/api/content/tests/
+/apps/api/content/tests/*
+!/apps/api/content/tests/test_phase_f_publish_executors.py
+!/apps/api/content/tests/test_phase_g_draft_first_executors.py
+!/apps/api/content/tests/test_phase_g_plus_dam_account_tasks.py
+!/apps/api/content/tests/test_phase_g1_real_executor.py
+!/apps/api/content/tests/test_strategy_simulation_roi_v2.py
+!/apps/api/content/tests/test_platform_account_opencli_runtime.py
+!/apps/api/content/tests/test_phase_g2_confirmation_loop_regressions.py
+!/apps/api/content/tests/test_dam_compatibility_approval.py
+!/apps/api/content/tests/test_prediction_lightgbm_persona_routes.py
+!/apps/api/content/tests/test_prediction_settings_governance.py
+!/apps/api/content/tests/test_dam_content_contract_fixture.py
+!/apps/api/content/tests/test_dam_contract_adapter.py
+!/apps/api/content/tests/test_dam_data_foundation.py
+!/apps/api/content/tests/test_dam_finished_video_integration.py
+!/apps/api/content/tests/test_dam_identity_bindings.py
+!/apps/api/content/tests/test_dam_media_integration.py
+!/apps/api/content/tests/test_dam_postgres_migration.py
+!/apps/api/content/tests/test_dam_review_integration.py
+!/apps/api/content/tests/fixtures/
+/apps/api/content/tests/fixtures/*
+!/apps/api/content/tests/fixtures/dam_content_v1_contract.json
+!/apps/api/content/tests/fixtures/mock_content_dam_bindings_v1.json
+!/apps/api/content/tests/test_brandkit_repository_scope.py
+!/apps/api/content/tests/test_manual_feedback_loop.py
+!/apps/api/content/tests/test_platform_metrics_catalog.py
+!/apps/api/content/tests/test_metrics_roi_governance.py
+!/apps/api/content/tests/test_assistant_pi_runtime_memory.py
+!/apps/api/content/tests/test_content_acceptance_fixture.py
+!/apps/api/content/tests/test_kol_pagination_concurrency.py
+!/apps/api/content/tests/test_content_acceptance_surfaces.py
+!/apps/api/content/tests/test_asset_file_availability.py
+!/apps/api/content/tests/test_feishu_acceptance_probe.py
+!/apps/api/content/tests/test_golden_seed.py
+!/apps/api/content/scripts/
+/apps/api/content/scripts/*
+!/apps/api/content/scripts/browser-worker-entrypoint.sh
+!/apps/api/content/scripts/cleanup_legacy_platform_accounts.py
+!/apps/api/content/scripts/cleanup_internal_self_review.py
+!/apps/api/content/scripts/acceptance_content_fixture.py
+!/apps/api/content/scripts/disposable_manual_metrics_acceptance.py
+!/apps/api/content/scripts/run_assistant_content_tests.py
+!/apps/api/content/scripts/golden_seed.py
+!/scripts/
+/scripts/*
+!/scripts/migrate_openlucid_dev_to_content.py
+/tools/
+/skills/
+/seed/
+/golden-secrets/
+
+# Docker 环境配置
+docker/
+!docker/
+!/docker/content/
+/docker/content/*
+!/docker/content/.env.example
+!/docker/content/docker-compose.yml
+!/docker/content/docker-compose.override.yml
+!/docker/content/docker-compose.worktree.yml
+!/docker/content/nginx.conf
+!/docker/content/nginx.dev.conf
+!/docker/content/nginx.prod.conf
+
+# 旧项目参考文档（含具体实现细节）
+docs/Content/legacy/
+docs/Content/api-contracts/openapi-schema.json
+!docs/Content/api-contracts/openapi-schema.json
+
+# Dependencies
+node_modules/
+.pnpm-store/
+.venv/
+venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+dist/
+*.egg
+*.whl
+.python-version
+
+# Next.js build output
+.next/
+out/
+
+# Logs
+*.log
+logs/
+*.log.*
+log.txt
+
+# Local-only audit, teaching, agent and browser runtime material
+/output/
+/studio-screenshots/
+/.playwright-cli/
+/interview-knowledge-base/
+/lessons/
+/reference/
+/assets/
+/profiles/
+/.agent/
+/.agents/
+/.gemini/
+/.claude/
+/MISSION.md
+/NOTES.md
+/RESOURCES.md
+
+# Testing / Coverage
+.pytest_cache/
+coverage/
+.tox/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.cache/
+/frontend/test-results
+frontend/tests/.auth-state.json
+*.png
+# Linting / Type checking
+.mypy_cache/
+.ruff_cache/
+.pylint.d/
+.pytype/
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Production data
+uploads/
+data/
+docker-data/
+
+# Temp
+tmp/
+temp/
+*.tmp
+*.temp
+*.jpg
+*.jpeg
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+Desktop.ini
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.iml
+.vs/
+*.sublime-*
+
+# IDE/tool cache
+.specstory/
+.playwright-mcp/
+
+# Large test assets
+kbqa-current.png
+kbqa-verified.png
+kbqa-requests.txt
+vendor-requests.txt
+assistant-network.txt
+
+# skills
+/.skills/
+
+# Generated wiki documentation
+docs/wiki/
+
+# old resource
+/frontend/dam
+/legacy
+docs/playbook/统一内容中台-产品能力手册.md
+docs/playbook/钱言AI传媒平台-产品能力手册.md
+/studio-screenshots/
+/oss-audit/

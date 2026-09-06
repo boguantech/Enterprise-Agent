@@ -1,0 +1,187 @@
+project:
+  name: "企业营销 AI Agent 平台：技术面试知识库"
+  description: "基于当前工作树源码、迁移、配置、测试与课程笔记建立的可验证事实基线。"
+  repo_base_url: "https://github.com/dingfwrvhfhb/refactoring_project/blob"
+  ref_commit_hash: "eb3cb2c8f5f38aa474d992c5b8d459203a11ba89"
+  updated_at: "2026-07-22"
+
+pages:
+  - id: interview-kb_00_readme
+    title: "知识库索引与使用说明"
+    filename: "README.md"
+    source_files: ["AGENTS.md", "docs/Content/00-AGENT-HANDOVER.md", "lessons/*.html"]
+    sections:
+      - id: interview-kb_00_readme_scope
+        title: "用途、快照与证据等级"
+        autogen: true
+        diagrams_needed: false
+        diagram_types: []
+      - id: interview-kb_00_readme_index
+        title: "八页索引与语音模型使用法"
+        autogen: true
+        diagrams_needed: false
+        diagram_types: []
+      - id: interview-kb_00_readme_privacy
+        title: "脱敏与禁止推断规则"
+        autogen: true
+        diagrams_needed: false
+        diagram_types: []
+    related_pages: [interview-kb_01_overview, interview-kb_02_baseline]
+
+  - id: interview-kb_01_overview
+    title: "项目总览"
+    filename: "01-project-overview.md"
+    source_files: ["apps/api/content/app/main.py", "apps/api/content/app/api/router.py", "docker/content/docker-compose.yml", "frontend/AGENTS.md"]
+    sections:
+      - id: interview-kb_01_overview_positioning
+        title: "项目定位与真实能力面"
+        autogen: true
+        diagrams_needed: false
+        diagram_types: []
+      - id: interview-kb_01_overview_stack
+        title: "技术栈与运行单元"
+        autogen: true
+        diagrams_needed: true
+        diagram_types: [flowchart]
+      - id: interview-kb_01_overview_story
+        title: "面试叙事与边界"
+        autogen: true
+        diagrams_needed: false
+        diagram_types: []
+    related_pages: [interview-kb_02_baseline, interview-kb_03_architecture]
+
+  - id: interview-kb_02_baseline
+    title: "简历事实基线"
+    filename: "02-fact-baseline.md"
+    source_files: ["apps/api/content/app/mcp_server.py", "apps/api/content/app/application/account_context_service.py", "apps/api/content/app/application/platform_automation.py", "apps/api/content/app/adapters/asset_parser.py", "docs/Content/00-AGENT-HANDOVER.md"]
+    sections:
+      - id: interview-kb_02_baseline_resume-map
+        title: "CV-01 至 CV-07 判定"
+        autogen: true
+        diagrams_needed: false
+        diagram_types: []
+      - id: interview-kb_02_baseline_safe-wording
+        title: "建议替换表述"
+        autogen: true
+        diagrams_needed: false
+        diagram_types: []
+      - id: interview-kb_02_baseline_gaps
+        title: "高风险追问缺口"
+        autogen: true
+        diagrams_needed: false
+        diagram_types: []
+    related_pages: [interview-kb_05_evidence, interview-kb_07_interview]
+
+  - id: interview-kb_03_architecture
+    title: "架构与关键链路"
+    filename: "03-architecture-flows.md"
+    source_files: ["apps/api/content/app/main.py", "apps/api/content/app/application/context_service.py", "apps/api/content/app/application/task_service.py", "apps/api/content/app/application/publishing_service.py", "apps/api/content/app/application/strategy_simulation_service.py"]
+    sections:
+      - id: interview-kb_03_architecture_layers
+        title: "分层与入口"
+        autogen: true
+        diagrams_needed: true
+        diagram_types: [flowchart]
+      - id: interview-kb_03_architecture_tenant
+        title: "REST 与 MCP 安全链路"
+        autogen: true
+        diagrams_needed: true
+        diagram_types: [sequence]
+      - id: interview-kb_03_architecture_publish
+        title: "审批、任务、发布与学习闭环"
+        autogen: true
+        diagrams_needed: true
+        diagram_types: [state, flowchart]
+    related_pages: [interview-kb_04_data, interview-kb_05_evidence]
+
+  - id: interview-kb_04_data
+    title: "数据模型与 SQL"
+    filename: "04-data-model-and-sql.md"
+    source_files: ["apps/api/content/app/models/*.py", "apps/api/content/alembic/versions/*.py", "apps/api/content/app/infrastructure/knowledge_repo.py"]
+    sections:
+      - id: interview-kb_04_data_entities
+        title: "核心实体与约束"
+        autogen: true
+        diagrams_needed: true
+        diagram_types: [er]
+      - id: interview-kb_04_data_queries
+        title: "查询、索引与性能边界"
+        autogen: true
+        diagrams_needed: false
+        diagram_types: []
+      - id: interview-kb_04_data_migrations
+        title: "迁移、版本与一致性"
+        autogen: true
+        diagrams_needed: false
+        diagram_types: []
+    related_pages: [interview-kb_03_architecture, interview-kb_06_metrics]
+
+  - id: interview-kb_05_evidence
+    title: "关键代码证据映射"
+    filename: "05-code-evidence-map.md"
+    source_files: ["apps/api/content/app/**/*.py", "apps/api/content/alembic/versions/*.py", "apps/api/content/tests/*.py", "docker/content/*"]
+    sections:
+      - id: interview-kb_05_evidence_resume
+        title: "简历句子到代码证据"
+        autogen: true
+        diagrams_needed: false
+        diagram_types: []
+      - id: interview-kb_05_evidence_domains
+        title: "八类面试主题证据"
+        autogen: true
+        diagrams_needed: false
+        diagram_types: []
+      - id: interview-kb_05_evidence_negative
+        title: "反证与缺口证据"
+        autogen: true
+        diagrams_needed: false
+        diagram_types: []
+    related_pages: [interview-kb_02_baseline, interview-kb_06_metrics]
+
+  - id: interview-kb_06_metrics
+    title: "指标与验证手册"
+    filename: "06-metrics-and-validation.md"
+    source_files: ["apps/api/content/tests/*.py", "docs/Content/api-contracts/openapi-schema.json", "apps/api/content/app/application/quota_service.py", "docker/content/nginx.dev.conf"]
+    sections:
+      - id: interview-kb_06_metrics_verified
+        title: "已验证静态指标"
+        autogen: true
+        diagrams_needed: false
+        diagram_types: []
+      - id: interview-kb_06_metrics_commands
+        title: "可复现验证命令"
+        autogen: true
+        diagrams_needed: false
+        diagram_types: []
+      - id: interview-kb_06_metrics_observability
+        title: "审计与可观测性边界"
+        autogen: true
+        diagrams_needed: false
+        diagram_types: []
+    related_pages: [interview-kb_04_data, interview-kb_07_interview]
+
+  - id: interview-kb_07_interview
+    title: "面试问答与术语表"
+    filename: "07-interview-qa-glossary.md"
+    source_files: ["lessons/*.html", "apps/api/content/app/**/*.py", "docs/Content/00-AGENT-HANDOVER.md"]
+    sections:
+      - id: interview-kb_07_interview_qa
+        title: "高频面试问答"
+        autogen: true
+        diagrams_needed: false
+        diagram_types: []
+      - id: interview-kb_07_interview_glossary
+        title: "专有名词速查"
+        autogen: true
+        diagrams_needed: false
+        diagram_types: []
+      - id: interview-kb_07_interview_drill
+        title: "语音教练提问协议"
+        autogen: true
+        diagrams_needed: false
+        diagram_types: []
+    related_pages: [interview-kb_00_readme, interview-kb_02_baseline]
+
+notes:
+  - "当前工作树有未提交修改；文档不等同于某个纯净提交快照。"
+  - "所有数量均来自 2026-07-22 的静态复核或明确列出的测试命令。"

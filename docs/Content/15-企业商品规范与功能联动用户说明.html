@@ -1,0 +1,1013 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Content 使用说明：企业/商品规范与功能联动</title>
+    <style>
+      :root {
+        --bg: #f4f7fb;
+        --panel: #ffffff;
+        --text: #162033;
+        --muted: #5f6b85;
+        --line: #dbe4f0;
+        --brand: #155eef;
+        --brand-soft: #e7f0ff;
+        --ok: #039855;
+        --ok-soft: #e9f8f0;
+        --warn: #b54708;
+        --warn-soft: #fff4e5;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+        color: var(--text);
+        background:
+          radial-gradient(circle at top right, #dceafe 0, rgba(220, 234, 254, 0) 28rem),
+          linear-gradient(180deg, #f8fbff 0%, var(--bg) 24rem);
+      }
+
+      .wrap {
+        width: min(1160px, calc(100% - 32px));
+        margin: 0 auto;
+        padding: 32px 0 72px;
+      }
+
+      .hero {
+        padding: 28px;
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        background: linear-gradient(135deg, #ffffff 0%, #f7faff 100%);
+        box-shadow: 0 16px 40px rgba(21, 94, 239, 0.08);
+      }
+
+      .eyebrow,
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border-radius: 999px;
+        padding: 6px 12px;
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .eyebrow {
+        color: var(--brand);
+        background: var(--brand-soft);
+      }
+
+      h1,
+      h2,
+      h3 {
+        margin: 0;
+        letter-spacing: 0;
+      }
+
+      h1 {
+        margin-top: 16px;
+        font-size: clamp(28px, 4vw, 42px);
+        line-height: 1.15;
+      }
+
+      .lead {
+        margin-top: 14px;
+        max-width: 860px;
+        color: var(--muted);
+        font-size: 16px;
+        line-height: 1.8;
+      }
+
+      .hero-grid,
+      .grid-2,
+      .grid-3,
+      .timeline,
+      .compare {
+        display: grid;
+        gap: 16px;
+      }
+
+      .hero-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        margin-top: 22px;
+      }
+
+      .grid-2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .grid-3,
+      .timeline,
+      .compare {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .card,
+      .step,
+      .note {
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        background: var(--panel);
+      }
+
+      .card {
+        padding: 20px;
+      }
+
+      .step {
+        padding: 18px;
+      }
+
+      .step-num {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: var(--brand-soft);
+        color: var(--brand);
+        font-weight: 800;
+        font-size: 14px;
+      }
+
+      .section {
+        margin-top: 28px;
+      }
+
+      .section-title {
+        margin-bottom: 14px;
+        font-size: 24px;
+      }
+
+      .section-desc {
+        margin: 0 0 16px;
+        color: var(--muted);
+        line-height: 1.8;
+      }
+
+      .card h3,
+      .step h3 {
+        font-size: 18px;
+        margin-top: 14px;
+      }
+
+      .card p,
+      .step p,
+      .note p,
+      li {
+        color: var(--muted);
+        line-height: 1.8;
+      }
+
+      ul,
+      ol {
+        margin: 10px 0 0 20px;
+        padding: 0;
+      }
+
+      .tag {
+        margin-bottom: 8px;
+      }
+
+      .tag.ok {
+        background: var(--ok-soft);
+        color: var(--ok);
+      }
+
+      .tag.warn {
+        background: var(--warn-soft);
+        color: var(--warn);
+      }
+
+      .note {
+        padding: 18px 20px;
+      }
+
+      .note strong {
+        display: block;
+        margin-bottom: 8px;
+        font-size: 15px;
+      }
+
+      .compare .card {
+        min-height: 100%;
+      }
+
+      .surface-list {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      .surface {
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 16px;
+        background: #fbfdff;
+      }
+
+      .surface h4 {
+        margin: 0 0 8px;
+        font-size: 16px;
+      }
+
+      .surface code {
+        display: inline-block;
+        margin-top: 6px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: #eef4ff;
+        color: #37517e;
+        font-size: 12px;
+      }
+
+      .checklist {
+        display: grid;
+        gap: 12px;
+      }
+
+      .check-item {
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: #fbfdff;
+        padding: 16px;
+      }
+
+      .check-item h4 {
+        margin: 0 0 8px;
+        font-size: 16px;
+      }
+
+      .check-item p {
+        margin: 6px 0 0;
+      }
+
+      .playbook-table {
+        width: 100%;
+        border-collapse: collapse;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        background: var(--panel);
+      }
+
+      .playbook-table th,
+      .playbook-table td {
+        padding: 14px 14px;
+        vertical-align: top;
+        border-bottom: 1px solid var(--line);
+        text-align: left;
+        line-height: 1.7;
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      .playbook-table th {
+        background: #f7faff;
+        color: var(--text);
+        font-size: 13px;
+      }
+
+      .playbook-table tr:last-child td {
+        border-bottom: 0;
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        border-radius: 999px;
+        padding: 4px 10px;
+        background: #eef4ff;
+        color: #37517e;
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .footer {
+        margin-top: 32px;
+        padding: 20px;
+        border-radius: 18px;
+        background: #0f1728;
+        color: #d7e2f4;
+      }
+
+      .footer p {
+        color: #d7e2f4;
+        margin: 8px 0 0;
+      }
+
+      .flow-wrap {
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        background: var(--panel);
+        padding: 18px;
+        overflow-x: auto;
+      }
+
+      .flow-wrap svg {
+        display: block;
+        width: 100%;
+        min-width: 980px;
+        height: auto;
+      }
+
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 16px;
+        margin-top: 14px;
+      }
+
+      .legend-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .legend-chip {
+        width: 14px;
+        height: 14px;
+        border-radius: 4px;
+        border: 1px solid var(--line);
+      }
+
+      @media (max-width: 900px) {
+        .hero-grid,
+        .grid-2,
+        .grid-3,
+        .timeline,
+        .compare,
+        .surface-list {
+          grid-template-columns: 1fr;
+        }
+
+        .wrap {
+          width: min(100% - 20px, 1160px);
+          padding-top: 20px;
+        }
+
+        .hero,
+        .card,
+        .step,
+        .note {
+          border-radius: 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <section class="hero">
+        <div class="eyebrow">Content 用户说明</div>
+        <h1>如何创建企业/商品规范，以及各功能之间如何串起来使用</h1>
+        <p class="lead">
+          这份说明面向业务使用者，不讲技术细节，只讲现有系统里每个页面该放什么信息、应该先做什么、后做什么，以及哪些页面看起来像重复，其实承担的是不同职责。
+          核心原则只有一句：先把规范沉淀好，再用策略和素材驱动创作，最后用发布与策略仿真做复盘。当前手册默认基于真实 Content 链路：<code>/content/publish</code> 是内部发布任务与 ROI 回填中心，不代表小红书、公众号、视频号公开账号已经自动直发；公域自动发布与自动回传仍属于后续执行层建设。
+        </p>
+        <div class="hero-grid">
+          <div class="card">
+            <div class="tag ok">先建规范</div>
+            <h3>企业规范决定统一口径</h3>
+            <p>品牌名称、语气、标准色、字体、共性知识、常见问答，优先沉淀在企业层面，避免每个商品重复维护。</p>
+          </div>
+          <div class="card">
+            <div class="tag ok">再建商品</div>
+            <h3>商品规范决定内容方向</h3>
+            <p>商品/服务的卖点、受众、使用场景、证据素材、转化目标和策略方向，应该围绕具体 Offer 维护。</p>
+          </div>
+          <div class="card">
+            <div class="tag warn">避免重复填写</div>
+            <h3>同一事实只保留一个主归档位置</h3>
+            <p>品牌语气不要同时写在品牌页、知识页和脚本说明里。每类信息都有更合适的归属位置。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">一、推荐使用顺序</h2>
+        <p class="section-desc">
+          如果从零开始搭建，建议按下面的顺序走。这样后面的创作页面会自动复用前面已经沉淀好的品牌、知识、素材和策略，不需要每次重新解释背景。
+        </p>
+        <div class="timeline">
+          <div class="step">
+            <div class="step-num">1</div>
+            <h3>建立企业层规范</h3>
+            <p>先到“品牌资产”和“知识库”补齐企业共性内容，给系统一个统一的品牌底座。</p>
+          </div>
+          <div class="step">
+            <div class="step-num">2</div>
+            <h3>建立商品/服务规范</h3>
+            <p>在“产品服务”里创建具体商品，补充卖点、受众、场景、转化目标，再进入详情页继续完善。</p>
+          </div>
+          <div class="step">
+            <div class="step-num">3</div>
+            <h3>补知识、素材、策略</h3>
+            <p>把商品的图片、文档、文案、案例图上传进素材库，把常见问题和事实知识沉淀进去，再定义创作方向。</p>
+          </div>
+          <div class="step">
+            <div class="step-num">4</div>
+            <h3>进入创作工作台</h3>
+            <p>再去选题、图文、脚本、图片页面生成内容。此时这些页面会自动继承上一步的上下文。</p>
+          </div>
+          <div class="step">
+            <div class="step-num">5</div>
+            <h3>发布与复盘</h3>
+            <p>通过渠道发布和策略仿真查看发布前建议，再在发布后回填效果，逐步形成更稳定的判断依据。</p>
+          </div>
+          <div class="step">
+            <div class="step-num">6</div>
+            <h3>持续迭代</h3>
+            <p>表现好的素材、问法、策略和图像参考继续沉淀回商品体系，后续创作会越来越快。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">二、如何创建企业规范</h2>
+        <div class="note" style="margin-bottom: 16px;">
+          <strong>建议按这个顺序点击：</strong>
+          先进入“品牌资产”创建企业级品牌套件，再进入“知识库”补企业共性知识。这样后面创建商品时，不需要再重复填写品牌口径。
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="tag ok">推荐先做</div>
+            <h3>品牌资产</h3>
+            <p>适合放企业长期稳定、不依赖某个单品的信息：</p>
+            <ul>
+              <li>品牌名称、品牌介绍、品牌语气</li>
+              <li>标准色、辅助色、字体、Logo</li>
+              <li>通用视觉风格和禁忌表达</li>
+            </ul>
+            <p>这些信息会影响图片、图文、脚本等多条创作链路。</p>
+          </div>
+          <div class="card">
+            <div class="tag ok">同步补齐</div>
+            <h3>企业知识库</h3>
+            <p>适合放企业维度的共性知识：</p>
+            <ul>
+              <li>品牌故事、行业背景、长期方法论</li>
+              <li>企业级 FAQ、常见异议、通用证明材料</li>
+              <li>适用于多个商品的共通知识</li>
+            </ul>
+            <p>知识库更偏“事实和表达依据”，不是视觉规范的主归档位置。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">二点五、逐页点按的完整业务链路</h2>
+        <p class="section-desc">
+          下面这一段不是概念说明，而是可以直接照着操作的业务链路。每一步都写了“按什么、会看到什么、下一步去哪里”，适合作为上线后的培训手册或验收清单。
+        </p>
+        <div class="note" style="margin-bottom: 16px;">
+          <strong>使用前先确认两件事</strong>
+          <ul>
+            <li>以下步骤默认使用真实商品、真实知识、真实素材和真实策略，不以 <code>offer_1</code> 或本地 mock 演示数据为准。</li>
+            <li>如果某一步所需数据还没准备好，系统应该展示空态或业务化失败说明，而不是自动补一份模拟成功结果。</li>
+          </ul>
+        </div>
+        <table class="playbook-table">
+          <thead>
+            <tr>
+              <th style="width: 13%;">步骤</th>
+              <th style="width: 22%;">你要按什么</th>
+              <th style="width: 27%;">页面应该出现什么</th>
+              <th style="width: 18%;">说明当前实现被怎样使用</th>
+              <th>下一步继续做什么</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="pill">Step 1</span></td>
+              <td>进入左侧“产品服务”，查看已有商品，或新建一个商品/服务。</td>
+              <td>看到商品列表；进入商品详情后，顶部会有“概览 / 知识库 / 素材 / 策略单元 / 品牌套件 / 记忆”六个页签。</td>
+              <td>用到了产品服务主档和商品详情聚合读取能力。</td>
+              <td>先决定这个商品是否需要沿用企业规范，再补商品自己的差异信息。</td>
+            </tr>
+            <tr>
+              <td><span class="pill">Step 2</span></td>
+              <td>进入“品牌资产”，创建或检查企业级品牌套件。</td>
+              <td>能看到品牌名称、品牌语气、颜色、字体、Logo 等信息区。</td>
+              <td>品牌规范能力被用于后续图片风格、内容表达风格统一。</td>
+              <td>如果企业规范已完整，回到商品详情，只补该商品专属的品牌差异。</td>
+            </tr>
+            <tr>
+              <td><span class="pill">Step 3</span></td>
+              <td>进入“知识库”，新增企业级事实、FAQ、异议、证明材料。</td>
+              <td>知识条目会按标题和内容出现在知识列表里，可继续搜索和复用。</td>
+              <td>知识条目会在图文、脚本、AI 助手、商品上下文预览里被消费。</td>
+              <td>如果某条知识只适用于某个商品，改到商品详情里的知识页签维护。</td>
+            </tr>
+            <tr>
+              <td><span class="pill">Step 4</span></td>
+              <td>进入商品详情的“知识库”页签，补商品专属卖点、场景、异议、FAQ。</td>
+              <td>该商品的知识条目列表会增加，后续该商品创作时能自动带出这些内容。</td>
+              <td>商品级知识实现被用于 Offer 上下文、创作预览和策略引用。</td>
+              <td>知识补好后，进入“素材”页签，把证明这些事实的素材也补齐。</td>
+            </tr>
+            <tr>
+              <td><span class="pill">Step 5</span></td>
+              <td>进入商品详情“素材”页签，点击上传素材，或新建文案素材。</td>
+              <td>素材列表中会出现图片、文档、视频或文案素材；图片会有缩略图，文案会显示标题和正文摘要。</td>
+              <td>统一素材库实现被真正使用：上传、存储、识别、删除、搜索都在这一页发生。</td>
+              <td>等待识别完成，再修正标签和标题，确保后续图片推荐和脚本引用足够准确。</td>
+            </tr>
+            <tr>
+              <td><span class="pill">Step 6</span></td>
+              <td>在素材卡片上点击“修正”“重新识别”或“识别记录”；仅视频素材提供“查看视频分段”。</td>
+              <td>会出现标签编辑区、处理记录列表；视频可查看按时长生成的基础分段。</td>
+              <td>素材打标与重识别继续复用统一素材链；当前视频只读取元数据、首帧并按 30 秒分段，不代表已有语音转写或镜头语义识别。</td>
+              <td>把适合作为图片参考的图整理好，把适合作为卖点表达的文案也保留下来。</td>
+            </tr>
+            <tr>
+              <td><span class="pill">Step 7</span></td>
+              <td>进入商品详情“策略单元”页签，创建创作方向。</td>
+              <td>会出现方向名称、目标客群、场景、渠道、营销目标等信息。</td>
+              <td>策略单元实现被用于后续选题、图文、脚本、图片的上下文约束。</td>
+              <td>每个常见内容方向建议建成一个可复用策略，而不是每次临时写在提示词里。</td>
+            </tr>
+            <tr>
+              <td><span class="pill">Step 8</span></td>
+              <td>进入“选题工坊”，先选商品，再选创作方向。</td>
+              <td>页面会基于当前商品和方向生成选题，不需要重新手写全部背景。</td>
+              <td>选题生成实现开始消费前面沉淀的商品、知识和策略。</td>
+              <td>挑选可用选题后，转到“内容创作”或“脚本创作”。</td>
+            </tr>
+            <tr>
+              <td><span class="pill">Step 9</span></td>
+              <td>进入“内容创作”或“脚本创作”，继续选商品和策略，输入本次任务要求。</td>
+              <td>页面会显示内容参数、上下文预览、生成结果区和后续修改区。</td>
+              <td>图文、脚本和 B-roll 相关实现都在这里进入实际业务链路。</td>
+              <td>如需配图或海报，接着进入“图片创作”。</td>
+            </tr>
+            <tr>
+              <td><span class="pill">Step 10</span></td>
+              <td>进入“图片创作”，选择商品和创作方向，再填写图片简述。</td>
+              <td>页面会显示知识灵感、参考图库、补充参考、宽高比、生成按钮和历史记录。</td>
+              <td>图片工作室真正消费了商品、策略、知识和图片素材库的已有实现。</td>
+              <td>如果参考图库里已经有合适图片，优先直接选用，不要重复临时上传。</td>
+            </tr>
+            <tr>
+              <td><span class="pill">Step 11</span></td>
+              <td>在“参考图库”中选图，或点“推荐”，或上传临时参考图。</td>
+              <td>已入库图片会显示在图库里；临时参考图会只挂在本次任务上；勾选保存入库后，会变成商品素材的一部分。</td>
+              <td>图片参考推荐、临时参考图上传、保存入库、精修与历史版本实现都会在这一段被使用。</td>
+              <td>完成初版后可继续精修，确认满意后再回到内容成品或发布链路。</td>
+            </tr>
+            <tr>
+              <td><span class="pill">Step 12</span></td>
+              <td>进入“策略仿真”，选择商品、平台和待评审内容；首次点击“开始仿真”，已有结果时点击“重新评审”，运行中等待完成或查看最新结果。</td>
+              <td>会看到建议制 verdict、raw score、adjusted score、学习状态、样本数和原因说明。</td>
+              <td>策略仿真评审、排序分、学习状态 API 会在这一段被真实使用。</td>
+              <td>确认当前内容值得进入分发后，再去“渠道发布”创建或处理发布任务。</td>
+            </tr>
+            <tr>
+              <td><span class="pill">Step 13</span></td>
+              <td>进入“渠道发布”，选择渠道、查看任务状态，按页面提示做确认、驳回、重试或删除。</td>
+              <td>会看到渠道列表、任务行、当前状态、历史记录，以及可执行的确认/驳回/重试按钮。</td>
+              <td>当前真实使用的是内部发布编排、任务状态机和发送队列，不是公域平台自动直发证明。</td>
+              <td>如果任务已经有真实送达证据，再继续做指标回填；如果没有 delivered 证据，状态机会拦住后续 confirm，这是当前产品边界。</td>
+            </tr>
+            <tr>
+              <td><span class="pill">Step 14</span></td>
+              <td>发布后在任务行点击“回填指标”或等价入口，填写来源、发布时间、曝光、互动、成本，以及成交金额或成交数。</td>
+              <td>页面会保存 ROI 相关指标，并在后续学习状态、排序分和成效报告里体现样本累计结果；其中 ROI 学习主要看成本与成交，曝光和互动仍保留为当前表单兼容字段和展示字段。</td>
+              <td>PATCH metrics、学习权重刷新、成效回流和策略仿真校准会在这一段真正串起来。</td>
+              <td>样本持续积累后，再回到“策略仿真”和“成效分析”看排序分、学习状态和后续策略是否变得更稳。</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">三、如何创建商品/服务规范</h2>
+        <p class="section-desc">
+          商品规范建议围绕一个具体 Offer 来维护。这里记录的不是企业通用介绍，而是这一个商品或服务如何卖、卖给谁、在什么场景下卖、拿什么证明自己。
+        </p>
+        <div class="grid-3">
+          <div class="card">
+            <div class="tag ok">基础信息</div>
+            <h3>产品服务页</h3>
+            <ul>
+              <li>名称、类型、定位描述</li>
+              <li>目标客群、使用场景、核心卖点</li>
+              <li>转化目标、预算、成交价值等业务参数</li>
+            </ul>
+          </div>
+          <div class="card">
+            <div class="tag ok">事实依据</div>
+            <h3>知识页与商品详情知识 Tab</h3>
+            <ul>
+              <li>该商品专属 FAQ、异议、卖点解释</li>
+              <li>场景化使用说明</li>
+              <li>客户更关心的证据与判断标准</li>
+            </ul>
+          </div>
+          <div class="card">
+            <div class="tag ok">创作底料</div>
+            <h3>商品详情素材 Tab</h3>
+            <ul>
+              <li>产品图片、案例图、视频、文档</li>
+              <li>可复用文案、证言、标题片段</li>
+              <li>上传后识别出的标签和片段</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">四、素材页到底是什么</h2>
+        <div class="note">
+          <strong>结论先说：</strong>
+          素材页不是一个“只放图片”的页面，而是当前商品的统一素材库入口。图片、文档、视频、文案都可以进这里。只是其中的图片子集，会继续被图片创作工作台当成“参考图库”来使用。
+        </div>
+        <div class="compare">
+          <div class="card">
+            <div class="tag ok">放在素材页里的内容</div>
+            <h3>统一素材库</h3>
+            <ul>
+              <li>产品主图、场景图、案例图</li>
+              <li>规格书、PDF、方案文档</li>
+              <li>视频原片或剪辑素材</li>
+              <li>可复用文案、证言、说明片段</li>
+            </ul>
+          </div>
+          <div class="card">
+            <div class="tag ok">会继续被图片工作台使用的内容</div>
+            <h3>图片素材库子集</h3>
+            <ul>
+              <li>仅限图片类型素材</li>
+              <li>优先使用已打标、已识别完成的图片</li>
+              <li>会进入“参考图库”和推荐参考图逻辑</li>
+            </ul>
+          </div>
+          <div class="card">
+            <div class="tag warn">不会自动进入图片参考的内容</div>
+            <h3>非图片素材</h3>
+            <ul>
+              <li>文案素材主要服务图文、脚本、知识复用</li>
+              <li>文档素材主要服务事实核对和策略证明</li>
+              <li>视频素材主要服务视频/B-roll 匹配</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">五、图片素材库怎么正确串联</h2>
+        <div class="grid-2">
+          <div class="card">
+            <div class="tag ok">标准链路</div>
+            <h3>从商品详情素材页进入</h3>
+            <ol>
+              <li>在商品详情页的“素材”Tab 上传产品图、场景图、案例图。</li>
+              <li>等待系统识别和打标，必要时手动修正标题与标签。</li>
+              <li>查看识别记录和素材片段，确认哪些图适合作为海报或配图参考。</li>
+              <li>再进入“图片创作”，选择同一个商品和对应创作方向。</li>
+              <li>在“参考图库”里直接选用这些已入库图片，或点击推荐让系统挑图。</li>
+            </ol>
+          </div>
+          <div class="card">
+            <div class="tag warn">临时外部图片如何处理</div>
+            <h3>一次性参考图不是多余功能</h3>
+            <p>图片创作页里的“上传参考图”有两种用法：</p>
+            <ul>
+              <li>只想当前这一张图用一下：作为一次性参考图即可，不必污染商品素材库。</li>
+              <li>之后还会反复用：选择保存入库，让它进入商品素材页和后续参考图库。</li>
+            </ul>
+            <p>所以这不是重复上传，而是把“临时灵感”和“长期资产”分开管理。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">六、各功能应该怎么联动</h2>
+        <div class="surface-list">
+          <div class="surface">
+            <h4>产品服务</h4>
+            <p>定义商品对象，是所有后续知识、素材、策略、创作和发布的锚点。</p>
+            <code>/content/offers</code>
+          </div>
+          <div class="surface">
+            <h4>品牌资产</h4>
+            <p>维护企业或商品的视觉和语气规范，主要影响内容表达风格和图片风格一致性。</p>
+            <code>/content/brands</code>
+          </div>
+          <div class="surface">
+            <h4>知识库</h4>
+            <p>沉淀事实、问答、卖点解释和异议处理，是图文、脚本、助手问答的重要依据。</p>
+            <code>/content/knowledge</code>
+          </div>
+          <div class="surface">
+            <h4>AI 助手</h4>
+            <p>用来调用已有知识和上下文做问答、澄清和整理，不是知识主档的编辑中心。</p>
+            <code>/content/assistant</code>
+          </div>
+          <div class="surface">
+            <h4>商品详情素材</h4>
+            <p>沉淀商品图片、文档、视频和文案；图片会继续被图片创作页当作参考图库使用。</p>
+            <code>/content/offers/{id}</code>
+          </div>
+          <div class="surface">
+            <h4>策略单元</h4>
+            <p>定义创作方向、目标客群、渠道和场景，后续生成时作为“这次要怎么讲”的约束条件。</p>
+            <code>/content/offers/{id}</code>
+          </div>
+          <div class="surface">
+            <h4>选题 / 图文 / 脚本 / 图片</h4>
+            <p>这些是消费前面上下文的生产工作台，不建议在这里重复维护规范本身。</p>
+            <code>/content/topic · /article · /script · /image</code>
+          </div>
+          <div class="surface">
+            <h4>策略仿真</h4>
+            <p>用于发布前判断和排序校准，重点看建议制 verdict、样本数、学习状态和 adjusted score。</p>
+            <code>/content/strategy-simulations</code>
+          </div>
+          <div class="surface">
+            <h4>渠道发布</h4>
+            <p>当前是内部发布任务、状态机和 ROI 手工回填中心；它负责统一入口，但不等于小红书、公众号、视频号已经自动直发。</p>
+            <code>/content/publish</code>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">六点五、功能使用轨迹表</h2>
+        <p class="section-desc">
+          这张表专门回答“当前实现有没有被真正用到”。如果业务同学按推荐链路使用，下面这些现有能力都会在链路中留下明确痕迹，而不是孤立存在。
+        </p>
+        <div class="checklist">
+          <div class="check-item">
+            <h4>商品详情概览</h4>
+            <p>用于判断商品资料、知识、素材、策略是否已经补齐，决定当前商品能不能进入创作阶段。</p>
+          </div>
+          <div class="check-item">
+            <h4>商品知识条目</h4>
+            <p>在选题、图文、脚本、助手问答里持续被复用，属于所有内容生产的事实底座。</p>
+          </div>
+          <div class="check-item">
+            <h4>素材上传 / 存储 / 打标 / 切片</h4>
+            <p>先在商品素材页落库，再分别服务图片参考、文案复用、证据引用和视频片段匹配。</p>
+          </div>
+          <div class="check-item">
+            <h4>图片素材缩略图与原文件</h4>
+            <p>在商品素材页用于浏览，在图片创作页用于参考图选择，避免同一张图反复上传。</p>
+          </div>
+          <div class="check-item">
+            <h4>策略单元</h4>
+            <p>用于固定“这类内容面向谁、在哪个场景讲、用什么渠道讲”，后续多个工作台都可以复用。</p>
+          </div>
+          <div class="check-item">
+            <h4>选题工坊</h4>
+            <p>把商品、知识、策略先整理成选题方向，减少图文和脚本阶段的试错成本。</p>
+          </div>
+          <div class="check-item">
+            <h4>图文创作与脚本创作</h4>
+            <p>消费已有上下文生成正文和脚本，不应该再次承担“录入规范主档”的工作。</p>
+          </div>
+          <div class="check-item">
+            <h4>图片创作中的参考图库、补充参考、保存入库</h4>
+            <p>分别对应已沉淀长期图片资产、一次性外部灵感、将临时图片转成长期资产三种使用状态。</p>
+          </div>
+          <div class="check-item">
+            <h4>图片历史、精修、版本链</h4>
+            <p>用于保留同一张图的迭代轨迹，让后续复盘时知道最终成图是如何演进出来的。</p>
+          </div>
+          <div class="check-item">
+            <h4>策略仿真与渠道发布</h4>
+            <p>一个负责发布前判断，一个负责真实执行和后续回填，组成内容闭环的末端。</p>
+          </div>
+          <div class="check-item">
+            <h4>发布任务状态机</h4>
+            <p>用于区分待确认、已送达、可回填、已回流等阶段。如果没有 delivered 证据，后续 confirm 不会被放开，这属于当前已知边界。</p>
+          </div>
+          <div class="check-item">
+            <h4>ROI 指标回填</h4>
+            <p>投放成本、成交金额或成交数会进入发布任务实际表现，用于后续学习状态、成效分析和排序校准；曝光和互动仍保留为兼容展示字段。</p>
+          </div>
+          <div class="check-item">
+            <h4>学习状态与排序分</h4>
+            <p>样本数累计后，策略仿真页会展示学习是否激活、平台权重是否生效，以及 raw score 和 adjusted score 的区别。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">六点六、用户感知状态流转图</h2>
+        <p class="section-desc">
+          这张图只站在用户视角描述“我现在处于什么阶段，下一步会看到什么”。图里不写接口名和技术状态，只表达业务上能感知到的流转。
+        </p>
+        <div class="flow-wrap">
+          <svg viewBox="0 0 1180 520" role="img" aria-label="Content 用户感知状态流转图">
+            <defs>
+              <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+                <path d="M0,0 L10,5 L0,10 z" fill="#7a8aa6"></path>
+              </marker>
+            </defs>
+
+            <rect x="30" y="42" width="180" height="88" rx="18" fill="#e7f0ff" stroke="#b8cdfc"></rect>
+            <text x="120" y="76" text-anchor="middle" font-size="20" font-weight="700" fill="#1a3f8f">企业规范已建立</text>
+            <text x="120" y="104" text-anchor="middle" font-size="13" fill="#4f5f7c">品牌资产、企业知识已补齐</text>
+
+            <rect x="260" y="42" width="180" height="88" rx="18" fill="#e7f0ff" stroke="#b8cdfc"></rect>
+            <text x="350" y="76" text-anchor="middle" font-size="20" font-weight="700" fill="#1a3f8f">商品规范已建立</text>
+            <text x="350" y="104" text-anchor="middle" font-size="13" fill="#4f5f7c">卖点、受众、场景、目标</text>
+
+            <rect x="490" y="42" width="180" height="88" rx="18" fill="#e9f8f0" stroke="#b5e3c8"></rect>
+            <text x="580" y="76" text-anchor="middle" font-size="20" font-weight="700" fill="#12643e">素材与知识已沉淀</text>
+            <text x="580" y="104" text-anchor="middle" font-size="13" fill="#4f5f7c">图片、文案、文档、FAQ 已可复用</text>
+
+            <rect x="720" y="42" width="180" height="88" rx="18" fill="#e9f8f0" stroke="#b5e3c8"></rect>
+            <text x="810" y="76" text-anchor="middle" font-size="20" font-weight="700" fill="#12643e">策略方向已明确</text>
+            <text x="810" y="104" text-anchor="middle" font-size="13" fill="#4f5f7c">面向谁、在哪讲、用什么讲</text>
+
+            <rect x="950" y="42" width="180" height="88" rx="18" fill="#fff4e5" stroke="#f0cf9d"></rect>
+            <text x="1040" y="76" text-anchor="middle" font-size="20" font-weight="700" fill="#9a560d">进入创作阶段</text>
+            <text x="1040" y="104" text-anchor="middle" font-size="13" fill="#4f5f7c">选题、图文、脚本、图片开始消费上下文</text>
+
+            <rect x="140" y="206" width="210" height="94" rx="18" fill="#ffffff" stroke="#dbe4f0"></rect>
+            <text x="245" y="242" text-anchor="middle" font-size="20" font-weight="700" fill="#22314d">内容初稿已生成</text>
+            <text x="245" y="270" text-anchor="middle" font-size="13" fill="#4f5f7c">有选题、有正文、有脚本或图片初稿</text>
+
+            <rect x="410" y="206" width="210" height="94" rx="18" fill="#ffffff" stroke="#dbe4f0"></rect>
+            <text x="515" y="242" text-anchor="middle" font-size="20" font-weight="700" fill="#22314d">内容已细化</text>
+            <text x="515" y="270" text-anchor="middle" font-size="13" fill="#4f5f7c">参考图、精修、版本链、补充素材已进入</text>
+
+            <rect x="680" y="206" width="210" height="94" rx="18" fill="#ffffff" stroke="#dbe4f0"></rect>
+            <text x="785" y="242" text-anchor="middle" font-size="20" font-weight="700" fill="#22314d">发布前已评估</text>
+            <text x="785" y="270" text-anchor="middle" font-size="13" fill="#4f5f7c">策略仿真给出建议，准备进入发布</text>
+
+            <rect x="950" y="206" width="180" height="94" rx="18" fill="#ffffff" stroke="#dbe4f0"></rect>
+            <text x="1040" y="242" text-anchor="middle" font-size="20" font-weight="700" fill="#22314d">待确认 / 待发送</text>
+            <text x="1040" y="270" text-anchor="middle" font-size="13" fill="#4f5f7c">进入发布任务队列</text>
+
+            <rect x="230" y="388" width="220" height="94" rx="18" fill="#e9f8f0" stroke="#b5e3c8"></rect>
+            <text x="340" y="424" text-anchor="middle" font-size="20" font-weight="700" fill="#12643e">已发布并拿到结果</text>
+            <text x="340" y="452" text-anchor="middle" font-size="13" fill="#4f5f7c">看到真实曝光、互动、成本、收入或成交数</text>
+
+            <rect x="500" y="388" width="220" height="94" rx="18" fill="#e7f0ff" stroke="#b8cdfc"></rect>
+            <text x="610" y="424" text-anchor="middle" font-size="20" font-weight="700" fill="#1a3f8f">经验已回流</text>
+            <text x="610" y="452" text-anchor="middle" font-size="13" fill="#4f5f7c">商品知识、素材偏好、策略判断持续变准</text>
+
+            <rect x="770" y="388" width="260" height="94" rx="18" fill="#fff4e5" stroke="#f0cf9d"></rect>
+            <text x="900" y="424" text-anchor="middle" font-size="20" font-weight="700" fill="#9a560d">进入下一轮更快创作</text>
+            <text x="900" y="452" text-anchor="middle" font-size="13" fill="#4f5f7c">复用更完整的规范、更好的图、更稳定的表达</text>
+
+            <line x1="210" y1="86" x2="260" y2="86" stroke="#7a8aa6" stroke-width="3" marker-end="url(#arrow)"></line>
+            <line x1="440" y1="86" x2="490" y2="86" stroke="#7a8aa6" stroke-width="3" marker-end="url(#arrow)"></line>
+            <line x1="670" y1="86" x2="720" y2="86" stroke="#7a8aa6" stroke-width="3" marker-end="url(#arrow)"></line>
+            <line x1="900" y1="86" x2="950" y2="86" stroke="#7a8aa6" stroke-width="3" marker-end="url(#arrow)"></line>
+
+            <line x1="1040" y1="130" x2="1040" y2="206" stroke="#7a8aa6" stroke-width="3" marker-end="url(#arrow)"></line>
+            <line x1="950" y1="253" x2="890" y2="253" stroke="#7a8aa6" stroke-width="3" marker-end="url(#arrow)"></line>
+            <line x1="680" y1="253" x2="620" y2="253" stroke="#7a8aa6" stroke-width="3" marker-end="url(#arrow)"></line>
+            <line x1="410" y1="253" x2="350" y2="253" stroke="#7a8aa6" stroke-width="3" marker-end="url(#arrow)"></line>
+
+            <line x1="1040" y1="300" x2="1040" y2="336" stroke="#7a8aa6" stroke-width="3"></line>
+            <line x1="1040" y1="336" x2="340" y2="336" stroke="#7a8aa6" stroke-width="3"></line>
+            <line x1="340" y1="336" x2="340" y2="388" stroke="#7a8aa6" stroke-width="3" marker-end="url(#arrow)"></line>
+
+            <line x1="450" y1="435" x2="500" y2="435" stroke="#7a8aa6" stroke-width="3" marker-end="url(#arrow)"></line>
+            <line x1="720" y1="435" x2="770" y2="435" stroke="#7a8aa6" stroke-width="3" marker-end="url(#arrow)"></line>
+
+            <path d="M 900 388 C 890 314, 700 314, 610 388" fill="none" stroke="#b8cdfc" stroke-width="3" stroke-dasharray="8 8" marker-end="url(#arrow)"></path>
+            <text x="735" y="330" text-anchor="middle" font-size="12" fill="#6e7d99">回流后影响下一轮策略与内容判断</text>
+          </svg>
+          <div class="legend">
+            <div class="legend-item"><span class="legend-chip" style="background:#e7f0ff;border-color:#b8cdfc;"></span>规范/回流阶段</div>
+            <div class="legend-item"><span class="legend-chip" style="background:#e9f8f0;border-color:#b5e3c8;"></span>资料沉淀完成</div>
+            <div class="legend-item"><span class="legend-chip" style="background:#fff4e5;border-color:#f0cf9d;"></span>进入生产或发布动作</div>
+            <div class="legend-item"><span class="legend-chip" style="background:#ffffff;border-color:#dbe4f0;"></span>过程中的中间状态</div>
+          </div>
+        </div>
+
+        <div class="note" style="margin-top: 16px;">
+          <strong>图外说明：当前还没有完全实现或不能直接承诺的内容</strong>
+          <ul>
+            <li>发布后的真实指标自动采集仍未落地，当前主要依赖人工回填结果。</li>
+            <li>如果确认渠道没有真实送达，发布任务不会自然进入“可确认”状态，用户会被状态机拦住；这属于当前产品边界，不应包装成随机报错。</li>
+            <li>策略学习闭环已经有后端能力，但要想让用户完整感知到“越来越准”，仍依赖足够多的真实样本持续积累。</li>
+            <li>图中“经验已回流”表示业务目标方向，不代表所有页面已经把学习结果做成强可见、强可解释的前端体验。</li>
+            <li>外部平台自动回传、复杂预算治理、DAM 后端实装、Oransim 源码侧反馈写回等能力，目前都不应当对业务承诺为已完成。</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">七、哪些地方看起来重复，其实职责不同</h2>
+        <div class="grid-2">
+          <div class="card">
+            <div class="tag warn">最容易混淆</div>
+            <h3>品牌资产 vs 知识库</h3>
+            <p>品牌资产负责风格和规范，知识库负责事实和表达依据。品牌语气、颜色、字体优先放品牌资产；FAQ、卖点解释、异议处理优先放知识库。</p>
+          </div>
+          <div class="card">
+            <div class="tag warn">最容易误判为重复</div>
+            <h3>商品素材页 vs 图片创作参考图库</h3>
+            <p>两者不是两套库。图片创作参考图库只是从商品素材页里拿出图片类型素材，按图片生成场景再次呈现。</p>
+          </div>
+          <div class="card">
+            <div class="tag warn">看起来都能“写内容”</div>
+            <h3>知识库 vs AI 助手</h3>
+            <p>知识库是沉淀主档，AI 助手是消费这些主档做问答和整理。不要把临时对话当作正式知识保存位置。</p>
+          </div>
+          <div class="card">
+            <div class="tag warn">看起来都像“策略”</div>
+            <h3>策略单元 vs 选题/图文/脚本/图片</h3>
+            <p>策略单元定义长期复用的创作方向；选题、图文、脚本、图片是按当次任务执行生成。前者是规则，后者是产出。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">八、哪些地方确实可能显得冗余</h2>
+        <p class="section-desc">
+          下面这些不是功能错误，但如果团队使用习惯不统一，就容易让人觉得“为什么到处都能填一点”。建议按下面的归档原则减少重复维护。
+        </p>
+        <div class="grid-3">
+          <div class="card">
+            <div class="tag warn">建议收口</div>
+            <h3>同一段品牌介绍</h3>
+            <p>不要同时写在品牌资产描述、知识条目、文案素材和脚本提示里。建议主档保留在品牌资产或知识库，其他页面按需引用。</p>
+          </div>
+          <div class="card">
+            <div class="tag warn">建议收口</div>
+            <h3>同一张图片重复上传</h3>
+            <p>如果这张图后面还会用于海报、封面或其他创作，优先上传到商品素材页，不要每次都在图片创作页走一次临时上传。</p>
+          </div>
+          <div class="card">
+            <div class="tag warn">建议收口</div>
+            <h3>商品事实和创作策略混填</h3>
+            <p>事实信息放知识库，创作角度和目标客群放策略单元。这样后续生成时，系统更容易知道“什么是事实，什么是表达方式”。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">九、最省心的使用建议</h2>
+        <div class="grid-2">
+          <div class="card">
+            <div class="tag ok">企业管理员</div>
+            <h3>先把企业底座一次性补齐</h3>
+            <ul>
+              <li>先补品牌资产，再补企业知识。</li>
+              <li>把企业共性内容沉淀好，后续每个商品只补差异部分。</li>
+              <li>不要把企业级语气要求拆散到多个商品里重复维护。</li>
+            </ul>
+          </div>
+          <div class="card">
+            <div class="tag ok">运营/内容同学</div>
+            <h3>围绕单个商品跑完整闭环</h3>
+            <ul>
+              <li>先在商品详情补知识、素材、策略，再进入创作页。</li>
+              <li>图片素材优先从商品素材页沉淀，再到图片创作页复用。</li>
+              <li>发布后把有效反馈回填，方便后续策略判断越来越稳。</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2 class="section-title">十、当前发布闭环应该怎么理解</h2>
+        <p class="section-desc">
+          这一段专门解释最容易让人误会的地方：系统今天确实已经能把“内容准备好、做发布前判断、记录发布任务、回填 ROI 指标、看学习状态”串起来，但这和“已经自动直发到所有公域平台并自动拉回数据”不是一回事。
+        </p>
+        <div class="grid-2">
+          <div class="card">
+            <div class="tag ok">今天已经能用</div>
+            <h3>真实可执行的闭环</h3>
+            <ul>
+              <li>按商品和策略生成内容，并沉淀到创作记录。</li>
+              <li>在策略仿真页查看发布前建议、排序分和学习状态。</li>
+              <li>在渠道发布页管理内部任务、确认、驳回、重试和历史。</li>
+              <li>在发布后手工回填 ROI 指标，并在成效分析和策略仿真中继续消费这些结果。</li>
+            </ul>
+          </div>
+          <div class="card">
+            <div class="tag warn">当前不要误解</div>
+            <h3>还不能直接承诺的部分</h3>
+            <ul>
+              <li>小红书、公众号、视频号公开账号自动直发仍未在主仓完成接线。</li>
+              <li>真实曝光、互动、收入、成交等数据自动拉回仍未落地，主要靠人工回填。</li>
+              <li>如果没有 delivered 送达证据，发布任务不会自然进入 confirm 后续流程。</li>
+              <li>策略学习已经存在后端基础，但它不是“填一条数据立刻明显变聪明”的即时体验。</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="footer">
+        <h2>一句话记住</h2>
+        <p>品牌资产管“怎么表达”，知识库管“说什么事实”，素材库管“拿什么证明”，策略单元管“这次怎么讲”，创作页负责“生成结果”，发布和策略仿真负责“用前判断 + 用后复盘”。</p>
+      </section>
+    </div>
+  </body>
+</html>

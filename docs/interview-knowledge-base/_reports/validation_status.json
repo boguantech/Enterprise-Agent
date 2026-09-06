@@ -1,0 +1,27 @@
+{
+  "snapshot_date": "2026-07-22",
+  "markdown_files": 8,
+  "pages_validated": 8,
+  "sections_validated": 24,
+  "structure_errors": 0,
+  "absolute_source_link_line_audit": "passed",
+  "mermaid_blocks_extracted": 6,
+  "mermaid_cli_render_validation": "not_run",
+  "mermaid_cli_reason": "mmdc not found",
+  "targeted_tests": {
+    "passed": 13,
+    "failed": 0,
+    "groups": [
+      "7 passed: knowledge filtering/pagination, response/log redaction, nginx safe access logs",
+      "6 passed: ROI payload/metrics/cold-start, disabled automation contract, draft-only stop boundary"
+    ]
+  },
+  "static_counts": {
+    "mcp_tools": 61,
+    "mcp_resources": 2,
+    "mcp_prompts": 5,
+    "openapi_paths": 218,
+    "openapi_schemas": 276,
+    "alembic_heads": 1
+  }
+}

@@ -1,0 +1,820 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  /* Keep production builds independent from external font downloads. */
+  --font-sans: ui-sans-serif, system-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  --background: #f8fafc;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: #155eef;
+  --primary-foreground: #ffffff;
+  --secondary: #f1f5f9;
+  --secondary-foreground: #0f172a;
+  --muted: #f1f5f9;
+  --muted-foreground: #64748b;
+  --accent: #f1f5f9;
+  --accent-foreground: #155eef;
+  --destructive: #ef4444;
+  --destructive-foreground: #ffffff;
+  --border: #e2e8f0;
+  --input: #e2e8f0;
+  --ring: #3b82f6;
+  --chart-1: #3b82f6;
+  --chart-2: #10b981;
+  --chart-3: #f59e0b;
+  --chart-4: #6366f1;
+  --chart-5: #ec4899;
+  --radius: 0.75rem;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #0f172a;
+  --sidebar-primary: #155eef;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f1f5f9;
+  --sidebar-accent-foreground: #155eef;
+  --sidebar-border: #e2e8f0;
+  --sidebar-ring: #3b82f6;
+}
+
+.dark {
+  --background: #0b0f19;
+  --foreground: #f8fafc;
+  --card: #131926;
+  --card-foreground: #f8fafc;
+  --popover: #131926;
+  --popover-foreground: #f8fafc;
+  --primary: #3b82f6;
+  --primary-foreground: #ffffff;
+  --secondary: #1e293b;
+  --secondary-foreground: #f8fafc;
+  --muted: #1e293b;
+  --muted-foreground: #94a3b8;
+  --accent: #1e293b;
+  --accent-foreground: #3b82f6;
+  --destructive: #ef4444;
+  --destructive-foreground: #ffffff;
+  --border: #1e293b;
+  --input: #1e293b;
+  --ring: #3b82f6;
+  --chart-1: #3b82f6;
+  --chart-2: #10b981;
+  --chart-3: #f59e0b;
+  --chart-4: #6366f1;
+  --chart-5: #ec4899;
+  --sidebar: #131926;
+  --sidebar-foreground: #f8fafc;
+  --sidebar-primary: #3b82f6;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #1e293b;
+  --sidebar-accent-foreground: #3b82f6;
+  --sidebar-border: #1e293b;
+  --sidebar-ring: #3b82f6;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+
+  select:not([multiple]):not([data-slot="native-select"]) {
+    min-height: 2.25rem;
+    width: 100%;
+    appearance: none;
+    border: 1px solid var(--input);
+    border-radius: var(--radius);
+    background-color: var(--card);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 0.75rem center;
+    background-repeat: no-repeat;
+    padding-right: 2.25rem;
+    box-shadow: 0 1px 2px 0 rgb(15 23 42 / 0.04);
+    transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+  }
+
+  select:not([multiple]):not([data-slot="native-select"]):hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--card) 88%, var(--accent));
+  }
+
+  select:not([multiple]):not([data-slot="native-select"]):focus-visible {
+    border-color: var(--ring);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 22%, transparent);
+    outline: none;
+  }
+
+  select:not([multiple]):not([data-slot="native-select"]):disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  @supports (appearance: base-select) {
+    select:not([multiple]):not([data-slot="native-select"]),
+    select[data-slot="native-select"]:not([multiple]),
+    select:not([multiple])::picker(select) {
+      appearance: base-select;
+    }
+
+    select:not([multiple])::picker-icon {
+      display: none;
+    }
+
+    select:not([multiple])::picker(select) {
+      position-area: block-end span-inline-end;
+      position-try-fallbacks: none;
+      inline-size: anchor-size(width);
+      max-height: min(18rem, 48vh);
+      margin-block: 0.375rem 0;
+      padding: 0.25rem;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: none;
+      border: 1px solid var(--border);
+      border-radius: calc(var(--radius) + 0.125rem);
+      background: color-mix(in srgb, var(--popover) 96%, transparent);
+      color: var(--popover-foreground);
+      box-shadow: 0 18px 45px -18px rgb(15 23 42 / 0.32), 0 8px 18px -12px rgb(15 23 42 / 0.2);
+      backdrop-filter: blur(14px);
+    }
+
+    select:not([multiple]) option {
+      box-sizing: border-box;
+      min-height: 2.25rem;
+      margin: 0;
+      padding: 0.45rem 0.625rem;
+      border: 0;
+      border-radius: calc(var(--radius) * 0.75);
+      background: transparent;
+      color: var(--popover-foreground);
+      font-size: 0.875rem;
+      line-height: 1.25rem;
+      cursor: pointer;
+      transition: background-color 120ms ease, color 120ms ease;
+    }
+
+    select:not([multiple]) option:hover,
+    select:not([multiple]) option:focus {
+      background: var(--accent);
+      color: var(--accent-foreground);
+      outline: none;
+    }
+
+    select:not([multiple]) option:checked {
+      background: color-mix(in srgb, var(--primary) 12%, var(--popover));
+      color: var(--primary);
+      font-weight: 600;
+    }
+
+    select:not([multiple]) option::checkmark {
+      display: none;
+    }
+  }
+}
+
+@keyframes overflow-marquee-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(-1 * var(--overflow-marquee-distance, 0px)));
+  }
+}
+
+.overflow-marquee:hover .overflow-marquee__track[data-overflow="true"],
+.overflow-marquee:focus-within .overflow-marquee__track[data-overflow="true"] {
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+  animation: overflow-marquee-scroll 2.8s ease-in-out 0.25s infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overflow-marquee:hover .overflow-marquee__track[data-overflow="true"],
+  .overflow-marquee:focus-within .overflow-marquee__track[data-overflow="true"] {
+    animation: none;
+    transform: none;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   首发页（公开品牌展示页 · 路由 /）
+   ─────────────────────────────────────────────────────────────────────
+   视觉方向：蓝图刻线 —— 全程浅色单一纸面，1px 发丝线承担全部结构，
+   零卡片零阴影零圆角（导航胶囊除外），可见 12 栏导轨 + 裁切编号。
+
+   为何 token 不进 @theme：@theme 会为每个 token 生成全局工具类，
+   而这些 token 只服务一个页面。放在 [data-landing] 作用域内既不生成
+   多余工具类，也不泄漏到后台页。首发页根元素带 data-landing。
+
+   本区块只定义「工具类无法干净表达」的部分：
+   后代组合器（依赖父级状态）、伪元素、示意图几何、12 栏导轨、裁切编号。
+   其余排版间距一律走 Tailwind 工具类。
+   ═══════════════════════════════════════════════════════════════════ */
+[data-landing] {
+  --lp-paper: oklch(98.6% 0.004 258);
+  --lp-paper-2: oklch(96.9% 0.006 258);
+  --lp-rule: oklch(90.5% 0.008 258);
+  --lp-rule-2: oklch(94.2% 0.006 258);
+  --lp-neutral: oklch(56% 0.012 258);
+  --lp-muted: oklch(44% 0.014 260);
+  --lp-ink: oklch(22% 0.022 262);
+  --lp-accent: oklch(52% 0.2 259);
+  --lp-accent-weak: oklch(66% 0.1 252);
+  --lp-shell: 1152px;
+  --lp-gutter: clamp(24px, 5vw, 144px);
+  --lp-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  background: var(--lp-paper);
+  color: var(--lp-ink);
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+[data-landing] ::selection {
+  background: var(--lp-accent);
+  color: var(--lp-paper);
+}
+[data-landing] :focus-visible {
+  outline: 2px solid var(--lp-accent);
+  outline-offset: 3px;
+}
+[data-landing] h1,
+[data-landing] h2,
+[data-landing] h3 {
+  font-weight: 600;
+  letter-spacing: -0.022em;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+/* 锚点落点让开吸顶导航（导航高 74px）。
+   区块自身已有 128px 顶部内边距，天然让出约 54px 净空，
+   所以这里只留缓冲——叠加大值会让落点出现约 150px 空白。 */
+[data-landing] :target {
+  scroll-margin-top: 8px;
+}
+
+/* 一屏一段的吸附感。用 proximity 而非 mandatory：
+   区块内容可能超过一屏，mandatory 会把用户困在区块间滚不到中间内容。
+
+   必须挂在滚动容器（html）上——挂在页面内的普通 div 上完全无效，
+   实测开关它对滚动行为毫无差别。用 :has() 限定只在首发页存在时生效，
+   避免影响后台页。 */
+html:has([data-landing]) {
+  scroll-snap-type: y proximity;
+}
+.lp-snap-item {
+  scroll-snap-align: start;
+}
+
+/* 触摸目标扩域：视觉尺寸不变，命中区扩到 ≥40px。
+   弱化的文字链不能靠加 padding 变成按钮（破坏「登录不是转化按钮」），
+   所以用不占布局的伪元素扩域。 */
+.lp-tap {
+  position: relative;
+}
+.lp-tap::before {
+  content: "";
+  position: absolute;
+  inset: -10px -8px;
+}
+@media (min-width: 768px) {
+  .lp-tap::before {
+    inset: -8px -6px;
+  }
+}
+
+/* ── 眉标签：等宽编号 + 宽字距中文 ─────────────────────────────── */
+.lp-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.6em;
+  font-size: 12px;
+  color: var(--lp-neutral);
+}
+.lp-label__n {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  letter-spacing: 0.06em;
+}
+.lp-label__t {
+  letter-spacing: 0.2em;
+}
+
+/* ── 导航：浮动胶囊 + 滚动方向自动收起 ───────────────────────── */
+.lp-nav-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  padding: 24px var(--lp-gutter) 0;
+  transition: transform 0.28s var(--lp-ease);
+}
+/* 向下滚动时整条收起，向上滚动时回来。类由客户端脚本切换。 */
+.lp-nav-wrap[data-hidden="true"] {
+  transform: translateY(calc(-100% - 8px));
+}
+.lp-nav {
+  max-width: var(--lp-shell);
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 10px 20px;
+  border: 1px solid var(--lp-rule);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--lp-paper) 84%, transparent);
+  backdrop-filter: saturate(1.08) blur(10px);
+}
+.lp-nav__link {
+  position: relative;
+  padding-block: 3px;
+  white-space: nowrap;
+}
+.lp-nav__link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--lp-accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.18s var(--lp-ease);
+}
+.lp-nav__link:hover::after,
+.lp-nav__link:focus-visible::after,
+.lp-nav__link[data-active="true"]::after {
+  transform: scaleX(1);
+}
+.lp-nav__link[data-active="true"] {
+  color: var(--lp-ink);
+}
+.lp-login__arrow {
+  display: inline-block;
+  transition: transform 0.18s var(--lp-ease);
+}
+.lp-login:hover .lp-login__arrow {
+  transform: translateX(3px);
+}
+
+/* ── Hero 句读方块：实心方块作句号 ───────────────────────────── */
+.lp-period {
+  display: inline-block;
+  width: 0.52em;
+  height: 0.52em;
+  margin-left: 0.16em;
+  background: var(--lp-accent);
+  animation: lp-period-in 0.4s var(--lp-ease) 0.5s backwards;
+}
+@keyframes lp-period-in {
+  from {
+    transform: scale(0);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+/* ── 链路行 ───────────────────────────────────────────────────── */
+.lp-chain__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 18px;
+  padding: 18px 2px;
+  border-bottom: 1px solid var(--lp-rule-2);
+  transition: background-color 0.18s var(--lp-ease);
+}
+@media (min-width: 768px) {
+  .lp-chain__row {
+    grid-template-columns: auto 7em minmax(0, 1fr);
+    align-items: baseline;
+  }
+}
+.lp-chain__row:hover {
+  background: var(--lp-paper-2);
+}
+.lp-chain__n {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--lp-accent);
+  letter-spacing: 0.06em;
+}
+.lp-chain__name {
+  font-weight: 600;
+  font-size: 17px;
+  transition: transform 0.18s var(--lp-ease);
+}
+.lp-chain__row:hover .lp-chain__name {
+  transform: translateX(6px);
+}
+.lp-chain__desc {
+  font-size: 14px;
+  color: var(--lp-muted);
+  grid-column: 2 / -1;
+}
+@media (min-width: 768px) {
+  .lp-chain__desc {
+    grid-column: auto;
+  }
+}
+
+/* ── 12 栏导轨：内容真骑栏，否则按约定撤掉而非留装饰 ─────────── */
+.lp-rails {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.7s var(--lp-ease);
+  background-image: repeating-linear-gradient(
+    to right,
+    color-mix(in oklab, var(--lp-ink) 4%, transparent) 0 1px,
+    transparent 1px calc(100% / 12)
+  );
+  background-position: 0 0;
+  background-size: calc(100% - 1px) 100%;
+  margin-inline: var(--lp-gutter);
+}
+.lp-rails[data-in="true"] {
+  opacity: 1;
+}
+@media (max-width: 767px) {
+  .lp-rails {
+    display: none;
+  }
+}
+
+/* ── 裁切编号：挂在文案栏外侧留白，由页面边缘裁掉 ───────────────
+   关键约束——它不能压在任何文字上：放在示意一侧会让笔画穿过示意里的
+   标签文字；放在文案栏内会压住标题。所以挂在外侧留白里，只露一截。 */
+.lp-numeral {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .lp-numeral {
+    display: block;
+    position: absolute;
+    z-index: 0;
+    top: -10px;
+    right: calc(100% + 20px);
+    font-weight: 600;
+    font-size: clamp(200px, 21vw, 300px);
+    line-height: 0.78;
+    letter-spacing: -0.05em;
+    color: color-mix(in oklab, var(--lp-ink) 7%, transparent);
+    user-select: none;
+    pointer-events: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .lp-stage--flip .lp-numeral {
+    right: auto;
+    left: calc(100% + 20px);
+  }
+}
+
+/* ── 阶段网格：真跑 12 栏，交替翻转 ─────────────────────────── */
+.lp-stage__grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 24px;
+}
+.lp-stage__copy {
+  grid-column: 1 / -1;
+  position: relative;
+}
+.lp-stage__vig {
+  grid-column: 1 / -1;
+}
+@media (min-width: 1024px) {
+  .lp-stage__copy {
+    grid-column: 1 / span 5;
+  }
+  .lp-stage__vig {
+    grid-column: 7 / span 6;
+  }
+  .lp-stage--flip .lp-stage__copy {
+    grid-column: 8 / span 5;
+  }
+  .lp-stage--flip .lp-stage__vig {
+    grid-column: 1 / span 6;
+  }
+}
+
+/* ── 示意图：分支枢纽（阶段 01/02 与 Hero） ───────────────────── */
+.lp-vig__hub {
+  width: max-content;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: 10px 18px;
+  border: 1px solid var(--lp-ink);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: center;
+}
+.lp-vig__stem {
+  width: 1px;
+  height: 26px;
+  margin-inline: auto;
+  background: var(--lp-rule);
+}
+.lp-vig__row {
+  display: grid;
+  gap: 8px;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.lp-vig__cell {
+  position: relative;
+  padding-top: 26px;
+  min-width: 0;
+}
+/* 竖向连接线：用 scaleY 做「被画出来」的绘制动画 */
+.lp-vig__cell::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 1px;
+  height: 26px;
+  background: var(--lp-rule);
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform 0.42s var(--lp-ease);
+}
+.lp-vig[data-in="true"] .lp-vig__cell::before {
+  transform: scaleY(1);
+}
+.lp-vig__node {
+  display: block;
+  padding: 10px 4px;
+  text-align: center;
+  border: 1px solid var(--lp-rule);
+  font-size: 12.5px;
+  color: var(--lp-muted);
+  transition:
+    border-color 0.18s var(--lp-ease),
+    color 0.18s var(--lp-ease),
+    background-color 0.18s var(--lp-ease);
+}
+/* 节点分步点亮：进入视口后按链路顺序依次亮，延迟由内联 style 给出 */
+.lp-vig[data-in="true"] .lp-vig__node {
+  border-color: var(--lp-rule);
+}
+.lp-vig__node--on {
+  border-color: var(--lp-accent);
+  color: var(--lp-ink);
+  box-shadow: inset 0 0 0 1px var(--lp-accent);
+}
+.lp-vig:hover .lp-vig__node {
+  border-color: var(--lp-accent-weak);
+}
+.lp-vig__node:hover {
+  background: var(--lp-paper-2);
+  color: var(--lp-ink);
+}
+/* 横线只跨首尾列中心，避免线头悬空 */
+.lp-vig__branch {
+  border-top: 1px solid var(--lp-rule);
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform 0.55s var(--lp-ease) 0.1s;
+}
+.lp-vig[data-in="true"] .lp-vig__branch {
+  transform: scaleX(1);
+}
+.lp-vig--4 .lp-vig__branch {
+  margin-inline: 12.5%;
+}
+.lp-vig--3 .lp-vig__branch {
+  margin-inline: 16.7%;
+}
+@media (max-width: 479px) {
+  .lp-vig__row {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lp-vig--4 .lp-vig__branch,
+  .lp-vig--3 .lp-vig__branch {
+    margin-inline: 25%;
+  }
+}
+
+/* ── 示意图：阶梯（阶段 03） ─────────────────────────────────── */
+.lp-ladder {
+  display: grid;
+  gap: 0;
+}
+.lp-ladder__step {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 56px;
+  gap: 16px;
+  align-items: center;
+  padding: 15px 2px;
+  border-bottom: 1px solid var(--lp-rule-2);
+  transition: background-color 0.18s var(--lp-ease);
+}
+.lp-ladder__step:first-child {
+  border-top: 1px solid var(--lp-rule-2);
+}
+.lp-ladder__step:hover {
+  background: var(--lp-paper-2);
+}
+.lp-ladder__n {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--lp-neutral);
+  letter-spacing: 0.06em;
+}
+.lp-ladder__name {
+  font-size: 14.5px;
+  color: var(--lp-muted);
+}
+.lp-ladder__bar {
+  height: 3px;
+  background: var(--lp-rule);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.5s var(--lp-ease);
+}
+.lp-ladder[data-in="true"] .lp-ladder__bar {
+  transform: scaleX(1);
+}
+.lp-ladder__step--on .lp-ladder__name {
+  color: var(--lp-ink);
+  font-weight: 500;
+}
+.lp-ladder__step--on .lp-ladder__bar {
+  background: var(--lp-accent);
+}
+
+/* ── 示意图：分平台校准（阶段 04） ───────────────────────────── */
+.lp-calib {
+  display: grid;
+  gap: 14px;
+  position: relative;
+  padding: 6px 0 26px;
+}
+.lp-calib__row {
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+}
+.lp-calib__k {
+  font-size: 12.5px;
+  color: var(--lp-neutral);
+}
+.lp-calib__track {
+  position: relative;
+  height: 10px;
+}
+.lp-calib__fill {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  background: var(--lp-accent-weak);
+  width: 0;
+  transition: width 0.72s var(--lp-ease);
+}
+.lp-calib[data-in="true"] .lp-calib__fill {
+  width: var(--lp-w);
+}
+.lp-calib__row:nth-child(2) .lp-calib__fill {
+  background: var(--lp-accent);
+}
+.lp-calib__base {
+  position: absolute;
+  left: calc(4.5em + 14px);
+  right: 0;
+  top: 0;
+  bottom: 22px;
+  border-left: 1px dashed var(--lp-rule);
+  transform: translateX(58%);
+}
+.lp-calib__baselabel {
+  position: absolute;
+  left: calc(4.5em + 14px);
+  bottom: 0;
+  transform: translateX(calc(58% - 50%));
+  font-size: 11.5px;
+  color: var(--lp-neutral);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+/* ── 能力行与受众块的 hover 反馈 ─────────────────────────────── */
+.lp-surface__group,
+.lp-aud__col {
+  transition:
+    background-color 0.18s var(--lp-ease),
+    border-color 0.18s var(--lp-ease);
+}
+.lp-surface__group:hover {
+  background: var(--lp-paper-2);
+}
+.lp-aud__col:hover {
+  border-color: var(--lp-accent-weak);
+}
+
+/* ── 滚动揭示：渐进增强 ───────────────────────────────────────
+   默认可见。只有客户端确认支持 IntersectionObserver 且未开减弱动效后，
+   才给 <html> 加 lp-js-reveal 开始隐藏。这样 JS 失败／被拦／爬虫读取时，
+   内容照常完整——把 opacity:0 写成默认值会造成内容黑洞。 */
+.lp-reveal {
+  opacity: 1;
+  transform: none;
+}
+.lp-js-reveal .lp-reveal {
+  opacity: 0;
+  transform: translateY(10px);
+  transition:
+    opacity 0.5s var(--lp-ease),
+    transform 0.5s var(--lp-ease);
+}
+.lp-js-reveal .lp-reveal[data-in="true"] {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-landing],
+  .lp-snap {
+    scroll-behavior: auto;
+    scroll-snap-type: none;
+  }
+  .lp-reveal,
+  .lp-js-reveal .lp-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .lp-nav-wrap[data-hidden="true"] {
+    transform: none !important;
+  }
+  [data-landing] .lp-vig__cell::before,
+  [data-landing] .lp-vig__branch,
+  [data-landing] .lp-ladder__bar {
+    transform: none !important;
+  }
+  [data-landing] .lp-calib__fill {
+    width: var(--lp-w) !important;
+  }
+  [data-landing] * {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}

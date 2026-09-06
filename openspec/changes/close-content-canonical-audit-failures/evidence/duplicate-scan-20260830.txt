@@ -1,0 +1,393 @@
+apps/api/content\app\config.py:134:    # remains the local compatibility fallback so existing environments do not
+apps/api/content\alembic\versions\metric1_cleanup_ambiguous_aggregate_metrics.py:30:                WHERE key NOT IN ('interactions', 'total_interactions', 'actual_interactions')
+apps/api/content\alembic\versions\metric1_cleanup_ambiguous_aggregate_metrics.py:52:            remote_refs::text LIKE '%"interactions"%'
+apps/api/content\alembic\versions\metric1_cleanup_ambiguous_aggregate_metrics.py:53:            OR remote_refs::text LIKE '%"total_interactions"%'
+apps/api/content\alembic\versions\metric1_cleanup_ambiguous_aggregate_metrics.py:54:            OR remote_refs::text LIKE '%"actual_interactions"%'
+frontend\tests\workspace-contract-static.test.mjs:23:    const forbidden = new RegExp(`\\b${legacyTenantId}\\b|\\b${legacyTenantTable}\\b|mockUsers|模拟成功|乐观更新`);
+apps/api/content\tests\test_strategy_simulation_roi_v2.py:7:from unittest.mock import AsyncMock
+apps/api/content\tests\test_strategy_simulation_roi_v2.py:580:    assert not hasattr(data, "interactions")
+apps/api/content\tests\test_strategy_simulation_roi_v2.py:583:        PublishJobMetricsUpdate(**common, revenue=1200, cost=500, impressions=1000, interactions=80)
+apps/api/content\tests\test_strategy_simulation_roi_v2.py:895:    assert "interactions" not in metrics_schema["properties"]
+apps/api/content\tests\test_strategy_simulation_roi_v2.py:1355:    for value in ("lightgbm_sidecar", "oransim_legacy_hawkes", "unknown"):
+apps/api/content\tests\test_strategy_simulation_roi_v2.py:1367:async def test_persona_route_rejects_mock_fallback_without_numeric_success():
+apps/api/content\tests\test_strategy_simulation_roi_v2.py:1378:                        "source": "mock-fallback",
+apps/api/content\tests\test_strategy_simulation_roi_v2.py:1381:                        "reason": "fallback",
+apps/api/content\tests\test_prediction_settings_governance.py:8:from unittest.mock import AsyncMock
+apps/api/content\tests\test_prediction_settings_governance.py:49:        PredictionSettingsUpdate(llm_mode="mock")
+apps/api/content\tests\test_prediction_settings_governance.py:95:async def test_missing_scene_fails_closed_and_explicit_bad_scene_does_not_fallback():
+apps/api/content\tests\test_prediction_settings_governance.py:109:                raise AssertionError("unexpected provider fallback")
+apps/api/content\tests\test_prediction_settings_governance.py:138:    async def forbidden_fallback(_db):
+apps/api/content\tests\test_prediction_settings_governance.py:143:    monkeypatch.setattr(setting_service, "get_active_llm_config", forbidden_fallback)
+apps/api/content\tests\test_prediction_settings_governance.py:161:                    "prediction_profile": "oransim_legacy_hawkes",
+apps/api/content\tests\test_prediction_settings_governance.py:165:            return SimpleNamespace(value={"prediction_profile": "oransim_legacy_hawkes"})
+apps/api/content\tests\test_prediction_settings_governance.py:344:async def test_prediction_provider_resolution_does_not_fallback_to_unrelated_active_config(monkeypatch):
+apps/api/content\tests\test_prediction_settings_governance.py:355:    unrelated_active = AsyncMock(side_effect=AssertionError("unrelated active fallback queried"))
+apps/api/content\tests\test_prediction_settings_governance.py:378:    monkeypatch.setattr(setting_service, "get_llm_config_for_scene", AsyncMock(side_effect=AssertionError("scene fallback")))
+apps/api/content\tests\test_prediction_lightgbm_persona_routes.py:148:    for profile in ("lightgbm_sidecar", "oransim_legacy_hawkes"):
+apps/api/content\tests\test_prediction_lightgbm_persona_routes.py:154:@pytest.mark.parametrize("source", ["mock", "synthetic", "fallback"])
+frontend\tests\workshop-studio-replay-static.test.mjs:90:  assert.doesNotMatch(api, /fetch\(|axios\.create/);
+apps/api/content\tests\test_platform_account_opencli_runtime.py:7:from unittest.mock import AsyncMock
+apps/api/content\app\adapters\video\chanjing.py:480:        # x-for collides on the empty-string fallback key and crashes).
+apps/api/content\tests\test_phase_g_plus_dam_account_tasks.py:74:class StubPlatformAccountTaskRunner(PlatformAccountTaskRunner):
+apps/api/content\tests\test_phase_g_plus_dam_account_tasks.py:124:    svc = PlatformAccountTaskService(FakeSession(), runner=StubPlatformAccountTaskRunner())
+apps/api/content\tests\test_phase_g_plus_dam_account_tasks.py:161:    svc = PlatformAccountTaskService(FakeSession(), runner=StubPlatformAccountTaskRunner())
+apps/api/content\tests\test_phase_g_draft_first_executors.py:8:from unittest.mock import AsyncMock
+apps/api/content\tests\test_phase_g_draft_first_executors.py:124:class StubPublishingExecutorRunner(PublishingExecutorRunner):
+apps/api/content\tests\test_phase_g_draft_first_executors.py:170:class PendingStubPublishingExecutorRunner(StubPublishingExecutorRunner):
+apps/api/content\tests\test_phase_g_draft_first_executors.py:202:    class ConfirmationRunner(StubPublishingExecutorRunner):
+apps/api/content\tests\test_phase_g_draft_first_executors.py:280:def test_opencli_weixin_fallback_without_stable_id_is_not_success():
+apps/api/content\tests\test_phase_g_draft_first_executors.py:848:    svc = PublishingExecutorService(FakeSession(), runner=StubPublishingExecutorRunner())
+apps/api/content\tests\test_phase_g_draft_first_executors.py:892:    svc = PublishingExecutorService(FakeSession(), runner=PendingStubPublishingExecutorRunner())
+apps/api/content\tests\test_phase_g2_confirmation_loop_regressions.py:9:from unittest.mock import AsyncMock
+frontend\tests\studio-pages-static.test.mjs:19:test("studio pages do not keep inline mock data or simulated generation", () => {
+frontend\tests\studio-pages-static.test.mjs:22:    assert.doesNotMatch(source, /mockOffers|mockStrategyUnits|mockGenerated|mockRecent|loadMockData/i, `${file} must not keep mock data`);
+frontend\tests\studio-pages-static.test.mjs:23:    assert.doesNotMatch(source, /images\.unsplash|unsplash\.com/i, `${file} must not render stock mock images`);
+frontend\tests\studio-pages-static.test.mjs:26:      /setTimeout\s*\([\s\S]{0,800}(?:mock|setCurrentJob|setGenerated|setResult|setHistory|setImageJobs)/i,
+apps/api/content\tests\test_phase_g1_real_executor.py:346:    result, raw = await runner._execute_opencli_wechat_draft_fallback(params, account)
+apps/api/content\app\adapters\video\broll_compositor.py:272:    of preference (Noto CJK → WQY fallbacks) and returns the first hit.
+apps/api/content\tests\test_phase_f_publish_executors.py:8:from unittest.mock import AsyncMock
+apps/api/content\pi-runtime\src\mcp-client.ts:11:export class ScopedMcpClient {
+frontend\tests\studio-capability-restore-static.test.mjs:86:      `${internalValue} should not be used as a visible fallback`
+apps/api/content\pi-runtime\src\index.ts:76:      const response = await fetch(modelGatewayUrl, {
+apps/api/content\tests\test_metrics_roi_governance.py:7:from unittest.mock import AsyncMock
+apps/api/content\tests\test_metrics_roi_governance.py:53:        {"total_interactions": 12, "reach": 40},
+apps/api/content\tests\test_metrics_roi_governance.py:59:def test_instagram_total_interactions_is_ingest_only_and_canonical_dto_forbids_it():
+apps/api/content\tests\test_metrics_roi_governance.py:61:        "instagram_carousel", "carousel", {"total_interactions": 12, "reach": 40}
+apps/api/content\tests\test_metrics_roi_governance.py:64:    assert "total_interactions" not in normalized
+apps/api/content\tests\test_metrics_roi_governance.py:67:            total_interactions=12,
+apps/api/content\tests\test_metrics_roi_governance.py:79:    assert "total_interactions" not in serialized
+apps/api/content\tests\test_metrics_roi_governance.py:87:            {"instagram_action_total": 12, "total_interactions": 13, "reach": 40},
+apps/api/content\tests\test_metrics_roi_governance.py:108:    assert "total_interactions" not in aliases
+apps/api/content\tests\test_metrics_roi_governance.py:136:@pytest.mark.parametrize("legacy_field", ("interactions", "total_interactions", "actual_interactions"))
+apps/api/content\tests\test_metrics_roi_governance.py:153:    for retired in ("interactions", "total_interactions", "actual_interactions"):
+apps/api/content\tests\test_metrics_roi_governance.py:158:@pytest.mark.parametrize("legacy_field", ("interactions", "total_interactions", "actual_interactions"))
+frontend\tests\strategy-simulation-static.test.mjs:28:test("strategy simulation page is a real Content dashboard page without inline mock data", () => {
+frontend\tests\strategy-simulation-static.test.mjs:43:  for (const forbidden of [/mock/i, /fallback/i, /loadMockData/, /fetch\s*\(/]) {
+frontend\tests\strategy-simulation-static.test.mjs:82:  assert.doesNotMatch(source, /interactions\?:\s*number \| null/, "catalog payload must not bypass platform applicability with generic interactions");
+frontend\tests\strategy-simulation-static.test.mjs:154:  assert.equal(metrics.properties.interactions, undefined, "legacy interactions must be removed from the schema");
+frontend\tests\strategy-simulation-static.test.mjs:185:  assert.match(source, /normalizedPlatform/, "page should derive a normalized platform key for learning status fallback");
+frontend\tests\strategy-simulation-static.test.mjs:189:    "page should fallback to platform_sample_counts using the normalized platform key",
+frontend\tests\strategy-simulation-static.test.mjs:194:    "page should fallback to platform_multipliers using the normalized platform key",
+apps/api/content\tests\test_manual_feedback_loop.py:5:from unittest.mock import AsyncMock
+apps/api/content\tests\test_manual_feedback_loop.py:342:@pytest.mark.parametrize("counter", ("impressions", "interactions"))
+apps/api/content\tests\test_manual_feedback_loop.py:426:    assert "interactions" not in actual
+apps/api/content\tests\test_manual_feedback_loop.py:474:            "total_interactions": 9,
+apps/api/content\tests\test_manual_feedback_loop.py:510:        interactions=None,
+apps/api/content\pi-runtime\pnpm-lock.yaml:448:  gaxios@7.3.0:
+apps/api/content\pi-runtime\pnpm-lock.yaml:1364:  gaxios@7.3.0:
+apps/api/content\pi-runtime\pnpm-lock.yaml:1374:      gaxios: 7.3.0
+apps/api/content\pi-runtime\pnpm-lock.yaml:1402:      gaxios: 7.3.0
+apps/api/content\tests\test_feishu_acceptance_probe.py:17:    monkeypatch.setattr(channel_secrets.settings, "SECRET_KEY", "fallback-key")
+apps/api/content\tests\test_feishu_acceptance_probe.py:129:class _Client:
+apps/api/content\pi-runtime\src\model-gateway.ts:9:  const response = await fetch(gatewayUrl, { method: "POST", headers, body: JSON.stringify(payload), signal });
+apps/api/content\tests\test_dam_review_integration.py:237:        class StubClient:
+apps/api/content\tests\test_dam_review_integration.py:245:        stub = StubClient()
+apps/api/content\tests\test_dam_review_integration.py:296:        class StubClient:
+apps/api/content\tests\test_dam_review_integration.py:310:        stub = StubClient()
+frontend\tests\settings-oransim-runtime-routing-acceptance.spec.ts:64:  expect(body).not.toMatch(/oransim|legacy|hawkes|mock|population|lifecycle|token|container|opencli|process_memory|inflight_predictions|api_key|base_url/i);
+apps/api/content\app\schemas\setting.py:283:    llm_mode: str = "api"                     # mock | api
+apps/api/content\app\adapters\dam_contract.py:589:class DamContractClient:
+apps/api/content\app\adapters\prompt_builder.py:540:    sort fallback) — important so the LLM still has anchor diversity if
+apps/api/content\tests\test_dam_compatibility_approval.py:7:from unittest.mock import AsyncMock
+apps/api/content\tests\test_dam_compatibility_approval.py:73:def test_runtime_has_no_internal_self_review_fallback():
+frontend\tests\publish-manual-loop-acceptance.spec.ts:426:      const response = await fetch(`/api/v1/assistant/threads/${threadId}/messages/stream`, {
+apps/api/content\app\application\memory_service.py:638:    There is no Stub or lexical success fallback here. If semantic comparison
+apps/api/content\app\application\memory_service.py:642:    from app.adapters.ai import StubAIAdapter, get_ai_adapter
+apps/api/content\app\application\memory_service.py:645:    if isinstance(adapter, StubAIAdapter) or not hasattr(adapter, "_chat"):
+apps/api/content\tests\test_content_acceptance_surfaces.py:5:from unittest.mock import AsyncMock
+apps/api/content\tests\test_content_acceptance_surfaces.py:10:from app.adapters.ai import StubAIAdapter
+apps/api/content\tests\test_content_acceptance_surfaces.py:383:        return StubAIAdapter()
+frontend\tests\publish-executors-static.test.mjs:166:  assert.doesNotMatch(reportsPage, /mock|模拟成功|setTimeout\(/i);
+frontend\tests\publish-executors-static.test.mjs:171:  assert.doesNotMatch(simulationPage, /mock|模拟成功/i);
+frontend\tests\publish-executors-static.test.mjs:177:  assert.doesNotMatch(assistantPage, /mock|模拟成功|setTimeout\(/i);
+apps/api/content\tests\test_content_acceptance_fixture.py:6:from unittest.mock import AsyncMock
+apps/api/content\tests\test_content_acceptance_fixture.py:12:from app.adapters.ai import StubAIAdapter
+apps/api/content\tests\test_content_acceptance_fixture.py:269:        return StubAIAdapter()
+apps/api/content\tests\test_dam_media_integration.py:175:        class StubClient:
+apps/api/content\tests\test_dam_media_integration.py:181:            lambda: StubClient(),
+apps/api/content\tests\test_dam_media_integration.py:216:        class StubClient:
+apps/api/content\tests\test_dam_media_integration.py:222:            lambda: StubClient(),
+apps/api/content\tests\test_dam_media_integration.py:255:        class StubClient:
+apps/api/content\tests\test_dam_media_integration.py:264:            lambda: StubClient(),
+apps/api/content\tests\test_dam_media_integration.py:284:        class StubClient:
+apps/api/content\tests\test_dam_media_integration.py:290:            lambda: StubClient(),
+apps/api/content\tests\test_dam_media_integration.py:330:        class StubClient:
+apps/api/content\tests\test_dam_media_integration.py:336:            lambda: StubClient(),
+apps/api/content\tests\test_dam_media_integration.py:392:        class InitialClient:
+apps/api/content\tests\test_dam_media_integration.py:412:        class ReconcileClient:
+apps/api/content\tests\test_assistant_pi_runtime_memory.py:10:from unittest.mock import AsyncMock
+apps/api/content\tests\test_assistant_pi_runtime_memory.py:871:async def test_openai_agent_stream_honors_abort_without_stub_or_json_fallback() -> None:
+apps/api/content\tests\test_assistant_pi_runtime_memory.py:914:    class Client:
+apps/api/content\app\application\video_service.py:473:            # Precedence: per-request override → MediaCapabilityDefault(video_gen) → fallback.
+apps/api/content\app\application\video_service.py:548:                logger.info("B-roll: no video_gen default, using avatar provider as fallback")
+apps/api/content\app\application\video_service.py:791:                        # text-only fallback. ``reference`` channel
+apps/api/content\app\application\video_service.py:1388:                    job.video_url = status.video_url  # fallback to avatar-only
+apps/api/content\app\adapters\asset_parser.py:25:class StubMetadataExtractor(MetadataExtractor):
+apps/api/content\app\adapters\asset_parser.py:34:class StubAssetParser(AssetParser):
+frontend\tests\phase3-strategy-loop-static.test.mjs:87:  assert.doesNotMatch(source, /mock/i, "reports page must not introduce mock strategy adjustment data");
+apps/api/content\app\adapters\ai.py:509:class StubAIAdapter(AIAdapter):
+apps/api/content\app\adapters\ai.py:763:                # Compatibility fallback: strip temperature on the "deprecated
+apps/api/content\app\adapters\ai.py:767:                    # debug, not info — this is routine compat fallback (o1/o3 + some
+apps/api/content\app\adapters\ai.py:819:        fallback_system = system_prompt + "\n\nREMINDER: Output ONLY valid JSON — no markdown, no explanation, no text before or after the JSON object."
+apps/api/content\app\adapters\ai.py:820:        raw = await self._chat(fallback_system, user_prompt, temperature=temperature)
+apps/api/content\app\adapters\ai.py:2145:        stub = StubAIAdapter()
+apps/api/content\app\adapters\ai.py:2294:        constrained JSON mode — same as the OpenAI adapter's fallback path.
+apps/api/content\app\adapters\ai.py:2300:        fallback_system = system_prompt + (
+apps/api/content\app\adapters\ai.py:2304:        raw = await self._chat(fallback_system, user_prompt, temperature=temperature)
+apps/api/content\app\adapters\ai.py:2408:    """Factory: explicit config_id → scene config → active config → StubAIAdapter (no AI configured).
+apps/api/content\app\adapters\ai.py:2465:    logger.info("AI adapter: no LLM configured, using StubAIAdapter")
+apps/api/content\app\adapters\ai.py:2466:    return StubAIAdapter()
+frontend\tests\phase2-generation-static.test.mjs:395:  assert.doesNotMatch(page, /mock|模拟成功/i, "publish page must not contain mock success copy");
+apps/api/content\tests\test_asset_file_availability.py:7:from unittest.mock import AsyncMock
+apps/api/content\tests\test_asset_file_availability.py:48:        (True, False, "available", "fallback", "original"),
+apps/api/content\app\application\topic_plan_service.py:89:                    "knowledge_items": linked_ki or None,  # None → fallback to offer KB
+apps/api/content\app\application\topic_plan_service.py:196:        support token streaming (Stub etc.) by running the regular
+apps/api/content\app\application\knowledge_inference_service.py:36:from app.adapters.ai import OpenAICompatibleAdapter, StubAIAdapter, get_ai_adapter
+apps/api/content\app\application\knowledge_inference_service.py:186:        if isinstance(adapter, StubAIAdapter):
+frontend\tests\phase1-static.test.mjs:35:test("Phase 1 pages use SWR API helpers instead of inline fetch or mock data", () => {
+frontend\tests\phase1-static.test.mjs:40:    assert.doesNotMatch(source, /loadMockData|mockOffers|mockKnowledge|mockScores|mockOffer|mockOverview|mockAssets|mockStrategy|mockMemories/, `${file} should not keep hidden mock data`);
+frontend\tests\phase1-static.test.mjs:41:    assert.doesNotMatch(source, /mock_[a-z0-9_]+/i, `${file} should not route or persist mock ids`);
+apps/api/content\tests\test_dam_finished_video_integration.py:7:from unittest.mock import AsyncMock
+apps/api/content\tests\test_dam_finished_video_integration.py:150:        class StubClient:
+apps/api/content\tests\test_dam_finished_video_integration.py:156:            lambda: StubClient(),
+apps/api/content\tests\test_dam_finished_video_integration.py:197:        class StubClient:
+apps/api/content\tests\test_dam_finished_video_integration.py:203:            lambda: StubClient(),
+apps/api/content\tests\test_dam_finished_video_integration.py:252:    class StubClient:
+apps/api/content\tests\test_dam_finished_video_integration.py:262:        lambda: StubClient(),
+apps/api/content\app\application\task_service.py:637:    # sidecar/legacy profile or silently disable the Persona route.
+apps/api/content\app\adapters\image\gpt_image.py:236:    def _measure_image(image_bytes: bytes, fallback_w: int, fallback_h: int) -> tuple[int, int, str]:
+apps/api/content\app\adapters\image\gpt_image.py:243:            return fallback_w, fallback_h, "png"
+frontend\tests\content-uncovered-browser-closure.spec.ts:60:      mock_token: false,
+frontend\tests\content-uncovered-browser-closure.spec.ts:292:      mock_token: false,
+frontend\tests\content-uncovered-browser-closure.spec.ts:413:      mock_token: false,
+frontend\tests\content-uncovered-browser-closure.spec.ts:517:      mock_token: false,
+frontend\tests\content-uncovered-browser-closure.spec.ts:612:        mock_token: false,
+frontend\tests\content-uncovered-browser-closure.spec.ts:625:      mock_token: false,
+frontend\tests\content-uncovered-browser-closure.spec.ts:695:      mock_token: false,
+frontend\tests\content-uncovered-browser-closure.spec.ts:778:      mock_token: false,
+frontend\tests\content-uncovered-browser-closure.spec.ts:973:      mock_token: false,
+frontend\tests\canonical-real-rerun-20260824.spec.ts:115:    return { route: spec.route, operation: "reuse BROWSER-01 real-cookie click, temporary upload and Assistant SSE cancel replay", expected: "upload selection, SSE cancel/stop/refresh and exact cleanup complete", actual: `assistant_thread=${fixture?.create_status ?? 0};upload=${upload?.status ?? 0};sse=${JSON.stringify(sse)}`, http: `POST /api/v1/assistant/threads=${fixture?.create_status ?? 0};POST /api/v1/image-jobs/reference-upload=${upload?.status ?? 0};POST messages/stream=2 requests`, refreshReadback: `SSE refresh_stale_error_visible=${sse?.refresh_stale_error_visible};profile residual=${JSON.stringify(evidence.profile_residual)}`, assertions: [assertion("real cookie", evidence.mock_token === false, String(evidence.mock_token)), assertion("assistant fixture", fixture?.create_status === 201, String(fixture?.create_status ?? 0)), assertion("upload", upload?.status === 201, JSON.stringify(upload)), assertion("SSE stop and refresh", Boolean(sseOk), JSON.stringify(sse)), assertion("exact cleanup", Boolean(cleanupOk), "profile/thread DELETE and 404 reread")], cleanup: `profiles=${profileCleanup.length};threads=${threadCleanup.length};residual=${JSON.stringify(evidence.profile_residual)}`, cleanupOk: Boolean(cleanupOk), owner: spec.owner, sourceRunId, trace, evidencePath };
+frontend\tests\canonical-real-rerun-20260824.spec.ts:690:    noRetiredField = !requests.some((url) => url.includes("interactions"));
+frontend\tests\canonical-real-rerun-20260824.spec.ts:765:    expected: "current semantic heading and filters reread the legal prediction snapshot; direction save persists; retired interactions is absent; all internal fixtures delete cleanly",
+frontend\tests\canonical-real-rerun-20260824.spec.ts:768:    refreshReadback: `DB fixture=${dbFixture};report_eligibility=${reportEligibility};report_match=${reportMatched};report_refresh=${reportRefresh};no_retired_interactions=${noRetiredField};DB residual=${dbResidual}`,
+frontend\tests\canonical-real-rerun-20260824.spec.ts:771:      assertion("current report semantics and filter", [200, 304].includes(clickedStatus) && reportStatus === 200 && reportMatched && noRetiredField, `ui=${clickedStatus};report=${reportStatus};matched=${reportMatched};no_interactions=${noRetiredField}`),
+frontend\tests\canonical-real-rerun-20260824.spec.ts:865:    const result = await uiReadback(page, "/content", /内容|Content/i, "click Content shell and inspect loaded DOM for inline mock/simulated-success paths");
+frontend\tests\canonical-real-rerun-20260824.spec.ts:867:    result.assertions.push(assertion("no inline mock fallback", !/模拟成功|mockSuccess|fake-success/i.test(source), "loaded DOM scanned"));
+apps/api/content\app\application\kb_qa_service.py:278:        # Non-streaming adapters (StubAIAdapter) fall back to non-stream
+apps/api/content\app\application\publishing_service.py:254:            message = safe_business_error(exc, fallback="连接检查未通过，请检查通道配置。")
+apps/api/content\app\application\platform_metrics_catalog.py:226:            _metric("instagram_action_total", "Instagram 操作总数", "total_interactions", mapping_target="content_performance.instagram_action_total", source_url=INSTAGRAM),
+frontend\tests\content-semantics-redline-static.test.mjs:9:test("studio pages do not expose ambiguous default or custom fallback copy", () => {
+frontend\tests\content-semantics-redline-static.test.mjs:28:  assert.match(source, /function summarizeForContext/, "studio must render short context summaries instead of long fallback copy");
+frontend\tests\content-semantics-redline-static.test.mjs:119:  for (const forbidden of ["PhaseNotice", "mock", "fallback", "模拟成功", "provider", "model", "HTTP", "webhook", "UUID"]) {
+frontend\tests\content-semantics-redline-static.test.mjs:207:test("offers page follows the mock product library hierarchy", () => {
+frontend\tests\content-semantics-redline-static.test.mjs:210:  assert.match(offersPage, /企业商品库/, "offers page should use the mock product library title");
+frontend\tests\content-semantics-redline-static.test.mjs:211:  assert.match(offersPage, /每个商品是内容生产的核心单元/, "offers page should keep the mock product-library orientation copy");
+frontend\tests\content-semantics-redline-static.test.mjs:212:  assert.match(offersPage, /整体完整度/, "offers page should expose the mock completeness rail");
+frontend\tests\content-semantics-redline-static.test.mjs:239:  assert.match(overview, /coverage\?\.topic_count/, "overview should read real topic coverage instead of hardcoded mock numbers");
+frontend\tests\content-semantics-redline-static.test.mjs:338:      "mock",
+frontend\tests\content-semantics-redline-static.test.mjs:339:      "fallback",
+frontend\tests\content-semantics-redline-static.test.mjs:346:  assert.match(brandsPage, /品牌套件中心/, "brands page should use the mock brandkit center title");
+frontend\tests\content-semantics-redline-static.test.mjs:350:  assert.match(brandDetail, /配置统一品牌规范/, "brand detail should use the mock configuration title");
+frontend\tests\content-semantics-redline-static.test.mjs:356:test("brand pages follow the mock brandkit hierarchy without nested card shells", () => {
+frontend\tests\content-semantics-redline-static.test.mjs:360:  assert.match(brandsPage, /品牌套件中心/, "brand list should use the mock brandkit center title");
+frontend\tests\content-semantics-redline-static.test.mjs:361:  assert.match(brandsPage, /公司级品牌规范/, "brand list should keep the mock company-level section");
+frontend\tests\content-semantics-redline-static.test.mjs:362:  assert.match(brandsPage, /产品\/服务级品牌规范/, "brand list should keep the mock offer-level section");
+frontend\tests\content-semantics-redline-static.test.mjs:372:  assert.match(brandDetail, /配置统一品牌规范/, "brand detail should use the mock configuration header");
+frontend\tests\content-semantics-redline-static.test.mjs:373:  assert.match(brandDetail, /max-w-\[920px\]/, "brand detail should keep a centered editor canvas like the mock");
+apps/api/content\app\application\strategy_unit_service.py:18:def _fallback_name(
+apps/api/content\app\application\strategy_unit_service.py:38:    (audience + scenario + objective). Returns a deterministic fallback
+apps/api/content\app\application\strategy_unit_service.py:43:    fallback = _fallback_name(audience_segment, scenario, marketing_objective)
+apps/api/content\app\application\strategy_unit_service.py:47:        return fallback
+apps/api/content\app\application\strategy_unit_service.py:54:        logger.warning("AI name summarize: adapter acquisition failed (%s) — using fallback", e)
+apps/api/content\app\application\strategy_unit_service.py:55:        return fallback
+apps/api/content\app\application\strategy_unit_service.py:57:        return fallback
+apps/api/content\app\application\strategy_unit_service.py:74:        logger.warning("AI name summarize: _chat failed (%s) — using fallback", e)
+apps/api/content\app\application\strategy_unit_service.py:75:        return fallback
+apps/api/content\app\application\strategy_unit_service.py:80:        return fallback
+apps/api/content\app\application\strategy_unit_service.py:83:        return fallback
+apps/api/content\app\application\strategy_unit_service.py:91:        return fallback
+apps/api/content\app\application\publishing_executor_service.py:553:        return await self._execute_opencli_wechat_draft_fallback(params, account)
+apps/api/content\app\application\publishing_executor_service.py:588:    async def _execute_opencli_wechat_draft_fallback(
+apps/api/content\app\application\publishing_executor_service.py:958:            message="OpenCLI weixin draft fallback did not return a stable draft id.",
+frontend\tests\offer-ui-comment-regressions-static.test.mjs:29:  assert.match(detail, /offerCoverageMissingLabel\(item\)/, "coverage gaps should not collapse into one fallback label");
+frontend\tests\content-ui-parity-round-2-static.test.mjs:55:  assert.match(globals, /position-try-fallbacks:\s*none/, "pickers should not flip above the control");
+apps/api/content\app\apps\platforms\instagram_carousel.md:61:- Card with data: chart mockup, callout number in big type.
+frontend\tests\mock-style-copy-static.test.mjs:9:test("AI workshop pages use the mock layout language while keeping user-facing copy clean", () => {
+frontend\tests\mock-style-copy-static.test.mjs:27:    assert.match(studio, new RegExp(token), `studio page should expose mock-style copy: ${token}`);
+frontend\tests\mock-style-copy-static.test.mjs:41:test("image studio follows the mock two-column workbench instead of a long narrow stack", () => {
+frontend\tests\mock-style-copy-static.test.mjs:45:  assert.match(imageSection, /xl:grid-cols-\[320px_minmax\(0,1fr\)\]/, "image studio must use the remocked fixed control rail and wide canvas grid");
+frontend\tests\mock-style-copy-static.test.mjs:50:  assert.match(imageSection, /aspect-\[9\/16\]/, "history and reference tiles should preserve the mock image ratio");
+frontend\tests\mock-style-copy-static.test.mjs:66:    assert.match(creationCenter, new RegExp(token), `creation center should keep mock-style action: ${token}`);
+frontend\tests\content-real-wiring-static.test.mjs:24:test("content main chain keeps inline mock and demo-id data out of shipped pages", () => {
+frontend\tests\content-real-wiring-static.test.mjs:26:    /mockOffers/,
+frontend\tests\content-real-wiring-static.test.mjs:27:    /mockKnowledge/,
+frontend\tests\content-real-wiring-static.test.mjs:28:    /mockAssets/,
+frontend\tests\content-real-wiring-static.test.mjs:29:    /mockGenerated/,
+frontend\tests\content-real-wiring-static.test.mjs:121:test("content remock source of truth is documented", () => {
+frontend\tests\content-real-wiring-static.test.mjs:126:  assert.match(handover, /Content 主链真实接线与 Remock 清扫/, "handover must document the remock cleanup scope");
+frontend\tests\content-real-wiring-static.test.mjs:151:  for (const forbidden of [/公域直发已完成/, /自动回传已完成/, /自动发布已完成/, /模拟成功/, /offer_1/, /mock fallback/i]) {
+apps/api/content\app\application\asset_service.py:119:                "fallback"
+apps/api/content\app\application\asset_service.py:133:                preview_availability = "fallback"
+apps/api/content\app\application\asset_service.py:709:        from app.adapters.ai import get_ai_adapter, StubAIAdapter
+apps/api/content\app\application\asset_service.py:712:        if isinstance(ai, StubAIAdapter):
+apps/api/content\app\application\image_template.py:99:    # Used by the legacy generations + PIL fallback path.
+apps/api/content\app\application\strategy_simulation_service.py:616:    if not source or source in {"mock", "synthetic", "fallback"}:
+apps/api/content\app\application\image_service.py:296:    # Runtime-only Right Codes fallback. The secret is injected out of band
+apps/api/content\app\application\image_service.py:1003:    expose ``/v1/images/edits`` — the fallback render is intentionally
+apps/api/content\app\application\image_service.py:1535:    """Minimal logo overlay for the brief-flow fallback path.
+apps/api/content\app\application\image_service.py:1857:            # Refine has no meaningful text-only fallback — surface a
+apps/api/content\app\application\image_service.py:2146:    Stricter than ``suggest_brief_references``: no hook_score fallback —
+apps/api/content\app\application\image_service.py:2221:    fallback = CoverSuggestionResponse(
+apps/api/content\app\application\image_service.py:2230:        return fallback
+apps/api/content\app\application\image_service.py:2236:        return fallback
+apps/api/content\app\application\image_service.py:2263:        return fallback
+apps/api/content\app\application\image_service.py:2274:        return fallback
+apps/api/content\app\application\setting_service.py:533:                # fallback when no explicit MediaCapabilityDefault is set.
+apps/api/content\app\application\setting_service.py:1001:    (last-known-good) or, as final fallback, [cfg.model_name] so the UI
+apps/api/content\app\application\setting_service.py:1024:        # fallback list. The settings page can still show the saved model as
+apps/api/content\app\application\setting_service.py:1033:            detail=safe_business_error(exc, fallback="模型列表暂时无法读取，请稍后重试。"),
+apps/api/content\app\application\setting_service.py:1092:# Anthropic is used only as a *fallback* when /models fails (common for
+apps/api/content\app\application\setting_service.py:1311:            detail=safe_business_error(e, fallback="模型服务连接检查未完成，请检查 Endpoint 和凭证后重试。"),
+apps/api/content\app\application\setting_service.py:1371:            detail=safe_business_error(e, fallback="模型服务连接检查未完成，请检查 Endpoint、模型和凭证后重试。"),
+apps/api/content\app\application\setting_service.py:1453:LEGACY_STORED_PREDICTION_PROFILE = "oransim_legacy_hawkes"
+apps/api/content\app\application\setting_service.py:1564:    # one-way read-through migration, not a product-selectable fallback.
+frontend\tests\content-partial-capability-acceptance.spec.ts:439:  test("settings page clicks current business configuration without retired fallback", async ({ page }) => {
+frontend\tests\content-partial-capability-acceptance.spec.ts:460:    await expect(page.getByText(/模拟成功|离线调试|mock fallback/i)).toHaveCount(0, { timeout: 3000 });
+frontend\tests\content-partial-capability-acceptance.spec.ts:1383:      expect((metricsJob.remote_refs?.actual_metrics as ApiObject | undefined)?.interactions).toBe(678);
+frontend\tests\brandkit-workshop-semantics-static.test.mjs:56:test("BrandKit voice suggestion uses one persistent async job without a success fallback", () => {
+frontend\tests\brandkit-workshop-semantics-static.test.mjs:75:  assert.doesNotMatch(detail, /setBrandVoice\([^)]*(?:mock|fallback|示例)/i, "failure must not synthesize a voice");
+frontend\tests\brandkit-workshop-semantics-static.test.mjs:164:test("Article cover submits once and polls the exact ImageJob without a success fallback", () => {
+apps/api/content\app\application\prediction_service.py:151:    # credential or mock mode.
+apps/api/content\app\application\prediction_service.py:1128:    forbidden_sources = {"mock", "synthetic", "fallback", "mock-fallback"}
+frontend\tests\image-studio-remock-static.test.mjs:22:test("image studio left rail follows the mock workflow order", () => {
+frontend\tests\image-studio-remock-static.test.mjs:33:    assert.ok(order[index - 1] < order[index], "left rail sections must follow the image-studio mock order");
+frontend\tests\image-studio-remock-static.test.mjs:36:  assert.match(source, />参考图库</, "reference assets panel must use the mock gallery heading");
+frontend\tests\content-pages-static.test.mjs:36:test("Content four pages use real API helpers and no inline mock or fetch", () => {
+frontend\tests\content-pages-static.test.mjs:39:    assert.doesNotMatch(source, /\bmock[A-Z_]|mock_[a-z0-9_]+|setTimeout\s*\(/, `${file} must not keep mock data or simulated async`);
+frontend\tests\content-surface-clarity-static.test.mjs:20:test("Reports groups the date range and resolves metric labels without raw-key fallback", () => {
+frontend\tests\assistant-pi-memory-static.test.mjs:46:  assert.doesNotMatch(settings, /localStorage[^\n]*mock/i);
+frontend\tests\content-metrics-wave4-static.test.mjs:34:  assert.doesNotMatch(page, /item\.(?:engagement_rate_context|rate_key|numerator_fields|denominator_field|total_interactions|actual_interactions)/, "reports must not render raw metric context");
+apps/api/content\app\application\script_writer_service.py:476:    4. Final fallback: trimmed text.
+apps/api/content\app\application\script_writer_service.py:759:            return {"script": "[Stub] No LLM configured.", "knowledge_count": knowledge_count, "structured_content": None}
+apps/api/content\app\application\script_writer_service.py:997:            # Stub fallback
+apps/api/content\app\application\script_writer_service.py:1013:        # Non-streaming fallback for StubAIAdapter
+apps/api/content\app\application\script_writer_service.py:1018:                f"[Stub] Script generation is not available without an LLM configured.\n\n"
+apps/api/content\app\application\script_writer_service.py:1021:                f"[Stub] 未配置 LLM，无法生成文案。\n\n"
+apps/api/content\app\application\script_writer_service.py:1110:                    fallback = _heuristic_narration_from_json_string(clean_text)
+apps/api/content\app\application\script_writer_service.py:1111:                    if fallback:
+apps/api/content\app\application\script_writer_service.py:1112:                        logger.info("ScriptWriter stream: recovered %d chars from heuristic", len(fallback))
+apps/api/content\app\application\script_writer_service.py:1113:                        clean_text = fallback
+frontend\tests\asset-file-availability-acceptance.spec.ts:20:  preview_availability: "available" | "fallback" | "unavailable";
+frontend\tests\asset-file-availability-acceptance.spec.ts:111:    expect(["available", "fallback"]).toContain(detail.preview_availability);
+apps/api/content\app\api\ai.py:18:from app.adapters.ai import get_ai_adapter, OpenAICompatibleAdapter, StubAIAdapter
+apps/api/content\app\api\ai.py:59:    ready = not isinstance(adapter, StubAIAdapter)
+apps/api/content\app\api\ai.py:211:    if isinstance(adapter, StubAIAdapter):
+apps/api/content\app\api\ai.py:249:    if isinstance(adapter, StubAIAdapter):
+apps/api/content\app\api\ai.py:382:    direct-fetch fallback explicitly strips ``<script>``), so an LLM
+apps/api/content\app\api\ai.py:517:            # Quality threshold mirrors the fallback path's: under 200
+apps/api/content\app\api\ai.py:521:            # output. Fall through to the raw-HTML fallback (which often
+apps/api/content\app\api\ai.py:528:                "Jina returned thin content for %s (%d chars after strip) — trying direct-fetch fallback",
+apps/api/content\app\api\ai.py:688:    3. URL fallback extracts nav/footer/cookie-banner links repeatedly
+frontend\tests\api-modules-static.test.mjs:182:test("studio pages do not keep inline mocks", () => {
+frontend\tests\api-modules-static.test.mjs:184:    /mockOffers/,
+frontend\tests\api-modules-static.test.mjs:185:    /mockInspirations/,
+frontend\tests\api-modules-static.test.mjs:186:    /mockPickerAssets/,
+frontend\tests\api-modules-static.test.mjs:187:    /mockRecentJobs/,
+apps/api/content\app\application\script_composer.py:385:            "or descriptive phrase**. The server will try substring-matching narration as a fallback, "
+apps/api/content\app\application\script_composer.py:447:    # Should never be None after fallback, but guard anyway
+apps/api/content\app\api\assets.py:334:    fallback keeps that uniform until a back-fill job populates
+apps/api/content\app\api\assets.py:361:    # Backfill fallback: image originals are visually equivalent to
+frontend\tests\content-closure-static.test.mjs:26:  assert.doesNotMatch(source, /mockCreations|mockQueue|Mock Data|模拟成功/, "creation center must not keep inline mocks");
+frontend\tests\api-error-copy-static.test.mjs:19:test("API error copy reads nested backend business errors before axios status text", () => {
+frontend\tests\api-error-copy-static.test.mjs:21:  assert.match(httpSource, /data\?\.error\?\.message/, "nested backend business messages must be read before axios status text");
+apps/api/content\app\application\creation_service.py:30:        # Resolve workspace_id: prefer offer_id derivation, then explicit, then fallback
+apps/api/content\app\application\creation_service.py:41:            # Single-workspace fallback (most self-hosted users have one workspace)
+apps/api/content\app\application\safe_projection.py:103:def safe_business_error(exc: Exception, *, fallback: str) -> str:
+apps/api/content\app\application\safe_projection.py:117:    return fallback
+apps/api/content\app\api\deps.py:41:    This is a one-way migration bridge, not a runtime `is_admin` fallback.
+apps/api/content\app\mcp_server.py:139:    # reach them. Only flag them if clearly unconfigured (empty + fallback).
+apps/api/content\app\mcp_server.py:2544:    response `Content-Type` (fallback to URL extension), persists the file, and
+apps/api/content\app\mcp_server.py:2591:        # Extension fallback
+apps/api/content\app\api\feedback.py:29:    fallback_url: str      # where the frontend should redirect if email is not enabled
+apps/api/content\app\api\feedback.py:41:        fallback_url=settings.FEEDBACK_FALLBACK_URL,
+apps/api/content\app\schemas\asset.py:107:    preview_availability: Literal["available", "fallback", "unavailable"] = "unavailable"
+apps/api/content\app\api\publish.py:103:        detail=safe_business_error(exc, fallback="飞书连接检查未完成，请检查配置与权限。"),
+apps/api/content\app\api\publish.py:212:        fallback_channels = await svc.list_channels(
+apps/api/content\app\api\publish.py:217:        fallback: list[dict] = []
+apps/api/content\app\api\publish.py:219:        for channel in fallback_channels:
+apps/api/content\app\api\publish.py:225:                fallback.append(
+apps/api/content\app\api\publish.py:233:        if fallback:
+apps/api/content\app\api\publish.py:234:            return fallback
+apps/api/content\app\api\publishing_executors.py:328:                                    if synonym not in {"interactions", "total_interactions", "actual_interactions"}
+apps/api/content\app\api\publishing_executors.py:333:                                    if alias not in {"interactions", "total_interactions", "actual_interactions"}
+frontend\src\lib\request\stream.ts:37:    if (token && !token.startsWith("mock_")) {
+frontend\src\lib\request\stream.ts:77:  const response = await fetch(buildUrl(path), {
+apps/api/content\app\main.py:399:# non-owner identity reached the middleware (open-access fallback or future
+apps/api/content\app\main.py:563:    # 3. "No tokens configured" open-access fallback.
+apps/api/content\app\main.py:767:        from app.adapters.ai import StubAIAdapter, get_ai_adapter
+apps/api/content\app\main.py:772:                if isinstance(adapter, StubAIAdapter) or not hasattr(adapter, "stream_agent"):
+frontend\src\lib\request\core.ts:1:import axios, { AxiosInstance } from "axios";
+frontend\src\lib\request\core.ts:6:  const instance: AxiosInstance = axios.create({
+frontend\src\lib\request\core.ts:16:        if (token && !token.startsWith("mock_")) {
+frontend\pnpm-lock.yaml:14:      axios:
+frontend\pnpm-lock.yaml:1102:  axios@1.16.1:
+frontend\pnpm-lock.yaml:4135:  axios@1.16.1:
+frontend\package.json:15:    "axios": "^1.16.1",
+frontend\src\lib\api\assets.ts:8:export type AssetPreviewAvailability = "available" | "fallback" | "unavailable";
+frontend\src\app\globals.css:176:      position-try-fallbacks: none;
+frontend\src\lib\api\http.ts:1:import type { AxiosError } from "axios";
+frontend\src\lib\api\http.ts:14:export function toUserFacingErrorMessage(value: unknown, fallback = "请求失败，请稍后重试") {
+frontend\src\lib\api\http.ts:16:  if (!text) return fallback;
+frontend\src\lib\api\http.ts:39:    return fallback;
+frontend\src\lib\api\http.ts:53:export function getApiErrorMessage(error: unknown, fallback = "请求失败，请稍后重试") {
+frontend\src\lib\api\http.ts:54:  const axiosError = error as AxiosError<ApiErrorPayload>;
+frontend\src\lib\api\http.ts:55:  const data = axiosError.response?.data;
+frontend\src\lib\api\http.ts:56:  if (typeof data?.error?.detail === "string") return toUserFacingErrorMessage(data.error.detail, fallback);
+frontend\src\lib\api\http.ts:57:  if (typeof data?.error?.message === "string") return toUserFacingErrorMessage(data.error.message, fallback);
+frontend\src\lib\api\http.ts:58:  if (typeof data?.error?.title === "string") return toUserFacingErrorMessage(data.error.title, fallback);
+frontend\src\lib\api\http.ts:59:  if (typeof data?.detail === "string") return toUserFacingErrorMessage(data.detail, fallback);
+frontend\src\lib\api\http.ts:60:  if (typeof data?.message === "string") return toUserFacingErrorMessage(data.message, fallback);
+frontend\src\lib\api\http.ts:61:  if (typeof data?.title === "string") return toUserFacingErrorMessage(data.title, fallback);
+frontend\src\lib\api\http.ts:62:  if (axiosError.message) return toUserFacingErrorMessage(axiosError.message, fallback);
+frontend\src\lib\api\http.ts:63:  return fallback;
+frontend\src\app\_components\landing-reveal.tsx:162:    const fallback = setTimeout(() => {
+frontend\src\app\_components\landing-reveal.tsx:184:      clearTimeout(fallback);
+frontend\src\lib\api\feedback.ts:6:  fallback_url: string;
+frontend\src\app\(dashboard)\layout.tsx:68:function toFeedbackMessage(error: unknown, fallback = "提交暂未完成，请稍后重试。") {
+frontend\src\app\(dashboard)\layout.tsx:69:  const message = getApiErrorMessage(error, fallback);
+frontend\src\app\(dashboard)\layout.tsx:107:  const fallbackUrl = status?.fallback_url?.trim();
+frontend\src\app\(dashboard)\layout.tsx:165:              当前反馈入口暂未启用。{fallbackUrl ? "你可以打开备用通道继续联系团队。" : "请稍后再试。"}
+frontend\src\app\(dashboard)\layout.tsx:220:          {fallbackUrl && !enabled && (
+frontend\src\app\(dashboard)\layout.tsx:222:              href={fallbackUrl}
+frontend\src\app\(dashboard)\settings\page.tsx:587:  const mergeModelOptions = (configId: string, models: string[], fallbackModel?: string | null) => {
+frontend\src\app\(dashboard)\settings\page.tsx:589:    return Array.from(new Set([...models, fallbackModel, savedModel].filter((item): item is string => !!item)));
+frontend\src\app\(dashboard)\settings\page.tsx:592:  const loadSavedModels = async (configId: string, fallbackModel?: string | null, options?: { silent?: boolean }) => {
+frontend\src\app\(dashboard)\settings\page.tsx:595:      const withFallback = mergeModelOptions(configId, cached, fallbackModel);
+frontend\src\app\(dashboard)\settings\page.tsx:605:      const modelOptions = mergeModelOptions(configId, data.models || [], fallbackModel);
+frontend\src\app\(dashboard)\settings\page.tsx:609:      const fallbackOptions = mergeModelOptions(configId, [], fallbackModel);
+frontend\src\app\(dashboard)\settings\page.tsx:610:      if (fallbackOptions.length) {
+frontend\src\app\(dashboard)\settings\page.tsx:611:        setSavedModelOptions((previous) => ({ ...previous, [configId]: fallbackOptions }));
+frontend\src\app\(dashboard)\settings\page.tsx:616:      return fallbackOptions;
+frontend\src\app\(dashboard)\settings\page.tsx:1332:                            <p className="mt-1 text-[10px] text-slate-500">仅支持原生 tool-call；未配置时不会回退为 Stub 或提示词 JSON。</p>
+frontend\src\app\(dashboard)\dam\audits\page.tsx:28:const mockAuditItems: AuditItem[] = [
+frontend\src\app\(dashboard)\dam\audits\page.tsx:90:  const [audits, setAudits] = useState<AuditItem[]>(mockAuditItems);
+frontend\src\app\(dashboard)\dam\scripts\page.tsx:17:const mockScripts: ScriptItem[] = [
+frontend\src\app\(dashboard)\dam\scripts\page.tsx:61:  const [scripts, setScripts] = useState<ScriptItem[]>(mockScripts);
+frontend\src\app\(dashboard)\dam\videos\page.tsx:35:const mockVideos: VideoItem[] = [
+frontend\src\app\(dashboard)\dam\videos\page.tsx:97:  const [videos, setVideos] = useState<VideoItem[]>(mockVideos);
+frontend\src\app\(dashboard)\content\page.tsx:130:function toCreationBusinessError(error: unknown, fallback = "操作失败") {
+frontend\src\app\(dashboard)\content\page.tsx:131:  const message = getApiErrorMessage(error, fallback);
+frontend\src\app\(dashboard)\content\kols\page.tsx:73:function toKolsBusinessError(error: unknown, fallback = "请求失败，请稍后重试") {
+frontend\src\app\(dashboard)\content\kols\page.tsx:74:  const message = getApiErrorMessage(error, fallback);
+frontend\src\app\(dashboard)\content\reports\page.tsx:95:function toReportsBusinessError(error: unknown, fallback = "请求失败，请稍后重试") {
+frontend\src\app\(dashboard)\content\reports\page.tsx:98:  const message = getApiErrorMessage(error, fallback);
+frontend\src\app\(dashboard)\content\reports\page.tsx:105:function chineseMetricText(value: string | null | undefined, fallback: string) {
+frontend\src\app\(dashboard)\content\reports\page.tsx:109:    : fallback;
+frontend\src\app\(dashboard)\content\publish\page.tsx:198:function inferPlatform(job: PublishJob, creation?: CreationResponse | null, fallback?: string | null): PublishPlatform {
+frontend\src\app\(dashboard)\content\publish\page.tsx:201:    fallback,
+frontend\src\app\(dashboard)\content\_components\studio-real-pages.tsx:170:function getOptionLabel(option: ScriptWriterOption | string | null | undefined, fallback = "未命名选项") {
+frontend\src\app\(dashboard)\content\_components\studio-real-pages.tsx:174:  return mapped || (hasChinese(name) ? name.replace(/^[^\p{L}\p{N}\u3400-\u9fff]+/u, "").trim() : "") || fallback;
+frontend\src\app\(dashboard)\content\_components\studio-real-pages.tsx:214:function cleanDisplayText(value: string, fallback = "视觉标签") {
+frontend\src\app\(dashboard)\content\_components\studio-real-pages.tsx:217:  if (/[_A-Z]/.test(localized)) return fallback;
+frontend\src\app\(dashboard)\content\_components\studio-real-pages.tsx:348:function summarizeForContext(value?: string | null, fallback = "资料待补充", max = 20) {
+frontend\src\app\(dashboard)\content\_components\studio-real-pages.tsx:350:  if (!normalized) return fallback;

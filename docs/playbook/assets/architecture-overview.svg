@@ -1,0 +1,236 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" font-family="'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f0f4f8"/>
+      <stop offset="100%" stop-color="#e2e8f0"/>
+    </linearGradient>
+    <linearGradient id="damGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1e40af"/>
+      <stop offset="100%" stop-color="#3b82f6"/>
+    </linearGradient>
+    <linearGradient id="contentGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#7c3aed"/>
+      <stop offset="100%" stop-color="#a855f7"/>
+    </linearGradient>
+    <linearGradient id="platformGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="arrowBlue" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <linearGradient id="arrowPurple" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#a855f7"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#000" flood-opacity="0.1"/>
+    </filter>
+    <filter id="shadowDeep" x="-5%" y="-5%" width="110%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#000" flood-opacity="0.15"/>
+    </filter>
+    <marker id="arrowBlueM" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#3b82f6"/>
+    </marker>
+    <marker id="arrowPurpleM" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#a855f7"/>
+    </marker>
+    <marker id="arrowGrayM" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#94a3b8"/>
+    </marker>
+    <marker id="arrowGreenM" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#10b981"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1200" height="800" fill="url(#bgGrad)" rx="0"/>
+  <rect x="20" y="20" width="1160" height="760" fill="none" stroke="#cbd5e1" stroke-width="1.5" rx="12" stroke-dasharray="6,4"/>
+
+  <!-- Title -->
+  <text x="600" y="58" text-anchor="middle" font-size="22" font-weight="bold" fill="#0f172a">统一内容中台 — 整体架构图</text>
+  <text x="600" y="80" text-anchor="middle" font-size="13" fill="#64748b">DAM（数字资产管理）与 Content（AI内容生产与分发）双域协同 · 全链路闭环</text>
+
+  <!-- ==================== PLATFORM LAYER ==================== -->
+  <rect x="40" y="100" width="1120" height="640" rx="12" fill="none" stroke="#1e293b" stroke-width="2" opacity="0.3"/>
+  <rect x="40" y="100" width="1120" height="36" rx="12" fill="url(#platformGrad)"/>
+  <rect x="40" y="120" width="1120" height="16" fill="url(#platformGrad)"/>
+  <text x="600" y="123" text-anchor="middle" font-size="14" font-weight="bold" fill="#fff">统一内容中台</text>
+
+  <!-- ==================== DAM DOMAIN ==================== -->
+  <rect x="65" y="155" width="520" height="560" rx="10" fill="#fff" fill-opacity="0.85" stroke="#3b82f6" stroke-width="1.5" filter="url(#shadow)"/>
+  <rect x="65" y="155" width="520" height="38" rx="10" fill="url(#damGrad)"/>
+  <rect x="65" y="180" width="520" height="13" fill="url(#damGrad)"/>
+  <text x="325" y="179" text-anchor="middle" font-size="15" font-weight="bold" fill="#fff">DAM 数字资产管理域</text>
+
+  <!-- DAM Sub-modules -->
+  <!-- 素材库 -->
+  <rect x="85" y="210" width="235" height="95" rx="8" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2"/>
+  <text x="202" y="236" text-anchor="middle" font-size="14" font-weight="bold" fill="#1e40af">📁 素材库</text>
+  <text x="95" y="256" font-size="11" fill="#475569">• 文件夹树形浏览 / 平铺网格流</text>
+  <text x="95" y="273" font-size="11" fill="#475569">• 预签名URL上传 / 下载 / 删除</text>
+  <text x="95" y="290" font-size="11" fill="#475569">• 按名称 / 标签 / 类型搜索筛选</text>
+
+  <!-- 智能打标 -->
+  <rect x="335" y="210" width="230" height="95" rx="8" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2"/>
+  <text x="450" y="236" text-anchor="middle" font-size="14" font-weight="bold" fill="#1e40af">🏷️ 素材详情与智能打标</text>
+  <text x="345" y="256" font-size="11" fill="#475569">• 三标签页详情抽屉</text>
+  <text x="345" y="273" font-size="11" fill="#475569">• AI视觉分类（Qwen-VL）</text>
+  <text x="345" y="290" font-size="11" fill="#475569">• 纹理评分 / 多对多脚本绑定</text>
+
+  <!-- 拍摄脚本 -->
+  <rect x="85" y="320" width="235" height="95" rx="8" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2"/>
+  <text x="202" y="346" text-anchor="middle" font-size="14" font-weight="bold" fill="#1e40af">🎬 拍摄脚本管理</text>
+  <text x="95" y="366" font-size="11" fill="#475569">• 脚本CRUD + 审核流转</text>
+  <text x="95" y="383" font-size="11" fill="#475569">• 状态推进：待审核→已通过</text>
+  <text x="95" y="400" font-size="11" fill="#475569">• 多维筛选（审核/拍摄/作者）</text>
+
+  <!-- 成品视频 -->
+  <rect x="335" y="320" width="230" height="95" rx="8" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2"/>
+  <text x="450" y="346" text-anchor="middle" font-size="14" font-weight="bold" fill="#1e40af">🎥 成品视频库</text>
+  <text x="345" y="366" font-size="11" fill="#475569">• 上传成片 + 审核归档</text>
+  <text x="345" y="383" font-size="11" fill="#475569">• 4帧AI抽帧预览</text>
+  <text x="345" y="400" font-size="11" fill="#475569">• 脚本弱关联绑定/解绑</text>
+
+  <!-- 审核中心 -->
+  <rect x="85" y="430" width="235" height="95" rx="8" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2"/>
+  <text x="202" y="456" text-anchor="middle" font-size="14" font-weight="bold" fill="#1e40af">✅ 统一审核中心</text>
+  <text x="95" y="476" font-size="11" fill="#475569">• 双面板布局（列表+详情）</text>
+  <text x="95" y="493" font-size="11" fill="#475569">• 三类审核：脚本/方案/成片</text>
+  <text x="95" y="510" font-size="11" fill="#475569">• 一键通过 / 驳回（含理由）</text>
+
+  <!-- 方案管理 -->
+  <rect x="335" y="430" width="230" height="95" rx="8" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2"/>
+  <text x="450" y="456" text-anchor="middle" font-size="14" font-weight="bold" fill="#1e40af">📄 方案管理</text>
+  <text x="345" y="476" font-size="11" fill="#475569">• 方案 CRUD + 附件上传</text>
+  <text x="345" y="493" font-size="11" fill="#475569">• 审核流转（待审→通过/驳回）</text>
+  <text x="345" y="510" font-size="11" fill="#475569">• 按状态/标题/提交人筛选</text>
+
+  <!-- DAM Footer note -->
+  <text x="325" y="570" text-anchor="middle" font-size="11" fill="#64748b">DAM API (port 8002) · dam_token 独立认证</text>
+  <text x="325" y="586" text-anchor="middle" font-size="11" fill="#64748b">S3 对象存储 · 预签名 URL 安全访问</text>
+
+  <!-- ==================== CONTENT DOMAIN ==================== -->
+  <rect x="615" y="155" width="520" height="560" rx="10" fill="#fff" fill-opacity="0.85" stroke="#a855f7" stroke-width="1.5" filter="url(#shadow)"/>
+  <rect x="615" y="155" width="520" height="38" rx="10" fill="url(#contentGrad)"/>
+  <rect x="615" y="180" width="520" height="13" fill="url(#contentGrad)"/>
+  <text x="875" y="179" text-anchor="middle" font-size="15" font-weight="bold" fill="#fff">Content AI 内容生产与分发域</text>
+
+  <!-- Content Sub-modules -->
+  <!-- 知识管理 -->
+  <rect x="635" y="210" width="235" height="95" rx="8" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.2"/>
+  <text x="752" y="236" text-anchor="middle" font-size="14" font-weight="bold" fill="#6d28d9">🧠 企业知识库</text>
+  <text x="645" y="256" font-size="11" fill="#475569">• 知识条目管理（9类）</text>
+  <text x="645" y="273" font-size="11" fill="#475569">• 网页知识自动抽取</text>
+  <text x="645" y="290" font-size="11" fill="#475569">• 批量导入 / AI智能更新</text>
+
+  <!-- 产品管理 -->
+  <rect x="885" y="210" width="230" height="95" rx="8" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.2"/>
+  <text x="1000" y="236" text-anchor="middle" font-size="14" font-weight="bold" fill="#6d28d9">📦 企业商品库</text>
+  <text x="895" y="256" font-size="11" fill="#475569">• 产品CRUD + AI创建向导</text>
+  <text x="895" y="273" font-size="11" fill="#475569">• 就绪度评分（5维分析）</text>
+  <text x="895" y="290" font-size="11" fill="#475569">• URL/文件/粘贴三种录入</text>
+
+  <!-- 品牌套件 -->
+  <rect x="635" y="320" width="235" height="95" rx="8" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.2"/>
+  <text x="752" y="346" text-anchor="middle" font-size="14" font-weight="bold" fill="#6d28d9">🎨 品牌套件</text>
+  <text x="645" y="366" font-size="11" fill="#475569">• Merchant/Offer 双层级</text>
+  <text x="645" y="383" font-size="11" fill="#475569">• 色板/字体/Logo/语感</text>
+  <text x="645" y="400" font-size="11" fill="#475569">• AI自动生成品牌语感</text>
+
+  <!-- 选题工坊 -->
+  <rect x="885" y="320" width="230" height="95" rx="8" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.2"/>
+  <text x="1000" y="346" text-anchor="middle" font-size="14" font-weight="bold" fill="#6d28d9">💡 选题工坊</text>
+  <text x="895" y="366" font-size="11" fill="#475569">• AI批量选题（1-10条）</text>
+  <text x="895" y="383" font-size="11" fill="#475569">• 多渠道适配+转化评分</text>
+  <text x="895" y="400" font-size="11" fill="#475569">• 选题历史库 + 点赞/点踩</text>
+
+  <!-- 文章创作 -->
+  <rect x="635" y="430" width="235" height="95" rx="8" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.2"/>
+  <text x="752" y="456" text-anchor="middle" font-size="14" font-weight="bold" fill="#6d28d9">✍️ 图文创作工作室</text>
+  <text x="645" y="476" font-size="11" fill="#475569">• 结构化图文（HOOK→CTA）</text>
+  <text x="645" y="493" font-size="11" fill="#475569">• 多平台/多目标适配</text>
+  <text x="645" y="510" font-size="11" fill="#475569">• AI润色 + 智能配图</text>
+
+  <!-- 脚本创作 -->
+  <rect x="885" y="430" width="230" height="95" rx="8" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.2"/>
+  <text x="1000" y="456" text-anchor="middle" font-size="14" font-weight="bold" fill="#6d28d9">🎯 脚本创作工作室</text>
+  <text x="895" y="476" font-size="11" fill="#475569">• 分镜脚本 + B-Roll规划</text>
+  <text x="895" y="493" font-size="11" fill="#475569">• ROI预测（CTR/转化率）</text>
+  <text x="895" y="510" font-size="11" fill="#475569">• 脚本导出</text>
+
+  <!-- 图片生成 -->
+  <rect x="635" y="540" width="235" height="55" rx="8" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.2"/>
+  <text x="752" y="564" text-anchor="middle" font-size="14" font-weight="bold" fill="#6d28d9">🖼️ AI图片生成工作室</text>
+  <text x="645" y="582" font-size="11" fill="#475569">• Prompt生图 · 参考图 · 版本线 · 精修</text>
+
+  <!-- 内容管理 -->
+  <rect x="885" y="540" width="230" height="55" rx="8" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.2"/>
+  <text x="1000" y="564" text-anchor="middle" font-size="14" font-weight="bold" fill="#6d28d9">📋 内容管理与发布</text>
+  <text x="895" y="582" font-size="11" fill="#475569">• 创作中心 · 发布队列 · 生命周期</text>
+
+  <!-- Content Footer note -->
+  <text x="875" y="628" text-anchor="middle" font-size="11" fill="#64748b">Content API (port 8001) · content_token 独立认证</text>
+  <text x="875" y="644" text-anchor="middle" font-size="11" fill="#64748b">MCP 协议接入 · 多LLM供应商适配</text>
+
+  <!-- ==================== SIDE BAR: 公共能力 ==================== -->
+  <rect x="65" y="610" width="1070" height="38" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4,3"/>
+  <text x="600" y="634" text-anchor="middle" font-size="12" fill="#475569">
+    <tspan font-weight="bold" fill="#0f172a">公共基础能力：</tspan>
+    <tspan>工作空间隔离 · 三级角色体系 · 双Token认证 · Toast通知 · 面包屑导航 · 搜索防抖 · 分页 · 空状态引导</tspan>
+  </text>
+
+  <!-- ==================== FLOW ARROWS ==================== -->
+  <!-- Left to Right: DAM → Content (素材流转) -->
+  <path d="M 585 270 C 600 270, 600 270, 615 270" stroke="#3b82f6" stroke-width="2" fill="none" marker-end="url(#arrowBlueM)" stroke-dasharray="5,3"/>
+  <text x="600" y="262" text-anchor="middle" font-size="9" fill="#3b82f6" transform="rotate(0, 600, 262)">素材引用</text>
+
+  <!-- Left to Right: DAM 审核 → Content -->
+  <path d="M 585 500 C 600 500, 600 500, 615 500" stroke="#3b82f6" stroke-width="2" fill="none" marker-end="url(#arrowBlueM)" stroke-dasharray="5,3"/>
+  <text x="600" y="492" text-anchor="middle" font-size="9" fill="#3b82f6">审核回执</text>
+
+  <!-- Right to Left: Content → DAM (内容送审) -->
+  <path d="M 615 585 C 600 585, 600 585, 585 585" stroke="#a855f7" stroke-width="2" fill="none" marker-end="url(#arrowPurpleM)" stroke-dasharray="5,3"/>
+  <text x="600" y="577" text-anchor="middle" font-size="9" fill="#a855f7">内容送审</text>
+
+  <!-- Large circular flow at bottom -->
+  <path d="M 325 680 C 325 720, 600 740, 875 680" stroke="#94a3b8" stroke-width="1.5" fill="none" stroke-dasharray="6,4" marker-end="url(#arrowGrayM)"/>
+  <path d="M 875 700 C 875 740, 600 760, 325 700" stroke="#94a3b8" stroke-width="1.5" fill="none" stroke-dasharray="6,4" marker-end="url(#arrowGrayM)"/>
+
+  <!-- Flow labels -->
+  <rect x="440" y="716" width="100" height="20" rx="4" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="0.5"/>
+  <text x="490" y="730" text-anchor="middle" font-size="10" fill="#64748b">策略驱动素材</text>
+  <rect x="660" y="730" width="100" height="20" rx="4" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="0.5"/>
+  <text x="710" y="744" text-anchor="middle" font-size="10" fill="#64748b">素材反哺策略</text>
+
+  <!-- ==================== BOTTOM flow: 全链路闭环 ==================== -->
+  <!-- Full-link closed loop indicators -->
+  <rect x="175" y="670" width="140" height="28" rx="14" fill="#dbeafe" stroke="#3b82f6" stroke-width="1"/>
+  <text x="245" y="688" text-anchor="middle" font-size="11" font-weight="bold" fill="#1d4ed8">① 素材入库</text>
+
+  <rect x="370" y="670" width="140" height="28" rx="14" fill="#f3e8ff" stroke="#a855f7" stroke-width="1"/>
+  <text x="440" y="688" text-anchor="middle" font-size="11" font-weight="bold" fill="#7c3aed">② AI创作</text>
+
+  <rect x="565" y="670" width="140" height="28" rx="14" fill="#dbeafe" stroke="#3b82f6" stroke-width="1"/>
+  <text x="635" y="688" text-anchor="middle" font-size="11" font-weight="bold" fill="#1d4ed8">③ 审核归档</text>
+
+  <rect x="760" y="670" width="140" height="28" rx="14" fill="#f3e8ff" stroke="#a855f7" stroke-width="1"/>
+  <text x="830" y="688" text-anchor="middle" font-size="11" font-weight="bold" fill="#7c3aed">④ 发布分发</text>
+
+  <path d="M 245 698 L 245 710 L 370 710" stroke="#94a3b8" stroke-width="1.5" fill="none" marker-end="url(#arrowGrayM)"/>
+  <path d="M 440 698 L 440 710 L 565 710" stroke="#94a3b8" stroke-width="1.5" fill="none" marker-end="url(#arrowGrayM)"/>
+  <path d="M 635 698 L 635 710 L 760 710" stroke="#94a3b8" stroke-width="1.5" fill="none" marker-end="url(#arrowGrayM)"/>
+
+  <!-- ==================== LEGEND ==================== -->
+  <rect x="65" y="750" width="8" height="8" rx="2" fill="#3b82f6"/>
+  <text x="78" y="758" font-size="10" fill="#475569">DAM域</text>
+  <rect x="140" y="750" width="8" height="8" rx="2" fill="#a855f7"/>
+  <text x="153" y="758" font-size="10" fill="#475569">Content域</text>
+  <rect x="225" y="750" width="8" height="8" rx="2" fill="#94a3b8"/>
+  <text x="238" y="758" font-size="10" fill="#475569">数据流转</text>
+  <line x1="320" y1="754" x2="350" y2="754" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4,3"/>
+  <text x="355" y="758" font-size="10" fill="#475569">跨域交互</text>
+  <rect x="440" y="750" width="8" height="8" rx="2" fill="#f8fafc" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,2"/>
+  <text x="453" y="758" font-size="10" fill="#475569">公共基础能力</text>
+</svg>

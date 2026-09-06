@@ -1,0 +1,106 @@
+dam-api-1      | INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+content-api-1  | INFO:     Started server process [1]
+dam-api-1      | INFO  [alembic.runtime.migration] Will assume transactional DDL.
+dam-api-1      | INFO  [alembic.runtime.migration] Running upgrade  -> 001, Alembic 初始迁移：DAM 域全部表。
+content-api-1  | INFO:     Waiting for application startup.
+content-api-1  | Cache tag: 1.6.4-6f88cb4f — rotates on every process start
+content-api-1  | 
+dam-api-1      | 包含: users, workspaces, workspace_members, upload_tasks, media_files,
+content-api-1  | ═══ INSECURE SECRET_KEY ══════════════════════════════════
+dam-api-1      |       media_tags, tag_dimensions, tag_options, finished_videos, review_tasks,
+dam-api-1      |       folder_download_tasks
+content-api-1  |   SECRET_KEY is still the default value.
+content-api-1  |   Anyone can forge JWT tokens and impersonate any user.
+content-api-1  |   Set a strong random SECRET_KEY in your .env file.
+content-api-1  | ═════════════════════════════════════════════════════════
+content-api-1  | 
+content-api-1  | Database connection verified
+content-api-1  | alembic upgrade head:
+content-api-1  | INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+content-api-1  | INFO  [alembic.runtime.migration] Will assume transactional DDL.
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade  -> f59812f4df55, initial tables
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade f59812f4df55 -> d7421f314b0f, add marketing_goal to offers
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade d7421f314b0f -> a1b2c3d4e5f6, add_strategy_unit
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade a1b2c3d4e5f6 -> b2c3d4e5f6a7, add strategy unit link tables
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade b2c3d4e5f6a7 -> c3d4e5f6a7b8, drop marketing_goal from offers
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade c3d4e5f6a7b8 -> d1e2f3a4b5c6, add users table
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade d1e2f3a4b5c6 -> e2f3a4b5c6d7, add llm_configs table
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade e2f3a4b5c6d7 -> f3a4b5c6d7e8, add llm_scene_configs table
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade f3a4b5c6d7e8 -> h5c6d7e8f9a0, replace llm_scene_configs with model_scene_configs
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade h5c6d7e8f9a0 -> i6d7e8f9a0b1, assets module v2: processing jobs, metrics, title/content_text
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade i6d7e8f9a0b1 -> j7e8f9a0b1c2, structured tags + hook/reuse scores on assets
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade j7e8f9a0b1c2 -> k8f9a0b1c2d3, add file_hash to assets for deduplication
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade k8f9a0b1c2d3 -> l9a0b1c2d3e4, add brandkits and brandkit_asset_links tables
+dam-api-1      | INFO  [alembic.runtime.migration] Running upgrade 001 -> 002, 添加脚本和方案的 OSS 存储支持。
+dam-api-1      | INFO  [alembic.runtime.migration] Running upgrade 002 -> 003, 为 finished_videos 增加 original_filename 字段。
+dam-api-1      | INFO:     Started server process [8]
+dam-api-1      | INFO:     Waiting for application startup.
+dam-api-1      | INFO:     Application startup complete.
+dam-api-1      | INFO:     Uvicorn running on http://0.0.0.0:8002 (Press CTRL+C to quit)
+dam-api-1      | INFO:     172.18.0.1:41436 - "GET /health HTTP/1.1" 200 OK
+dam-api-1      | INFO:     172.18.0.1:47614 - "GET /health HTTP/1.1" 200 OK
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade l9a0b1c2d3e4 -> n1c2d3e4f5a6, add mcp_tokens table
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade n1c2d3e4f5a6 -> o2d3e4f5a6b7, add creations table
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade o2d3e4f5a6b7 -> p3e4f5a6b7c8, add media_provider_configs table
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade p3e4f5a6b7c8 -> q4f5a6b7c8d9, add video_generation_jobs table
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade q4f5a6b7c8d9 -> r5g6h7i8j9k0, add structured_content to creations
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade r5g6h7i8j9k0 -> s6h7i8j9k0l1, add media_capability_defaults table
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade s6h7i8j9k0l1 -> t7i8j9k0l1m2, add last_used_at to mcp_tokens
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade t7i8j9k0l1m2 -> u8j9k0l1m2n3, brandkit.name nullable — derive display from scope parent
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade u8j9k0l1m2n3 -> v9k0l1m2n3o4, One-shot cleanup of rows pointing to deleted offers
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade v9k0l1m2n3o4 -> w0l1m2n3o4p5, Add topic_plans.user_rating
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade w0l1m2n3o4p5 -> x1m2n3o4p5q6, Add model_scene_configs.model_name (per-scene model override)
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade x1m2n3o4p5q6 -> y2n3o4p5q6r7, Add guest_access table
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade y2n3o4p5q6r7 -> z3o4p5q6r7s8, Drop strategy_units.strategy_stage
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade z3o4p5q6r7s8 -> a4p5q6r7s8t9, Add raw_token to guest_access so the owner can view + copy the share
+content-api-1  | URL anytime, not just once at creation.
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade a4p5q6r7s8t9 -> b5q6r7s8t9u0, Reshape brandkits to HeyGen-style primitives: colors + fonts + brand_voice.
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade b5q6r7s8t9u0 -> c6r7s8t9u0v1, Sanitize legacy ``creation.structured_content.broll_plan`` entries.
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade c6r7s8t9u0v1 -> d7s8t9u0v1w2, Dedup duplicate brandkits per scope + enforce uniqueness going forward.
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade d7s8t9u0v1w2 -> e8t9u0v1w2x3, Dedup duplicate knowledge_items per (scope, type, title) + enforce uniqueness.
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade e8t9u0v1w2x3 -> f9u0v1w2x3y4, Add trend-bridge persistence to topic_plans
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade f9u0v1w2x3y4 -> g0v1w2x3y4z5, add image_generation_jobs + cover_image_url + style_anchor_json
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade g0v1w2x3y4z5 -> a0p1q2r3s4t5, Add publishing channels and jobs tables
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade a0p1q2r3s4t5 -> h1w2x3y4z5a6, add memory_entries
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade h1w2x3y4z5a6 -> i2x3y4z5a6b7, Add durable task runs and refactor publishing domain
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade i2x3y4z5a6b7 -> m4n5o6p7q8r9, White-label platform core: accounts, presets, quotas, audit
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade m4n5o6p7q8r9 -> n6p7q8r9s0t1, Consolidate historical user/merchant bindings
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade n6p7q8r9s0t1 -> o7p8q9r0s1t2, Secure publish adapter defaults
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade o7p8q9r0s1t2 -> p4f5g6h7i8j9, Add merchant test flag and creation review batch id.
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade p4f5g6h7i8j9 -> p4q5r6s7t8u9, Add Feishu approval instance code to publishing jobs
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade p4q5r6s7t8u9 -> r6s7t8u9v0w1, Add KOL profile and merchant relation tables.
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade r6s7t8u9v0w1 -> s7t8u9v0w1x2, Add merchant-level Feishu app configuration table.
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade s7t8u9v0w1x2 -> t8u9v0w1x2y3, Add category column to offers table for Oransim niche alignment.
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade t8u9v0w1x2y3 -> u0v1w2x3y4z5, Create system_settings table for key-value config storage.
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade u0v1w2x3y4z5 -> v1w2x3y4z5a6, Add assistant conversation and memory tables.
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade v1w2x3y4z5a6 -> z9y8x7w6v5u4, Add missing role_id column to assistant_threads.
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade z9y8x7w6v5u4 -> aa1bb2cc3dd4, add creation user rating
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade aa1bb2cc3dd4 -> ws1_workspace_contract, rename merchant contract to workspace contract
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade ws1_workspace_contract -> ws2_workspace_profile_columns, complete workspace profile column migration
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade ws2_workspace_profile_columns -> st1_strategy_sim, Add strategy simulation review and learning tables
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade st1_strategy_sim -> pf1_platform_accounts, Add workspace platform accounts for external publishing
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade pf1_platform_accounts -> dam1_nullable_review_channel, Allow channel-free DAM compatibility approval jobs.
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade dam1_nullable_review_channel -> dam2_nullable_compat_channel, Allow channel-free compatibility jobs in the legacy channel column.
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade dam2_nullable_compat_channel -> dam3_content_dam_foundation, Add the Content-owned DAM integration foundation.
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade dam3_content_dam_foundation -> pred1_prediction_snapshots, Add immutable prediction snapshots and publishing bindings.
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade pred1_prediction_snapshots -> pred2_provider_governance, Add global provider approval state for prediction routing.
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade pred2_provider_governance -> sec1_explicit_content_roles, Add explicit Content roles and domain enablement.
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade sec1_explicit_content_roles -> sec2_drop_guest_access, Permanently remove Guest credentials and access storage.
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade sec2_drop_guest_access -> metric1_cleanup_aggregates, Remove ambiguous aggregate metrics from the existing JSON ledger.
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade metric1_cleanup_aggregates -> assistant1_pi_memory_expand, Expand the shared Memory and scoped MCP token contracts.
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade assistant1_pi_memory_expand -> assistant2_pi_memory_contract, Contract step for the PI/Memory migration.
+content-api-1  | INFO  [alembic.runtime.migration] Running upgrade assistant2_pi_memory_contract -> prov1_workspace_authorizations, Add transitional Provider–Workspace authorizations and encrypted secret metadata.
+content-api-1  | c6r7s8t9u0v1: sanitized broll_plan on 0/0 creations
+content-api-1  | provider authorization backfill: workspaces=0 created=0
+content-api-1  | prompt overlay: seeded 13 platforms file(s) into uploads/platforms
+content-api-1  | prompt overlay: seeded 6 personas file(s) into uploads/personas
+content-api-1  | prompt overlay: seeded 4 script_structures file(s) into uploads/script_structures
+content-api-1  | prompt overlay: seeded 15 content_forms file(s) into uploads/content_forms
+content-api-1  | prompt overlay: seeded 12 campaign_types file(s) into uploads/campaign_types
+content-api-1  | Task worker started: b2b459f50606:32462454-055d-4ef4-b3ff-40b9f4350fb3
+content-api-1  | StreamableHTTP session manager started
+content-api-1  | INFO:     Application startup complete.
+content-api-1  | INFO:     Uvicorn running on http://0.0.0.0:8001 (Press CTRL+C to quit)
+content-api-1  | INFO:     172.18.0.1:53792 - "GET /health HTTP/1.1" 200 OK
+content-api-1  | INFO:     172.18.0.1:38446 - "GET /health HTTP/1.1" 200 OK
+content-api-1  | INFO:     172.18.0.1:49086 - "GET /health HTTP/1.1" 200 OK

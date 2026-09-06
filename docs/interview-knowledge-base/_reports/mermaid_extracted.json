@@ -1,0 +1,77 @@
+{
+  "blocks": [
+    {
+      "code": "flowchart LR\n    U[\"浏览器 / 外部 Agent\"] --> N[\"Nginx\"]\n    N --> F[\"Next.js frontend\"]\n    N --> A[\"FastAPI REST / MCP ASGI\"]\n    A --> S[\"Application Services\"]\n    S --> P[\"PostgreSQL + Alembic\"]\n    S --> W[\"TaskRun worker\"]\n    S --> O[\"Oransim prediction service\"]\n    W --> B[\"Browser worker / draft adapters\"]\n    S --> E[\"LLM / media / Feishu providers\"]",
+      "start_line": 35,
+      "end_line": 46,
+      "start_pos": 1677,
+      "end_pos": 2051,
+      "id": "01-project-overview_mermaid_1",
+      "type": "flowchart",
+      "file_path": "interview-knowledge-base\\01-project-overview.md"
+    },
+    {
+      "code": "flowchart TB\n    C[\"Client\"] --> G[\"Nginx\"]\n    G --> UI[\"Next.js UI\"]\n    G --> REST[\"FastAPI REST\"]\n    MC[\"MCP Client\"] --> MCP[\"MCP ASGI Dispatcher\"]\n    REST --> APP[\"Application Services\"]\n    MCP --> APP\n    APP --> REPO[\"Repositories and ORM\"]\n    REPO --> DB[\"PostgreSQL\"]\n    APP --> TASK[\"TaskRun Queue\"]\n    TASK --> EXT[\"Providers and Browser Worker\"]",
+      "start_line": 21,
+      "end_line": 33,
+      "start_pos": 785,
+      "end_pos": 1164,
+      "id": "03-architecture-flows_mermaid_1",
+      "type": "flowchart",
+      "file_path": "interview-knowledge-base\\03-architecture-flows.md"
+    },
+    {
+      "code": "sequenceDiagram\n    participant U as REST User\n    participant M as Middleware\n    participant A as AccountContext\n    participant S as DomainService\n    participant D as Database\n    U->>M: Cookie or JWT plus optional Workspace header\n    M->>A: Resolve real user\n    A->>D: Load user Workspace binding\n    A->>A: Enforce requested Workspace\n    A->>S: Pass authorized scope\n    S->>D: Load resource and verify ownership\n    S-->>U: Scoped result or 403",
+      "start_line": 47,
+      "end_line": 61,
+      "start_pos": 2045,
+      "end_pos": 2514,
+      "id": "03-architecture-flows_mermaid_2",
+      "type": "sequence",
+      "file_path": "interview-knowledge-base\\03-architecture-flows.md"
+    },
+    {
+      "code": "stateDiagram-v2\n    [*] --> PendingReview\n    PendingReview --> Approved\n    PendingReview --> Rejected\n    Approved --> DraftExecuting\n    DraftExecuting --> DraftSaved\n    DraftExecuting --> Failed\n    Failed --> DraftExecuting: retry\n    DraftSaved --> UserConfirmedSent\n    UserConfirmedSent --> MetricsRecorded\n    MetricsRecorded --> LearningRefresh",
+      "start_line": 81,
+      "end_line": 93,
+      "start_pos": 3750,
+      "end_pos": 4120,
+      "id": "03-architecture-flows_mermaid_3",
+      "type": "state",
+      "file_path": "interview-knowledge-base\\03-architecture-flows.md"
+    },
+    {
+      "code": "flowchart LR\n    K[\"Offer Knowledge BrandKit\"] --> C[\"Creation\"]\n    C --> P[\"Prediction raw and adjusted\"]\n    C --> J[\"PublishingJob payload snapshot\"]\n    J --> T[\"TaskRun draft execution\"]\n    T --> R[\"Remote refs and evidence\"]\n    R --> U[\"User confirms sent\"]\n    U --> M[\"Manual cumulative metrics\"]\n    M --> L[\"ROI learning refresh\"]",
+      "start_line": 95,
+      "end_line": 105,
+      "start_pos": 4122,
+      "end_pos": 4480,
+      "id": "03-architecture-flows_mermaid_4",
+      "type": "flowchart",
+      "file_path": "interview-knowledge-base\\03-architecture-flows.md"
+    },
+    {
+      "code": "erDiagram\n    WORKSPACE ||--o{ OFFER : owns\n    WORKSPACE ||--o{ USER : binds\n    WORKSPACE ||--o{ STRATEGY_UNIT : scopes\n    OFFER ||--o{ STRATEGY_UNIT : plans\n    WORKSPACE ||--o{ CREATION : scopes\n    OFFER ||--o{ CREATION : produces\n    CREATION ||--o{ PUBLISHING_JOB : snapshots\n    PUBLISHING_JOB ||--o{ TASK_RUN : executes\n    WORKSPACE ||--o| STRATEGY_LEARNING_WEIGHT : calibrates",
+      "start_line": 22,
+      "end_line": 33,
+      "start_pos": 944,
+      "end_pos": 1347,
+      "id": "04-data-model-and-sql_mermaid_1",
+      "type": "er",
+      "file_path": "interview-knowledge-base\\04-data-model-and-sql.md"
+    }
+  ],
+  "errors": [],
+  "metadata": {
+    "input_path": "interview-knowledge-base",
+    "files_processed": 3,
+    "total_blocks": 6,
+    "total_errors": 0,
+    "type_counts": {
+      "flowchart": 3,
+      "sequence": 1,
+      "state": 1,
+      "er": 1
+    }
+  }
+}

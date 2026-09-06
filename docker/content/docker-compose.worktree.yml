@@ -1,0 +1,5 @@
+services:
+  oransim:
+    build:
+      context: C:/Users/24965/Desktop/oransim
+      dockerfile: docker/Dockerfile

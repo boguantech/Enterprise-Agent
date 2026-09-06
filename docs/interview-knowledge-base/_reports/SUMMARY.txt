@@ -1,0 +1,77 @@
+# Wiki Documentation Summary
+
+Generated: 2026-07-22 21:16:44
+Repository: 企业营销 AI Agent 平台：技术面试知识库
+Commit: `eb3cb2c8f5f38aa474d992c5b8d459203a11ba89`
+
+## Generation Status
+
+**Overall Status**: ✅ Complete
+
+| Metric | Expected | Actual | Status |
+|--------|----------|--------|--------|
+| Pages | 8 | 8 | ✅ |
+| Sections | 24 | 24 | ✅ |
+| Citations | - | 69 | ✅ |
+| Diagrams | 6 | 6 extracted; render validation unavailable | ⚠️ |
+
+## Page Details
+
+| Page | Title | Sections | Citations | Diagrams | Status |
+|------|-------|----------|-----------|----------|--------|
+| README.md | 知识库索引与使用说明 | 3/3 | 4 | 0 | ✅ |
+| 01-project-overview.md | 项目总览 | 3/3 | 10 | 1 | ✅ |
+| 02-fact-baseline.md | 简历事实基线 | 3/3 | 10 | 0 | ✅ |
+| 03-architecture-flows.md | 架构与关键链路 | 3/3 | 11 | 4 | ✅ |
+| 04-data-model-and-sql.md | 数据模型与 SQL | 3/3 | 12 | 1 | ✅ |
+| 05-code-evidence-map.md | 关键代码证据映射 | 3/3 | 7 | 0 | ✅ |
+| 06-metrics-and-validation.md | 指标与验证手册 | 3/3 | 9 | 0 | ✅ |
+| 07-interview-qa-glossary.md | 面试问答与术语表 | 3/3 | 6 | 0 | ✅ |
+
+## Source Coverage
+
+### Covered Files
+
+- `AGENTS.md` - cited in README.md
+- `apps/api/content/app/adapters/asset_parser.py` - cited in 02-fact-baseline.md, 05-code-evidence-map.md
+- `apps/api/content/app/api/router.py` - cited in 01-project-overview.md
+- `apps/api/content/app/application/account_context_service.py` - cited in 02-fact-baseline.md, 03-architecture-flows.md, 07-interview-qa-glossary.md
+- `apps/api/content/app/application/context_service.py` - cited in 01-project-overview.md, 02-fact-baseline.md, 03-architecture-flows.md
+- `apps/api/content/app/application/platform_automation.py` - cited in 01-project-overview.md, 02-fact-baseline.md
+- `apps/api/content/app/application/publishing_service.py` - cited in 01-project-overview.md, 02-fact-baseline.md, 03-architecture-flows.md, 05-code-evidence-map.md
+- `apps/api/content/app/application/quota_service.py` - cited in 06-metrics-and-validation.md
+- `apps/api/content/app/application/strategy_simulation_service.py` - cited in 07-interview-qa-glossary.md
+- `apps/api/content/app/application/task_service.py` - cited in 01-project-overview.md, 03-architecture-flows.md, 07-interview-qa-glossary.md
+- `apps/api/content/app/infrastructure/knowledge_repo.py` - cited in 02-fact-baseline.md, 04-data-model-and-sql.md
+- `apps/api/content/app/main.py` - cited in 01-project-overview.md, 03-architecture-flows.md, 04-data-model-and-sql.md
+- `apps/api/content/app/mcp_server.py` - cited in 02-fact-baseline.md
+- `docker/content/docker-compose.yml` - cited in 01-project-overview.md, 05-code-evidence-map.md
+- `docker/content/nginx.dev.conf` - cited in 05-code-evidence-map.md, 06-metrics-and-validation.md
+- `docs/Content/00-AGENT-HANDOVER.md` - cited in 01-project-overview.md, 06-metrics-and-validation.md, README.md
+- `docs/Content/api-contracts/openapi-schema.json` - cited in 06-metrics-and-validation.md
+- `frontend/AGENTS.md` - cited in README.md
+
+## Issues
+
+Mermaid CLI (`mmdc`) was not available. The six blocks were extracted, but the generated validator classified CLI unavailability as invalid blocks. They were not syntax-rendered; see `mermaid_invalid.json` and `validation_status.json`.
+
+### Errors
+
+None
+
+### Warnings
+
+- **README.md**: Link to '/C:/Users/24965/Desktop/reset-worktrees/feat-submit-adapters/AGENTS.md:1' not defined in TOC
+- **README.md**: Link to '/C:/Users/24965/Desktop/reset-worktrees/feat-submit-adapters/docs/Content/00-AGENT-HANDOVER.md:1' not defined in TOC
+- **README.md**: Link to '/C:/Users/24965/Desktop/reset-worktrees/feat-submit-adapters/AGENTS.md:1' not defined in TOC
+- **README.md**: Link to '/C:/Users/24965/Desktop/reset-worktrees/feat-submit-adapters/docs/Content/00-AGENT-HANDOVER.md:1' not defined in TOC
+- **01-project-overview.md**: Link to '/C:/Users/24965/Desktop/reset-worktrees/feat-submit-adapters/frontend/AGENTS.md:1' not defined in TOC
+- **01-project-overview.md**: Link to '/C:/Users/24965/Desktop/reset-worktrees/feat-submit-adapters/docs/Content/00-AGENT-HANDOVER.md:1' not defined in TOC
+- **01-project-overview.md**: Link to '/C:/Users/24965/Desktop/reset-worktrees/feat-submit-adapters/frontend/AGENTS.md:1' not defined in TOC
+- **06-metrics-and-validation.md**: Link to '/C:/Users/24965/Desktop/reset-worktrees/feat-submit-adapters/docs/Content/00-AGENT-HANDOVER.md:1' not defined in TOC
+- **07-interview-qa-glossary.md**: Link to '/C:/Users/24965/Desktop/reset-worktrees/feat-submit-adapters/interview-knowledge-base/02-fact-baseline.md:1' not defined in TOC
+- **07-interview-qa-glossary.md**: Link to '/C:/Users/24965/Desktop/reset-worktrees/feat-submit-adapters/interview-knowledge-base/05-code-evidence-map.md:1' not defined in TOC
+
+### Recommendations
+
+- None - documentation looks good!

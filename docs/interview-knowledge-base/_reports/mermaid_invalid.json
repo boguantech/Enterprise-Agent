@@ -1,0 +1,67 @@
+{
+  "invalid_blocks": [
+    {
+      "file_path": "interview-knowledge-base\\01-project-overview.md",
+      "code": "flowchart LR\n    U[\"浏览器 / 外部 Agent\"] --> N[\"Nginx\"]\n    N --> F[\"Next.js frontend\"]\n    N --> A[\"FastAPI REST / MCP ASGI\"]\n    A --> S[\"Application Services\"]\n    S --> P[\"PostgreSQL + Alembic\"]\n    S --> W[\"TaskRun worker\"]\n    S --> O[\"Oransim prediction service\"]\n    W --> B[\"Browser worker / draft adapters\"]\n    S --> E[\"LLM / media / Feishu providers\"]",
+      "start_line": 35,
+      "end_line": 46,
+      "error_message": "mmdc not found: mmdc",
+      "error_type": "cli_unavailable",
+      "error_line": null,
+      "fix_hint": "Install mermaid-cli: npm install -g @mermaid-js/mermaid-cli"
+    },
+    {
+      "file_path": "interview-knowledge-base\\03-architecture-flows.md",
+      "code": "flowchart TB\n    C[\"Client\"] --> G[\"Nginx\"]\n    G --> UI[\"Next.js UI\"]\n    G --> REST[\"FastAPI REST\"]\n    MC[\"MCP Client\"] --> MCP[\"MCP ASGI Dispatcher\"]\n    REST --> APP[\"Application Services\"]\n    MCP --> APP\n    APP --> REPO[\"Repositories and ORM\"]\n    REPO --> DB[\"PostgreSQL\"]\n    APP --> TASK[\"TaskRun Queue\"]\n    TASK --> EXT[\"Providers and Browser Worker\"]",
+      "start_line": 21,
+      "end_line": 33,
+      "error_message": "mmdc not found: mmdc",
+      "error_type": "cli_unavailable",
+      "error_line": null,
+      "fix_hint": "Install mermaid-cli: npm install -g @mermaid-js/mermaid-cli"
+    },
+    {
+      "file_path": "interview-knowledge-base\\03-architecture-flows.md",
+      "code": "sequenceDiagram\n    participant U as REST User\n    participant M as Middleware\n    participant A as AccountContext\n    participant S as DomainService\n    participant D as Database\n    U->>M: Cookie or JWT plus optional Workspace header\n    M->>A: Resolve real user\n    A->>D: Load user Workspace binding\n    A->>A: Enforce requested Workspace\n    A->>S: Pass authorized scope\n    S->>D: Load resource and verify ownership\n    S-->>U: Scoped result or 403",
+      "start_line": 47,
+      "end_line": 61,
+      "error_message": "mmdc not found: mmdc",
+      "error_type": "cli_unavailable",
+      "error_line": null,
+      "fix_hint": "Install mermaid-cli: npm install -g @mermaid-js/mermaid-cli"
+    },
+    {
+      "file_path": "interview-knowledge-base\\03-architecture-flows.md",
+      "code": "stateDiagram-v2\n    [*] --> PendingReview\n    PendingReview --> Approved\n    PendingReview --> Rejected\n    Approved --> DraftExecuting\n    DraftExecuting --> DraftSaved\n    DraftExecuting --> Failed\n    Failed --> DraftExecuting: retry\n    DraftSaved --> UserConfirmedSent\n    UserConfirmedSent --> MetricsRecorded\n    MetricsRecorded --> LearningRefresh",
+      "start_line": 81,
+      "end_line": 93,
+      "error_message": "mmdc not found: mmdc",
+      "error_type": "cli_unavailable",
+      "error_line": null,
+      "fix_hint": "Install mermaid-cli: npm install -g @mermaid-js/mermaid-cli"
+    },
+    {
+      "file_path": "interview-knowledge-base\\03-architecture-flows.md",
+      "code": "flowchart LR\n    K[\"Offer Knowledge BrandKit\"] --> C[\"Creation\"]\n    C --> P[\"Prediction raw and adjusted\"]\n    C --> J[\"PublishingJob payload snapshot\"]\n    J --> T[\"TaskRun draft execution\"]\n    T --> R[\"Remote refs and evidence\"]\n    R --> U[\"User confirms sent\"]\n    U --> M[\"Manual cumulative metrics\"]\n    M --> L[\"ROI learning refresh\"]",
+      "start_line": 95,
+      "end_line": 105,
+      "error_message": "mmdc not found: mmdc",
+      "error_type": "cli_unavailable",
+      "error_line": null,
+      "fix_hint": "Install mermaid-cli: npm install -g @mermaid-js/mermaid-cli"
+    },
+    {
+      "file_path": "interview-knowledge-base\\04-data-model-and-sql.md",
+      "code": "erDiagram\n    WORKSPACE ||--o{ OFFER : owns\n    WORKSPACE ||--o{ USER : binds\n    WORKSPACE ||--o{ STRATEGY_UNIT : scopes\n    OFFER ||--o{ STRATEGY_UNIT : plans\n    WORKSPACE ||--o{ CREATION : scopes\n    OFFER ||--o{ CREATION : produces\n    CREATION ||--o{ PUBLISHING_JOB : snapshots\n    PUBLISHING_JOB ||--o{ TASK_RUN : executes\n    WORKSPACE ||--o| STRATEGY_LEARNING_WEIGHT : calibrates",
+      "start_line": 22,
+      "end_line": 33,
+      "error_message": "mmdc not found: mmdc",
+      "error_type": "cli_unavailable",
+      "error_line": null,
+      "fix_hint": "Install mermaid-cli: npm install -g @mermaid-js/mermaid-cli"
+    }
+  ],
+  "total_invalid": 6,
+  "total_scanned": 6,
+  "files_affected": 3
+}

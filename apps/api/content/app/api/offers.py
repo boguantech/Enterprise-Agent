@@ -1,0 +1,317 @@
+import uuid
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.adapters.storage import LocalStorageAdapter
+from app.api.deps import PaginationDep
+from app.application.account_context_service import (
+    enforce_request_workspace_id,
+    ensure_offer_access,
+    require_account_workspace_id,
+)
+from app.application.context_service import ContextService
+from app.application.knowledge_inference_service import KnowledgeInferenceService
+from app.application.offer_service import OfferService
+from app.application.task_service import enqueue_offer_model_inference
+from app.database import get_db
+from app.libs.lang_detect import cjk_ratio
+from app.models.knowledge_item import KnowledgeItem
+from app.schemas.common import PaginatedResponse
+from app.schemas.context import OfferContextSummary
+from app.schemas.knowledge_inference import KnowledgeInferenceReport
+from app.schemas.offer import (
+    OfferCreate,
+    OfferResponse,
+    OfferUpdate,
+    OfferWithKnowledgeCreate,
+    OfferWithKnowledgeResponse,
+)
+
+router = APIRouter(prefix="/offers", tags=["offers"])
+
+
+def _logo_file_exists(storage: LocalStorageAdapter, storage_uri: str | None) -> bool:
+    if not storage_uri:
+        return False
+    try:
+        return Path(storage.get_absolute_path(storage_uri)).is_file()
+    except Exception:
+        return False
+
+
+@router.post("", response_model=OfferResponse, status_code=201)
+async def create_offer(
+    data: OfferCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    workspace_id = await enforce_request_workspace_id(db, request, data.workspace_id)
+    if workspace_id and workspace_id != data.workspace_id:
+        data = data.model_copy(update={"workspace_id": workspace_id})
+    elif workspace_id is None:
+        data = data.model_copy(update={"workspace_id": await require_account_workspace_id(db, request)})
+    svc = OfferService(db)
+    offer = await svc.create(data)
+    # Commit before queueing; the task worker uses its own DB session.
+    await db.commit()
+    await enqueue_offer_model_inference(db, offer.id)
+    await db.commit()
+    return offer
+
+
+@router.post("/with-knowledge", response_model=OfferWithKnowledgeResponse, status_code=201)
+async def create_offer_with_knowledge(
+    data: OfferWithKnowledgeCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    workspace_id = await enforce_request_workspace_id(db, request, data.offer.workspace_id)
+    if workspace_id and workspace_id != data.offer.workspace_id:
+        offer_data = data.offer.model_copy(update={"workspace_id": workspace_id})
+    elif workspace_id is None:
+        offer_data = data.offer.model_copy(update={"workspace_id": await require_account_workspace_id(db, request)})
+    else:
+        offer_data = data.offer
+
+    offer, knowledge_items, duplicate = await OfferService(db).create_with_knowledge(
+        command_id=data.command_id,
+        offer_data=offer_data,
+        knowledge_items=data.knowledge_items,
+    )
+    return OfferWithKnowledgeResponse(
+        offer=OfferResponse.model_validate(offer),
+        knowledge_items=[item for item in knowledge_items],
+        duplicate=duplicate,
+    )
+
+
+@router.get("/logos")
+async def get_offer_logos(
+    request: Request,
+    workspace_id: uuid.UUID | None = Query(None),
+    offer_id: uuid.UUID | None = Query(None),
+    db: AsyncSession = Depends(get_db),
+):
+    """Resolve primary brandkit logo URL + native dimensions for one
+    offer (``?offer_id=``) or every offer under a workspace
+    (``?workspace_id=``) — same response shape, same DISTINCT ON query.
+
+    Used by:
+    - index.html (Library card grid) — passes ``workspace_id``
+    - offer.html (detail page header) — passes ``offer_id``
+
+    Both pages need the same ``{url, w, h}`` payload to size the logo
+    container by aspect ratio (square logos render in a 40×40 frame,
+    wide wordmarks scale up to 80×40). Sharing one endpoint avoids
+    a second copy of the same JOIN/DISTINCT-ON logic.
+
+    Returns ``{offer_id_str: {url, w, h}}`` — w/h come from the
+    asset's pre-extracted ``metadata_json`` (recorded at upload time
+    by the asset pipeline). Defaults to 0 if metadata is missing,
+    in which case the frontend falls back to the 40×40 square frame.
+    Offers without any logo are simply omitted; callers fall through
+    to whatever placeholder the page uses (letter avatar in the
+    Library, type-emoji in the detail page).
+    """
+    if offer_id is not None:
+        await ensure_offer_access(db, request, offer_id)
+    workspace_id = await enforce_request_workspace_id(db, request, workspace_id)
+
+    sql = """
+        SELECT DISTINCT ON (bk.scope_id)
+               bk.scope_id::text AS offer_id,
+               a.id::text AS asset_id,
+               a.storage_uri AS storage_uri,
+               a.metadata_json AS meta
+        FROM brandkits bk
+        JOIN brandkit_asset_links bal ON bal.brandkit_id = bk.id
+        JOIN assets a ON a.id = bal.asset_id
+        JOIN offers o ON o.id = bk.scope_id
+        WHERE bk.scope_type = 'offer'
+          AND bal.role = 'logo'
+          AND a.asset_type = 'image'
+    """
+    params: dict = {}
+    if workspace_id is not None:
+        sql += " AND o.workspace_id = :mid"
+        params["mid"] = workspace_id
+    if offer_id is not None:
+        sql += " AND bk.scope_id = :oid"
+        params["oid"] = offer_id
+    sql += " ORDER BY bk.scope_id, bal.priority ASC, bal.created_at ASC"
+
+    rows = (await db.execute(text(sql), params)).fetchall()
+    out: dict[str, dict] = {}
+    storage = LocalStorageAdapter()
+    for r in rows:
+        if not _logo_file_exists(storage, getattr(r, "storage_uri", None)):
+            continue
+        meta = r.meta or {}
+        out[r.offer_id] = {
+            "url": f"/api/v1/assets/{r.asset_id}/file",
+            "w": int(meta.get("width") or 0),
+            "h": int(meta.get("height") or 0),
+        }
+    return out
+
+
+@router.get("", response_model=PaginatedResponse[OfferResponse])
+async def list_offers(
+    pagination: PaginationDep,
+    request: Request,
+    workspace_id: uuid.UUID | None = Query(None),
+    db: AsyncSession = Depends(get_db),
+):
+    workspace_id = await enforce_request_workspace_id(db, request, workspace_id)
+    svc = OfferService(db)
+    items, total = await svc.list(workspace_id=workspace_id, **pagination)
+    return PaginatedResponse(items=items, total=total, **pagination)
+
+
+@router.get("/{offer_id}", response_model=OfferResponse)
+async def get_offer(
+    offer_id: uuid.UUID,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    await ensure_offer_access(db, request, offer_id)
+    svc = OfferService(db)
+    return await svc.get(offer_id)
+
+
+@router.get("/{offer_id}/context", response_model=OfferContextSummary)
+async def get_offer_context(
+    offer_id: uuid.UUID,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    await ensure_offer_access(db, request, offer_id)
+    svc = ContextService(db)
+    return await svc.get_offer_context(offer_id)
+
+
+@router.get("/{offer_id}/primary_lang")
+async def get_offer_primary_lang(
+    offer_id: uuid.UUID,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Guess whether this offer's content is primarily Chinese or English.
+
+    Used by script-writer/content-studio to default the output-language picker.
+    Samples offer name + description + first 10 knowledge items; returns "zh"
+    if CJK-char ratio >= 30%, else "en". Falls back to offer.locale if text is empty.
+    """
+    await ensure_offer_access(db, request, offer_id)
+    svc = OfferService(db)
+    offer = await svc.get(offer_id)
+
+    parts: list[str] = [offer.name or "", offer.description or "", offer.positioning or ""]
+    stmt = (
+        select(KnowledgeItem.title, KnowledgeItem.content_raw)
+        .where(KnowledgeItem.scope_type == "offer", KnowledgeItem.scope_id == offer_id)
+        .limit(10)
+    )
+    for title, content_raw in (await db.execute(stmt)).all():
+        if title:
+            parts.append(title)
+        if content_raw:
+            parts.append(content_raw[:500])
+
+    sample = "\n".join(p for p in parts if p).strip()
+    if not sample:
+        lang = "zh" if (offer.locale or "").startswith("zh") else "en"
+        return {"language": lang, "source": "offer_locale"}
+
+    ratio = cjk_ratio(sample)
+    lang = "zh" if ratio >= 0.3 else "en"
+    return {"language": lang, "source": "content_sample", "cjk_ratio": round(ratio, 3)}
+
+
+@router.get("/{offer_id}/consumption_summary")
+async def get_offer_consumption_summary(
+    offer_id: uuid.UUID,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Return aggregate stats on how this offer's knowledge has been consumed.
+
+    Shape: {creations_total, by_source: {<source_app>: count}, last_used_at}.
+    Used by the Offer page's Consumption card.
+    """
+    await ensure_offer_access(db, request, offer_id)
+    svc = OfferService(db)
+    return await svc.get_consumption_summary(offer_id)
+
+
+@router.patch("/{offer_id}", response_model=OfferResponse)
+async def update_offer(
+    offer_id: uuid.UUID,
+    data: OfferUpdate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    await ensure_offer_access(db, request, offer_id)
+    svc = OfferService(db)
+    return await svc.update(offer_id, data)
+
+
+@router.delete("/{offer_id}", status_code=204)
+async def delete_offer(
+    offer_id: uuid.UUID,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    await ensure_offer_access(db, request, offer_id)
+    svc = OfferService(db)
+    await svc.delete(offer_id)
+    await db.commit()
+
+
+class _InferKnowledgeBody(BaseModel):
+    """Request body for ``POST /offers/{id}/infer-knowledge``.
+
+    Both fields are optional: when ``language`` is omitted, the
+    service defaults to the offer's own locale (or ``zh-CN``).
+    ``user_hint`` is an extra free-text prompt that the LLM will
+    consider alongside the offer's existing fields — useful when an
+    operator wants to nudge the inference ("focus on B2B angles").
+    """
+    language: str | None = None
+    user_hint: str | None = None
+
+
+@router.post("/{offer_id}/infer-knowledge", response_model=KnowledgeInferenceReport)
+async def infer_offer_knowledge(
+    offer_id: uuid.UUID,
+    request: Request,
+    body: _InferKnowledgeBody | None = None,
+    db: AsyncSession = Depends(get_db),
+):
+    """Run the knowledge-scene LLM against this offer + persist
+    the suggestions as knowledge_items rows with ``source_type=
+    ai_inferred``.
+
+    v1.2.0 — corresponds to the MCP ``infer_knowledge_for_offer``
+    tool and the CLI ``infer-knowledge-for-offer`` command. This is
+    the auto-persist path; the WebUI create-wizard's preview path
+    (``/ai/infer-offer-knowledge-stream``) keeps the suggestions-
+    for-user-review behaviour and is unchanged.
+
+    Errors from the LLM (timeout, auth, rate limit) are returned in
+    the response body as ``{success: false, reason: ...}`` rather
+    than raised — so a partial-failure from re-inferring an existing
+    offer doesn't 500 and lose the offer's unchanged data."""
+    await ensure_offer_access(db, request, offer_id)
+    body = body or _InferKnowledgeBody()
+    svc = KnowledgeInferenceService(db)
+    return await svc.infer_and_persist_offer_knowledge(
+        offer_id,
+        language=body.language,
+        user_hint=body.user_hint,
+        trigger="manual:rest_endpoint",
+    )

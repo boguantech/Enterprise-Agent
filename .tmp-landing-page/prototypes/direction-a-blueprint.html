@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>方向 A · 蓝图刻线 — AI 内容营销平台</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+/* ─────────────────────────────────────────────────────────────
+   方向 A · 蓝图刻线（Blueprint Hairline）
+   全程浅色；结构完全由发丝线承担；零卡片、零阴影；
+   蓝色只作信号（连线 / 活动节点 / 焦点环），不做填充。
+   ───────────────────────────────────────────────────────────── */
+:root {
+  /* 锚定色相 258（融合产品 #155eef 与 PPT #2563EB / #5B9BD5） */
+  --paper:       oklch(98.6% 0.004 258);
+  --paper-2:     oklch(96.8% 0.006 258);
+  --rule:        oklch(90.5% 0.008 258);
+  --rule-2:      oklch(94.5% 0.006 258);
+  --neutral:     oklch(56%   0.012 258);
+  --muted:       oklch(44%   0.014 260);
+  --ink:         oklch(22%   0.022 262);
+  --accent:      oklch(52%   0.20  259);
+  --accent-soft: oklch(66%   0.10  252);
+  --focus:       oklch(58%   0.19  259);
+
+  --shell: 1152px;
+  --gutter: clamp(24px, 5vw, 144px);
+  --font-sans: "Geist", ui-sans-serif, system-ui, "Microsoft YaHei", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font-family: var(--font-sans); font-size: 16px; line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: var(--accent); color: var(--paper); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 2px; }
+a { color: inherit; text-decoration: none; }
+
+.shell { max-width: var(--shell); margin-inline: auto; padding-inline: var(--gutter); }
+
+/* ── 标签：等宽数字 + 加字距中文（全程无英文） ───────────────── */
+.label {
+  display: inline-flex; align-items: baseline; gap: .5em;
+  font-size: 12px; color: var(--neutral);
+}
+.label__n { font-family: var(--font-mono); font-weight: 500; letter-spacing: .06em; }
+.label__t { letter-spacing: .18em; }
+
+/* ── N5 浮动胶囊导航 ─────────────────────────────────────────── */
+.nav-wrap { position: sticky; top: 0; z-index: 50; padding: 24px var(--gutter) 0; }
+.nav {
+  max-width: var(--shell); margin-inline: auto;
+  display: flex; align-items: center; gap: 32px;
+  padding: 10px 20px;
+  border: 1px solid var(--rule); border-radius: 999px;
+  background: color-mix(in oklab, var(--paper) 82%, transparent);
+  backdrop-filter: saturate(1.1) blur(10px);
+}
+.nav__brand { font-weight: 600; letter-spacing: -.01em; font-size: 15px; }
+/* 移动端隐藏锚点：页面本身短，不设 hamburger；同时避免可点文本折行（gate 49） */
+.nav__links { display: none; }
+@media (min-width: 768px) {
+  .nav__links { display: flex; gap: 24px; font-size: 14px; color: var(--muted); }
+}
+.nav__login { margin-left: auto; }
+.nav__links a { position: relative; padding-block: 2px; }
+.nav__links a::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
+  background: var(--accent); transform: scaleX(0); transform-origin: left;
+  transition: transform .18s ease;
+}
+.nav__links a:hover::after { transform: scaleX(1); }
+.nav__login { font-size: 14px; color: var(--ink); font-weight: 500; white-space: nowrap; }
+
+/* ── S0 Hero ─────────────────────────────────────────────────── */
+.hero { padding-top: 96px; padding-bottom: 0; }
+.hero__grid {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 48px;
+}
+@media (min-width: 1024px) {
+  .hero__grid { grid-template-columns: minmax(0, 1fr) minmax(0, .82fr); gap: 64px; align-items: start; }
+}
+.hero__title {
+  margin: 0; font-weight: 600;
+  font-size: clamp(44px, 6.2vw, 88px);
+  line-height: 1.02; letter-spacing: -.03em;
+  overflow-wrap: anywhere; min-width: 0;
+}
+/* 实心方块「句读」：给全发丝页面一个实体锚点 */
+.period {
+  display: inline-block; width: .28em; height: .28em;
+  margin-left: .18em; vertical-align: .06em;
+  background: var(--accent);
+}
+.hero__lede {
+  margin: 28px 0 0; max-width: 34em;
+  font-size: clamp(15px, 1.1vw + 11px, 18px); color: var(--muted); line-height: 1.75;
+}
+.hero__aud { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--rule); }
+.hero__aud p { margin: 0; font-size: 13px; color: var(--neutral); letter-spacing: .04em; }
+
+/* ── 能力示意（蓝图版）：发丝矩形 + 1px 连线 + 一个实心活动节点 ── */
+.vig { position: relative; padding: 28px 0; }
+.vig__hub {
+  width: max-content; max-width: 100%; margin-inline: auto;
+  padding: 10px 18px; border: 1px solid var(--ink);
+  font-size: 13px; font-weight: 500; text-align: center;
+}
+.vig__stem { width: 1px; height: 26px; margin-inline: auto; background: var(--rule); }
+.vig__branch { border-top: 1px solid var(--rule); }
+.vig__row {
+  display: grid; gap: 8px; grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.vig__cell { position: relative; padding-top: 26px; min-width: 0; }
+.vig__cell::before {
+  content: ""; position: absolute; top: 0; left: 50%; width: 1px; height: 26px;
+  background: var(--rule);
+}
+.vig__node {
+  display: block; padding: 9px 4px; text-align: center;
+  border: 1px solid var(--rule); font-size: 12.5px; color: var(--muted);
+  transition: border-color .18s ease, color .18s ease;
+}
+.vig__node--on {
+  border-color: var(--accent); color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.vig:hover .vig__node { border-color: var(--accent-soft); }
+/* branch 的横线只跨到首尾列中心 */
+.vig__branch { margin-inline: calc(100% / 8); }
+
+/* ── S1 链路总览：编号行骑在导轨上 ───────────────────────────── */
+.band { position: relative; padding-top: 128px; }
+.band__head { display: flex; flex-direction: column; gap: 14px; }
+.band__title {
+  margin: 0; font-weight: 600; font-size: clamp(24px, 2.4vw + 12px, 40px);
+  line-height: 1.15; letter-spacing: -.02em; overflow-wrap: anywhere; min-width: 0;
+}
+.hr { height: 1px; background: var(--rule); border: 0; margin: 28px 0 0; }
+
+.chain { display: grid; gap: 0; margin-top: 8px; }
+.chain__row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 20px; align-items: baseline;
+  padding: 22px 8px; border-bottom: 1px solid var(--rule-2);
+  transition: background-color .18s ease;
+}
+.chain__row:hover { background: var(--paper-2); }
+.chain__row:hover .chain__name { transform: translateX(8px); }
+.chain__n { font-family: var(--font-mono); font-size: 13px; color: var(--accent); letter-spacing: .06em; }
+.chain__name { font-weight: 600; font-size: 17px; transition: transform .18s ease; }
+.chain__desc { font-size: 14px; color: var(--muted); }
+
+/* ── S2 阶段：可见 12 栏导轨 + 巨大裁切编号 ───────────────────── */
+.stage { position: relative; padding-top: 112px; overflow: clip; }
+.stage__rails {
+  position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  max-width: var(--shell); margin-inline: auto;
+  background-image: repeating-linear-gradient(to right,
+    var(--rule-2) 0, var(--rule-2) 1px,
+    transparent 1px, transparent calc(100% / 12));
+}
+.stage__inner { position: relative; z-index: 1; }
+.stage__rule {
+  display: flex; align-items: center; gap: 16px;
+  border-top: 2px solid var(--ink); padding-top: 12px; margin-bottom: 40px;
+}
+.stage__rule .label__n { font-size: 13px; color: var(--ink); }
+.stage__numeral {
+  position: absolute; z-index: 0; right: -.04em; top: 88px;
+  font-weight: 600; font-size: clamp(140px, 22vw, 300px);
+  line-height: .78; letter-spacing: -.05em;
+  color: color-mix(in oklab, var(--ink) 7%, transparent);
+  user-select: none; pointer-events: none;
+}
+.stage__grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
+@media (min-width: 1024px) {
+  .stage__grid { grid-template-columns: minmax(0, .92fr) minmax(0, 1fr); gap: 56px; align-items: start; }
+}
+.stage__title {
+  margin: 14px 0 0; font-weight: 600;
+  font-size: clamp(28px, 2.6vw + 12px, 40px); line-height: 1.12; letter-spacing: -.022em;
+  overflow-wrap: anywhere; min-width: 0;
+}
+.stage__body { margin: 22px 0 0; font-size: 15.5px; color: var(--muted); line-height: 1.78; }
+.quality { margin-top: 26px; padding-left: 16px; border-left: 2px solid var(--accent); }
+.quality p { margin: 0; font-size: 14.5px; color: var(--ink); }
+
+/* ── 页脚说明条（仅预览用） ─────────────────────────────────── */
+.note { margin-top: 112px; border-top: 1px solid var(--rule); padding: 20px 0 72px; }
+.note p { margin: 0; font-size: 12.5px; color: var(--neutral); }
+
+@media (max-width: 1023px) {
+  .stage__numeral { top: 64px; font-size: clamp(96px, 30vw, 180px); }
+  .chain__row { grid-template-columns: auto minmax(0, 1fr); }
+  .chain__desc { grid-column: 2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  * { transition-duration: .01ms !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+
+<div class="nav-wrap">
+  <nav class="nav" aria-label="主导航">
+    <span class="nav__brand">AI 内容营销平台</span>
+    <div class="nav__links">
+      <a href="#chain">能力链路</a>
+      <a href="#surface">平台能力</a>
+    </div>
+    <a class="nav__login" href="#login">登录 →</a>
+  </nav>
+</div>
+
+<header class="hero shell">
+  <div class="hero__grid">
+    <div>
+      <h1 class="hero__title">一次读懂<br />持续产出<span class="period" aria-hidden="true"></span></h1>
+      <p class="hero__lede">企业规范、知识与品牌语调沉淀一次，选题、图文、脚本与配图持续复用；审核与交付全程留痕。</p>
+      <div class="hero__aud">
+        <p>内容营销团队 · 增长团队 · 企业运营团队</p>
+      </div>
+    </div>
+    <div class="vig" aria-hidden="true">
+      <div class="vig__hub">一份规范</div>
+      <div class="vig__stem"></div>
+      <div class="vig__branch">
+        <div class="vig__row">
+          <div class="vig__cell"><span class="vig__node">选题</span></div>
+          <div class="vig__cell"><span class="vig__node vig__node--on">图文</span></div>
+          <div class="vig__cell"><span class="vig__node">脚本</span></div>
+          <div class="vig__cell"><span class="vig__node">配图</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section class="band shell" id="chain">
+  <div class="band__head">
+    <span class="label"><span class="label__n">00</span><span class="label__t">链路总览</span></span>
+    <h2 class="band__title">一条完整的链路，不是一堆工具</h2>
+  </div>
+  <hr class="hr" />
+  <div class="chain">
+    <div class="chain__row">
+      <span class="chain__n">01</span>
+      <span class="chain__name">读懂</span>
+      <span class="chain__desc">企业与商品规范 · 知识沉淀 · 品牌语调</span>
+    </div>
+    <div class="chain__row">
+      <span class="chain__n">02</span>
+      <span class="chain__name">产出</span>
+      <span class="chain__desc">选题 · 图文 · 短视频脚本 · 配图与海报</span>
+    </div>
+    <div class="chain__row">
+      <span class="chain__n">03</span>
+      <span class="chain__name">交付</span>
+      <span class="chain__desc">审核流转 · 团队确认 · 全程留痕</span>
+    </div>
+    <div class="chain__row">
+      <span class="chain__n">04</span>
+      <span class="chain__name">回流</span>
+      <span class="chain__desc">表现录入 · 分平台校准 · 内容覆盖</span>
+    </div>
+  </div>
+</section>
+
+<section class="stage">
+  <div class="stage__rails" aria-hidden="true"></div>
+  <div class="stage__inner shell">
+    <span class="stage__numeral" aria-hidden="true">01</span>
+    <div class="stage__rule">
+      <span class="label"><span class="label__n">01</span><span class="label__t">起点</span></span>
+    </div>
+    <div class="stage__grid">
+      <div>
+        <h2 class="stage__title">先读懂你要卖的东西</h2>
+        <p class="stage__body">企业与商品规范、产品资料与常见问答结构化沉淀；品牌色值、字体与语调统一维护，可从参考图提取风格。</p>
+        <div class="quality"><p>后续每一次创作，都基于同一份理解</p></div>
+      </div>
+      <div class="vig" aria-hidden="true">
+        <div class="vig__hub">商品与服务规范</div>
+        <div class="vig__stem"></div>
+        <div class="vig__branch">
+          <div class="vig__row">
+            <div class="vig__cell"><span class="vig__node vig__node--on">知识</span></div>
+            <div class="vig__cell"><span class="vig__node">语调</span></div>
+            <div class="vig__cell"><span class="vig__node">素材</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="note shell">
+  <p>预览片段：N5 导航 · S0 Hero · S1 链路总览 · S2 阶段 01。全程浅色、零卡片、零阴影、零图片；蓝色仅作信号。</p>
+</div>
+
+</body>
+</html>

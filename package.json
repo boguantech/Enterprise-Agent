@@ -1,0 +1,21 @@
+{
+  "name": "content-media-platform",
+  "private": true,
+  "version": "0.1.0",
+  "description": "统一内容中台 - DAM素材资产域 + AI内容生产与分发域",
+  "packageManager": "pnpm@10.12.0",
+  "scripts": {
+    "dev:web": "pnpm --dir frontend dev",
+    "dev:api": "cd apps/api/content && uvicorn app.main:app --reload",
+    "build:web": "pnpm --dir frontend build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -C frontend typecheck",
+    "format": "prettier --write ."
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "@fission-ai/openspec": "^1.5.0"
+  }
+}

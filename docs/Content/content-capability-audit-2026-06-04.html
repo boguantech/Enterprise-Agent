@@ -1,0 +1,1025 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Content 域能力链路与接线差距审计 - 2026-06-04</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f8fafc;
+      --panel: #ffffff;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --line: #dbe3ee;
+      --blue: #1e40af;
+      --green: #047857;
+      --amber: #b45309;
+      --red: #b91c1c;
+      --slate: #475569;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 14px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      overflow-x: hidden;
+    }
+    header {
+      border-bottom: 1px solid var(--line);
+      background: #fff;
+    }
+    .wrap {
+      width: 100%;
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+    h1, h2, h3 { margin: 0; line-height: 1.25; }
+    h1 { font-size: 28px; letter-spacing: 0; }
+    h2 { margin-top: 36px; font-size: 21px; }
+    h3 { margin-top: 20px; font-size: 16px; }
+    p { margin: 8px 0 0; color: var(--muted); }
+    a { color: var(--blue); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code, a {
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: #fff;
+      padding: 4px 10px;
+      color: var(--slate);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 18px;
+    }
+    .metric {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+      padding: 16px;
+    }
+    .metric strong { display: block; font-size: 26px; line-height: 1.2; }
+    .metric span { color: var(--muted); font-size: 12px; }
+    .note {
+      border: 1px solid #bfdbfe;
+      border-left: 4px solid var(--blue);
+      border-radius: 8px;
+      background: #eff6ff;
+      padding: 14px 16px;
+      margin-top: 18px;
+      color: #1e3a8a;
+      max-width: 100%;
+    }
+    .note-title {
+      margin: 0 0 8px;
+      color: inherit;
+      font-weight: 800;
+    }
+    .note ul {
+      margin: 8px 0 0;
+      padding-left: 20px;
+    }
+    .note li + li { margin-top: 4px; }
+    .warn {
+      border-color: #fde68a;
+      border-left-color: var(--amber);
+      background: #fffbeb;
+      color: #78350f;
+    }
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 3;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.96);
+      padding: 10px;
+      margin: 22px 0;
+      backdrop-filter: blur(8px);
+    }
+    .toolbar input, .toolbar select, textarea {
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--ink);
+      font: inherit;
+    }
+    .toolbar input { min-width: 260px; flex: 1; padding: 8px 10px; }
+    .toolbar select { padding: 8px 10px; }
+    button {
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--ink);
+      padding: 8px 10px;
+      cursor: pointer;
+    }
+    button:hover { border-color: #93c5fd; color: var(--blue); }
+    table {
+      width: 100%;
+      max-width: 100%;
+      table-layout: fixed;
+      border-collapse: separate;
+      border-spacing: 0;
+      margin-top: 12px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+    }
+    th, td {
+      vertical-align: top;
+      border-bottom: 1px solid var(--line);
+      padding: 10px 12px;
+      min-width: 0;
+      max-width: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      hyphens: auto;
+    }
+    th {
+      background: #f1f5f9;
+      color: #334155;
+      text-align: left;
+      font-size: 12px;
+      white-space: normal;
+    }
+    tr:last-child td { border-bottom: 0; }
+    tbody tr:hover { background: #f8fbff; }
+    .status {
+      display: inline-flex;
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 12px;
+      font-weight: 700;
+      max-width: 100%;
+      white-space: normal;
+      line-height: 1.35;
+      text-align: center;
+    }
+    .done { background: #dcfce7; color: var(--green); }
+    .wired { background: #dbeafe; color: var(--blue); }
+    .partial { background: #fef3c7; color: var(--amber); }
+    .gap { background: #fee2e2; color: var(--red); }
+    .excluded { background: #e2e8f0; color: #334155; }
+    .planned { background: #ede9fe; color: #6d28d9; }
+    .src { font-size: 12px; color: var(--muted); }
+    .src a {
+      display: inline;
+      margin-right: 8px;
+      white-space: normal;
+    }
+    textarea.annotate {
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
+      min-height: 54px;
+      resize: vertical;
+      padding: 8px;
+      font-size: 12px;
+    }
+    .small { font-size: 12px; color: var(--muted); }
+    .section-copy {
+      max-width: 920px;
+    }
+    @media (max-width: 980px) {
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .wrap { padding: 16px; }
+      table { display: table; }
+    }
+    @media (max-width: 640px) {
+      .grid { grid-template-columns: 1fr; }
+      .toolbar input, .toolbar select, .toolbar button { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>Content 域能力链路与接线差距审计</h1>
+      <p>基于 reset 当前代码、Content source of truth 文档、真实浏览器验收记录，以及 openlucid-dev / oransim 本地后端代码的盘点。原始日期：2026-06-04；最近客观复核：2026-06-22。</p>
+      <div class="meta">
+        <span class="pill">运行 API：/api/v1/*</span>
+        <span class="pill">OpenAPI：152 paths / 198 schemas</span>
+        <span class="pill">前端入口：frontend/src/app/(dashboard)/content</span>
+        <span class="pill">Oransim smoke：脚本页 ROI P50 2.8850</span>
+        <span class="pill">可达性回放：11/11 通过</span>
+        <span class="pill">计划完全完成：否</span>
+        <span class="pill">批注会保存在本机浏览器 localStorage</span>
+      </div>
+      <div class="grid">
+        <div class="metric"><strong>2</strong><span>已完整跑通的硬证据链路</span></div>
+        <div class="metric"><strong>17</strong><span>reset 当前 Content 前台页面/路由</span></div>
+        <div class="metric"><strong>24</strong><span>Content 能力项盘点</span></div>
+        <div class="metric"><strong>否</strong><span>计划是否完全完成</span></div>
+      </div>
+      <div class="note">
+        结论先行：计划没有完全完成，但本审计页原标记为“已接线待补验收 / 已接线可用 / 部分通过”的当前前台能力项已完成真实回放收敛。reset 当前最硬的完整业务链路包括「设置页真实登录 + Oransim 健康」、Workspace / Admin 账号治理、脚本工作室生成 -> Oransim 预测 -> TaskRun -> Creation 回写 -> ROI 展示、Topic / Article 页面按钮级成功落库、Image brief/poster/refine/delete、素材二次打标、策略单元与 Reports 回流沉淀、发布确认/驳回/指标回传、Assistant 记忆、KOL 页面创建与 Feedback/Review List/Creation 高级编辑回放。它仍不是外部飞书审批成功送达、KOL 组合优化、Soul Agent 正式评审节点、完整反事实排序或 Oransim 高阶能力的完成证明。
+      </div>
+      <div class="note warn">
+        文档冲突提醒：<a href="08-功能清单与覆盖核对.md">08-功能清单与覆盖核对.md</a> 仍混有旧口径：部分段落说 Oransim 未形成闭环，部分验收手册已记录脚本页最小 Oransim 闭环通过。客观口径应拆开：Oransim 最小预测链路已验收；KOL 组合优化、完整反事实排序、Soul Agent、完整 DataProvider 等高阶 Oransim 目标未完成。当前事实以 <a href="00-AGENT-HANDOVER.md">00-AGENT-HANDOVER.md</a>、<a href="09-Oransim业务闭环口径.md">09-Oransim业务闭环口径.md</a>、<a href="10-Oransim能力复用映射.md">10-Oransim能力复用映射.md</a>、<a href="../playbook/browser-click-acceptance.md">browser-click-acceptance.md</a> 为准。
+      </div>
+      <div class="note warn">
+        发布分发口径补充：当前“发布分发已通过”仅覆盖 Content 内部 review / dispatch 编排、飞书类通知 / 审批通道、任务状态机和手工 ROI 指标回填。小红书 / 公众号 / 视频号公开账号自动直发与自动回传尚未在本仓库当前验收范围内，后续按外部执行层方案接入。
+      </div>
+      <div class="note">
+        <div class="note-title">2026-06-22 文档收口补充</div>
+        <ul>
+          <li>用户操作手册已同步补充到 <a href="15-企业商品规范与功能联动用户说明.html">15-企业商品规范与功能联动用户说明.html</a>，重点解释“素材页 / 图片参考图库 / 策略仿真 / 渠道发布”如何串起来使用。</li>
+          <li>代码事实与下一阶段补差清单已收敛到 <a href="16-Content代码审计与补差收口方案.md">16-Content代码审计与补差收口方案.md</a>，用于区分“已经真实可用”和“目标口径仍待补差”的边界。</li>
+          <li>当前发布闭环统一口径：<code>/content/publish</code> 是内部发布任务与 ROI 手工回填中心，不代表公域自动直发已经落地；<code>PATCH /api/v1/publishing-jobs/{id}/metrics</code> 是当前唯一真实的 metrics 归一入口，旧 <code>PUT /api/v1/publish/jobs/{id}/metrics</code> 保持 <code>410 Gone</code>。</li>
+        </ul>
+      </div>
+      <div class="note">
+        <div class="note-title">2026-06-06 本轮全量点击验收口径</div>
+        <ul>
+          <li>目标状态：补齐所有标记为“已接线待补验收 / 已接线可用 / 部分通过”的能力明细项；重复汇总行不再作为独立验收项。</li>
+          <li>运行方式：复用现有 Workspace，保留带 <code>acceptance</code> 标识且贴近真实业务的数据；桌面 <code>1440x900</code> 与移动 <code>390x844</code> 均做浏览器点击回放。</li>
+          <li>外部依赖：文本、视觉理解、生成与图片能力使用本机私有 provider 配置；飞书 webhook 允许发送带 <code>acceptance</code> 标识的测试消息；Feedback 使用本地邮件替身并记录收件配置。</li>
+          <li>边界处理：Workspace / Admin 账号治理已纳入完整链路验收；视频 / TTS / 数字人、媒体 provider 高级目录，以及 quota / usage / content audit 高级治理继续作为排除或差距记录；本轮只做小修与忠实记录，不做大范围 UI 或架构治理。</li>
+        </ul>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="toolbar">
+      <input id="filterText" placeholder="搜索模块、能力、接口、状态..." />
+      <select id="filterStatus">
+        <option value="">全部状态</option>
+        <option value="完整链路已验收">完整链路已验收</option>
+        <option value="已接线可用">已接线可用</option>
+        <option value="已接线待补验收">已接线待补验收</option>
+        <option value="后端存在未前台化">后端存在未前台化</option>
+        <option value="当前范围排除">当前范围排除</option>
+        <option value="文档目标待验证">文档目标待验证</option>
+      </select>
+      <button id="clearNotes">清空本页批注</button>
+    </div>
+
+    <section>
+      <h2>一、当前已完整实现的能力业务链路</h2>
+      <p class="section-copy">这里的“完整”只按真实容器、真实 cookie、浏览器点击、数据库/日志证据判断，不按页面是否存在或接口是否封装判断。</p>
+      <table data-audit-table>
+        <thead>
+          <tr>
+            <th>链路</th>
+            <th>状态</th>
+            <th>业务闭环</th>
+            <th>硬证据</th>
+            <th>边界</th>
+            <th>来源</th>
+            <th>批注</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-status="完整链路已验收">
+            <td>真实登录 + 设置页 Oransim 健康</td>
+            <td><span class="status done">完整链路已验收</span></td>
+            <td>管理员真实 cookie 登录，进入 /settings，读取 Oransim 配置与 /health/oransim，页面显示 Runtime Healthy / 容器在线。</td>
+            <td>content-oransim-1 healthy；浏览器设置页触发 /api/v1/settings/oransim 与 /health/oransim，返回 status: ok。</td>
+            <td>只证明运行时可达，不等于全部策略仿真产品化。</td>
+            <td class="src"><a href="../playbook/browser-click-acceptance.md">验收手册</a><a href="09-Oransim业务闭环口径.md">09</a><a href="10-Oransim能力复用映射.md">10</a></td>
+            <td><textarea class="annotate" data-key="chain-settings-oransim"></textarea></td>
+          </tr>
+          <tr data-status="完整链路已验收">
+            <td>脚本工作室生成 + Oransim 预测 + ROI 展示</td>
+            <td><span class="status done">完整链路已验收</span></td>
+            <td>/content/script 页面点击“生成并预测”，真实生成脚本 Creation，TaskRun 调用 Oransim /api/predict，结果回写 Creation，并在批次面板和历史卡片展示 ROI。</td>
+            <td>batch_id=e15f20bc-fabf-4ab8-be80-cabd3b8ddd08；creation_id=e11060d4-7450-44c7-8095-2ce79b8bf082；prediction_task_id=1005cf3d-ccd2-4d3d-ab0e-8d3b5f01cd2d；roi_p50=2.885。</td>
+            <td>只覆盖 version_count=1 的脚本最小预测闭环；不代表 KOL 组合优化、完整反事实排序、Soul Agent、DataProvider、飞书高级链路完成。</td>
+            <td class="src"><a href="../playbook/browser-click-acceptance.md">验收手册</a><a href="../../frontend/src/app/(dashboard)/content/_components/studio-real-pages.tsx">studio-real-pages.tsx</a><a href="../../apps/api/content/app/application/prediction_service.py">prediction_service.py</a></td>
+            <td><textarea class="annotate" data-key="chain-script-oransim"></textarea></td>
+          </tr>
+          <tr data-status="完整链路已验收">
+            <td>策略仿真评审 + ROI 学习闭环 v0.2</td>
+            <td><span class="status done">完整链路已验收</span></td>
+            <td>/content/strategy-simulations 页面复用 Content 侧栏、统一请求层和现有 Creation / Offer 数据，支持刷新 Oransim 仿真评审、查看建议制 verdict、读取学习状态与排序分。</td>
+            <td>2026-06-19 隔离 worktree 容器 <code>strategy_sim_roi_v2</code> 真实验收通过：<code>POST /api/v1/strategy-simulations/reviews</code> 完成评审，<code>PATCH /api/v1/publishing-jobs/{id}/metrics</code> 回填 20 条样本，旧 <code>PUT /api/v1/publish/jobs/{id}/metrics</code> 返回 410；<code>learning-status.sample_count=20</code>、<code>learning_active=true</code>、<code>platform_multipliers.douyin=0.7</code>，<code>ranked-creations</code> 返回 <code>raw_score=4.922</code>、<code>adjusted_score=3.4454</code>。浏览器页面显示“样本数 20 / 平台权重 0.700 / 学习已激活 / ROI 学习校准 0.7 已生效”。证据：<code>offer_id=be8fda0b-5b11-4e98-a73d-c4428756562b</code>、<code>creation_id=c8cf9c59-f670-4dab-beed-5c049e0cf666</code>、<code>asset_id=ea36dea7-04cd-4acc-9e5d-0c328ca2cb68</code>。</td>
+            <td>本行只覆盖 Content 侧平台 ROI 校准；不修改 Oransim 源码，不实现自动采集，不把 verdict 变成发布硬阻断。</td>
+            <td class="src"><a href="../playbook/browser-click-acceptance.md">验收手册</a><a href="12-策略仿真与学习闭环实现方案.md">12</a><a href="../../frontend/src/app/(dashboard)/content/strategy-simulations/page.tsx">strategy-simulations page</a></td>
+            <td><textarea class="annotate" data-key="chain-strategy-simulation-roi-v2"></textarea></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>二、计划完成度审计</h2>
+      <p class="section-copy">本节回答“原计划是否完全完成”。判断标准是可回放测试、真实浏览器点击、真实容器/API/数据库证据；只存在页面、helper 或 smoke 不等于完整完成。</p>
+      <table data-audit-table>
+        <thead>
+          <tr>
+            <th>计划维度</th>
+            <th>完成判断</th>
+            <th>已验证事实</th>
+            <th>未完成/不能宣称完成的部分</th>
+            <th>证据</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-status="完整链路已验收">
+            <td>默认验收基线收敛到 docker/content</td>
+            <td><span class="status done">完整链路已验收</span></td>
+            <td>当前基线为 API 127.0.0.1:8001、PG 127.0.0.1:55433、Oransim content-oransim-1、本机 Next 127.0.0.1:3005；旧 content_acceptance 只保留历史记录。2026-06-07 追加复跑设置页真实配置探针，确认同源前端与默认 Content API 仍可用。</td>
+            <td>无当前阻塞；后续文档仍需清理旧端口表述，避免误读。</td>
+            <td class="src"><a href="../playbook/browser-click-acceptance.md">验收手册</a><a href="00-AGENT-HANDOVER.md">00 handover</a></td>
+          </tr>
+          <tr data-status="已回放通过">
+            <td>Content 可达性自动化</td>
+            <td><span class="status wired">已完成 smoke，不是全业务完成</span></td>
+            <td>2026-06-06 <code>content-reachable-acceptance.spec.ts</code> 11/11 通过，覆盖真实登录、健康、12 个 Content 入口、详情页、退场/排除页、BrandKit/KOL/Creation API replay、reports/image/assistant/publish 探针，以及 topic/article/image 页面按钮级回放。2026-06-07 追加单项回放：Topic 真实生成 Topic Plan 后清理、Article 真实保存 Creation <code>005a5eab-ced1-4473-9069-5cc39a2d805b</code> 后清理、Script 真实触发 <code>/api/v1/ai/script-writer/generate/stream</code> 并在慢线无结果时 45 秒业务化失败，同时展示已完成 Oransim 历史；本轮复跑 Content 侧栏 12 个入口仍 1/1 通过。</td>
+            <td>未覆盖所有按钮级生成、编辑、打标、评分、删除、外部送达和 provider 成功路径。</td>
+            <td class="src"><a href="../../frontend/tests/content-reachable-acceptance.spec.ts">content-reachable spec</a><a href="../playbook/browser-click-acceptance.md">验收手册</a></td>
+          </tr>
+          <tr data-status="文档目标待验证">
+            <td>Phase 2：AI 生成 + 发布分发</td>
+            <td><span class="status planned">阶段边界保留</span></td>
+            <td>脚本生成 + Oransim 预测历史最小闭环通过；当前上游脚本生成异常时，脚本页已从批次悬空收口为业务化失败态。Topic 与 Article 当前源码页面按钮级成功生成、落库、回读和清理已通过。图片工作室 brief、poster、参考素材推荐、lineage、refine 子版本和页面删除已通过真实浏览器点击回放；发布分发页面和队列 API 可用；视频/TTS 明确排除。</td>
+            <td>Script 当前新增版本成功仍受上游慢线影响，本轮只证明真实触发、失败态收口和 Oransim 历史展示；发布外部真实送达依赖飞书/机器人私有凭证，未作为通用完成证明。该行不把小红书 / 公众号 / 视频号自动直发或自动回传写成已完成。该行是阶段汇总边界，不再作为独立“待补点击验收”项。</td>
+            <td class="src"><a href="../playbook/browser-click-acceptance.md">验收手册</a></td>
+          </tr>
+          <tr data-status="已回放通过">
+            <td>Phase 3：策略、覆盖、二次打标、效果分析</td>
+            <td><span class="status wired">已回放通过</span></td>
+            <td>Strategy Unit / Coverage / Reports / Assets helper 与页面接线存在；Reports 可查询 prediction-vs-actual；脚本页可消费 Oransim 最小预测结果。2026-06-07 已复跑三条代表链路：商品素材 Tab 文案素材 copy/search/slices/delete、商品策略 Tab Strategy Unit 新增/编辑/删除、Reports 沉淀方向保存 Strategy Unit，均通过真实浏览器点击。</td>
+            <td>完整 Oransim 反事实排序仍作为高阶文档目标待验证；不再把当前已前台化的策略、素材和报告按钮链路列为待补验收。</td>
+            <td class="src"><a href="../playbook/browser-click-acceptance.md">验收手册</a><a href="08-功能清单与覆盖核对.md">08</a></td>
+          </tr>
+          <tr data-status="已回放通过">
+            <td>Phase 4：Assistant、KOL、数字人/视频</td>
+            <td><span class="status wired">已回放通过</span></td>
+            <td>Assistant roles/threads/memories/SSE 可用；KOL profile CRUD 可回放；视频/数字人/TTS 已明确排除。2026-06-07 复跑 Assistant 记忆候选编辑/接受/拒绝、KOL 档案与 Workspace 关系页面创建、视频排除页边界跳转三条代表链路，均通过真实浏览器点击。</td>
+            <td>KOL 组合优化、Soul Agent 正式评审节点仍作为 Oransim 高阶文档目标待验证；视频/数字人/TTS 业务链路按当前范围排除，不再作为待补点击验收项。Offer 记忆已在商品详情页完成前台化与按钮级回放。</td>
+            <td class="src"><a href="../playbook/browser-click-acceptance.md">验收手册</a><a href="09-Oransim业务闭环口径.md">09</a></td>
+          </tr>
+          <tr data-status="后端存在未前台化">
+            <td>后端已有能力前台化</td>
+            <td><span class="status gap">差距项已拆分</span></td>
+            <td>review_list 已接入创作工坊发布前确认；feedback 已接入全局意见反馈入口；Workspace / Admin 账号治理、素材高级能力与 Creation 高级编辑已前台化并纳入浏览器回放。2026-06-07 复跑 Feedback 本地邮件替身提交、Review List 同 Workspace <code>feishu_bot</code> 提交、Creation 高级编辑 section save/refine/B-roll suggestion/B-roll regenerate，以及 Admin 账号创建/权限/启停/改绑/重置密码/停用链路，均通过真实浏览器点击。</td>
+            <td>飞书审批通道当前因审批表单必填日期控件校验失败不能作为成功路径；feishu_bot 命令/事件、quota/usage/content-audit 高级治理仍存在未前台化差距，继续作为后续产品化差距保留，不再混入已前台化能力的待补验收。</td>
+            <td class="src"><a href="../../apps/api/content/app/api/review_list.py">review_list.py</a><a href="../../apps/api/content/app/api/feedback.py">feedback.py</a><a href="../../apps/api/content/app/api/admin.py">admin.py</a></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>二点五、2026-06-22 代码事实与用户口径同步</h2>
+      <p class="section-copy">这一节不新增业务能力，只把用户手册、审计文档和当前实现绑到一起，避免“一个页面能点开”被误写成“整条业务链已经自动化完成”。</p>
+      <table data-audit-table>
+        <thead>
+          <tr>
+            <th>主题</th>
+            <th>当前事实</th>
+            <th>用户应该怎样理解</th>
+            <th>参考文档</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-status="完整链路已验收">
+            <td>企业 / 商品规范到创作主链</td>
+            <td><span class="status done">真实可执行</span></td>
+            <td>品牌资产、知识库、商品详情素材、策略单元、选题、图文、脚本、图片之间已经能按真实数据串联使用；用户应优先按“先规范、再素材、再策略、再创作”的顺序操作。</td>
+            <td class="src"><a href="15-企业商品规范与功能联动用户说明.html">15 用户说明</a><a href="../playbook/browser-click-acceptance.md">验收手册</a></td>
+          </tr>
+          <tr data-status="已回放通过">
+            <td>策略仿真与 ROI 学习闭环</td>
+            <td><span class="status wired">真实可用，但属于手工闭环</span></td>
+            <td>策略仿真页能真实查看 review、learning-status、ranked-creations；学习样本目前主要来自发布后手工 ROI 回填，而不是平台自动回传。</td>
+            <td class="src"><a href="12-策略仿真与学习闭环实现方案.md">12</a><a href="16-Content代码审计与补差收口方案.md">16 审计</a></td>
+          </tr>
+          <tr data-status="已回放通过">
+            <td>渠道发布页的真实边界</td>
+            <td><span class="status wired">内部编排已完成，公域自动直发未完成</span></td>
+            <td>用户今天能用它管理渠道、任务、确认、驳回、重试和手工 metrics，但不应把它理解成小红书 / 公众号 / 视频号已自动直发成功。</td>
+            <td class="src"><a href="15-企业商品规范与功能联动用户说明.html">15 用户说明</a><a href="07-API契约.md">07 API 契约</a></td>
+          </tr>
+          <tr data-status="文档目标待验证">
+            <td>外部执行层候选</td>
+            <td><span class="status planned">只完成候选审计，尚未主仓接线</span></td>
+            <td>OpenCLI、Wechatsync、multi-platform-publisher 当前只作为执行层 / 适配规则候选，不应对业务承诺为“已经接好”。</td>
+            <td class="src"><a href="../decisions/2026-06-22-Content自动发布执行层与多平台改写总决策.md">2026-06-22 决策</a><a href="16-Content代码审计与补差收口方案.md">16 审计</a></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>三、Content 域能力全清单</h2>
+      <p class="section-copy">状态含义：完整链路已验收 = 有按钮级/容器/DB 或等价证据；已接线可用 = 页面和真实 API 已接，主要路径已点验；已接线待补验收 = 代码接线存在，但仍缺完整页面按钮级验收；后端存在未前台化 = API/服务存在但 reset 没有完整用户页面；当前范围排除 = 明确不纳入当前完成范围。</p>
+      <table data-audit-table>
+        <thead>
+          <tr>
+            <th>一级模块</th>
+            <th>能力/业务动作</th>
+            <th>reset 前台入口</th>
+            <th>后端/接口</th>
+            <th>状态</th>
+            <th>说明</th>
+            <th>来源</th>
+            <th>批注</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-status="已回放通过">
+            <td>账号与权限</td>
+            <td>登录、登出、管理员门禁、Content 页面 admin-only</td>
+            <td>/login、/content/* layout</td>
+            <td>/api/v1/auth/*</td>
+            <td><span class="status wired">已回放通过</span></td>
+            <td>真实 cookie 登录已用于多轮验收；Content 布局通过 authApi.me().is_admin 做门禁。2026-06-07 追加当前源码真实浏览器点击回放：使用 acceptance 管理员登录后从侧栏依次点击产品服务、品牌资产、专属知识、智能问答、达人合作、成效分析、渠道发布、内容工坊、选题工坊、内容创作、脚本创作和图片创作，均进入对应 Content 页面并显示真实主工作区标题；侧栏继续不展示设置入口和视频入口。</td>
+            <td class="src"><a href="../../frontend/src/app/(dashboard)/content/layout.tsx">content layout</a><a href="../../apps/api/content/app/api/auth.py">auth.py</a></td>
+            <td><textarea class="annotate" data-key="cap-auth"></textarea></td>
+          </tr>
+          <tr data-status="已回放通过">
+            <td>系统设置</td>
+            <td>LLM、场景覆盖、media provider、capability、日志、版本、Oransim 配置</td>
+            <td>/settings</td>
+            <td>/api/v1/settings/*、/api/v1/media-providers、/api/v1/capabilities、/health/oransim</td>
+            <td><span class="status wired">已回放通过</span></td>
+            <td>设置页已作为真实后端探针；Oransim 健康属于完整链路已验收。2026-06-07 追加真实浏览器点击回放：打开 `/settings` 后点击“单场景覆盖”“Oransim 引擎”“内核系统升级”“系统控制台日志”，分别命中 <code>/api/v1/settings/llm/scenes</code>、<code>/api/v1/settings/oransim</code>、<code>/health/oransim</code>、<code>/api/v1/settings/version</code> 与 <code>/api/v1/settings/logs</code>，均返回 2xx；日志页允许展示真实后端日志，但页面不出现模拟成功或离线 fallback。</td>
+            <td class="src"><a href="../../frontend/src/lib/api/settings.ts">settings.ts</a><a href="../../apps/api/content/app/api/setting.py">setting.py</a></td>
+            <td><textarea class="annotate" data-key="cap-settings"></textarea></td>
+          </tr>
+          <tr data-status="已回放通过">
+            <td>商品/服务</td>
+            <td>Offer 列表、创建、详情、摘要编辑、上下文、消费摘要、完整度</td>
+            <td>/content/offers、/content/offers/[id]</td>
+            <td>/api/v1/offers、/context、/consumption_summary、/coverage-review、/infer-knowledge、/memories</td>
+            <td><span class="status wired">已回放通过</span></td>
+            <td>列表/详情可达，创建流程要求真实内容推断。2026-06-06 当前源码复验：桌面 1440×900 商品列表无横向溢出，首屏可见整体完整度、真实商品卡和“新建商品”入口；创建弹窗桌面/移动均可达，移动 390×844 下“生成知识建议”和“创建并写入知识库”均在首屏。本轮 provider 恢复后追加真实点击成功路径：填写 acceptance 临时商品，点击“生成知识建议”命中 <code>POST /api/v1/ai/infer-offer-knowledge</code> 返回 200，随后点击“创建并写入知识库”命中 <code>POST /api/v1/offers</code> 返回 201，并命中 <code>POST /api/v1/knowledge/batch-upsert</code> 写入知识；页面显示新商品，测试结束后删除临时 Knowledge、BrandKit 与 Offer。2026-06-07 复跑该创建写库链路仍通过。2026-06-06 追加修复真实模型输出漂移：字符串建议项会规范化为知识项，<code>proof_note</code> 等非法类别归入合法 Knowledge 枚举，OpenAI-compatible 后端调用显式设置 180 秒总 timeout / 30 秒连接 timeout；失败时仍必须阻断创建，不模拟成功。</td>
+            <td class="src"><a href="../../frontend/src/lib/api/offers.ts">offers.ts</a><a href="../../apps/api/content/app/api/offers.py">offers.py</a></td>
+            <td><textarea class="annotate" data-key="cap-offers"></textarea></td>
+          </tr>
+          <tr data-status="已回放通过">
+            <td>品牌套件</td>
+            <td>BrandKit CRUD、颜色、字体、素材链接、主素材、品牌语气建议</td>
+            <td>/content/brands、/content/brands/[id]</td>
+            <td>/api/v1/brandkits/*</td>
+            <td><span class="status wired">已回放通过</span></td>
+            <td>2026-06-06 复验：列表已收口为左侧品牌概览/筛选/使用提示 + 右侧企业/商品规范结果区，真实读取企业级套件 1 个、商品级套件 1 个；详情页已收口为当前规范/品牌引用预览 + 基础资料、语气、Logo、色彩、字体配置区。2026-06-07 追加真实浏览器点击回放：测试创建临时 Offer 与 offer-scoped BrandKit，打开 `/content/brands/{id}`，修改规范名称、说明与品牌语气后点击“保存配置”，命中 <code>PATCH /api/v1/brandkits/{id}</code> 返回 2xx，并通过 <code>GET /api/v1/brandkits/{id}</code> 回读确认；临时 BrandKit 与 Offer 已清理。资料提取语气仍依赖后端生成服务与用户上传资料，本条不扩写为资料上传成功链路。</td>
+            <td class="src"><a href="../../frontend/src/lib/api/brands.ts">brands.ts</a><a href="../../apps/api/content/app/api/brandkits.py">brandkits.py</a></td>
+            <td><textarea class="annotate" data-key="cap-brandkits"></textarea></td>
+          </tr>
+          <tr data-status="完整链路已验收">
+            <td>知识库</td>
+            <td>Knowledge CRUD、批量写入、Offer 级知识导入/筛选、知识问答</td>
+            <td>/content/knowledge、商品详情知识 Tab</td>
+            <td>/api/v1/knowledge、/batch-upsert、/apps/kb-qa/styles、/apps/kb-qa/ask、/apps/kb-qa/ask/stream</td>
+            <td><span class="status done">完整链路已验收</span></td>
+            <td>页面读取和本地筛选已接；2026-06-06 已补手动新增删除、批量写入删除、Offer 级智能梳理真实失败态清洗的按钮级验收。同日新增“知识问答”工作区，真实读取问答风格并点击提问命中 <code>/api/v1/apps/kb-qa/ask</code>；2026-06-07 补验收打开“流式回答”开关并命中 <code>/api/v1/apps/kb-qa/ask/stream</code>，接口返回 2xx，页面显示真实回答/引用。后端筛选以 scope_type/scope_id/page/page_size 为准；异常时继续保持业务化失败态。</td>
+            <td class="src"><a href="../../frontend/src/lib/api/knowledge.ts">knowledge.ts</a><a href="../../apps/api/content/app/api/knowledge.py">knowledge.py</a></td>
+            <td><textarea class="annotate" data-key="cap-knowledge"></textarea></td>
+          </tr>
+          <tr data-status="已回放通过">
+            <td>素材与二次打标</td>
+            <td>Offer 级素材上传、缩略图、标签编辑、重新识别、processing jobs、tag analytics、search、copy、slices</td>
+            <td>/content/offers/[id] 素材 Tab、/content/image 参考素材</td>
+            <td>/api/v1/assets、/assets/search、/assets/copy、/assets/{id}/slices、/assets/{id}/parse、/tag-analytics、/processing-jobs</td>
+            <td><span class="status wired">已回放通过</span></td>
+            <td>素材仍为 Content assets，不伪装成 DAM assets。2026-06-06 复验：商品素材 Tab 已收口为左控制轨 + 右素材列表，默认通过 `/assets/search?page_size=24` 读取真实 24/49 条并支持加载更多；新建文案素材命中 `/assets/copy` 返回 201，随后页面删除返回 204；点击真实图片素材“查看片段”命中 `/assets/{id}/slices` 返回 1 条并在单层抽屉展示。2026-06-07 追加真实浏览器点击回放：在真实 Offer 素材 Tab 填写临时文案标题、正文和标签，点击“新建文案素材”命中 <code>POST /api/v1/assets/copy</code>，再以该标题点击“搜索”命中 <code>GET /api/v1/assets/search?q=...</code>，点击“查看片段”命中 <code>GET /api/v1/assets/{id}/slices</code> 并打开单层抽屉，最后通过页面确认框删除该素材，<code>DELETE /api/v1/assets/{id}</code> 返回 204。历史缩略图 404 时显示“预览待同步”，不伪造图片。更深的全局素材库仍未单独成页，highlights 为空时不得伪造亮点。</td>
+            <td class="src"><a href="../../frontend/src/lib/api/assets.ts">assets.ts</a><a href="../../apps/api/content/app/api/assets.py">assets.py</a></td>
+            <td><textarea class="annotate" data-key="cap-assets"></textarea></td>
+          </tr>
+          <tr data-status="已回放通过">
+            <td>策略单元与覆盖</td>
+            <td>Strategy Unit CRUD、推荐知识/素材、绑定/移除、coverage、生成选题</td>
+            <td>/content/offers/[id] 策略 Tab、/content/topic</td>
+            <td>/api/v1/strategy-units、/knowledge-links、/asset-links、/review-coverage、/generate-topics</td>
+            <td><span class="status wired">已回放通过</span></td>
+            <td>商品详情策略 Tab 已完成真实跳转选题工作室并带入商品/方向；2026-06-06 追加回放通过真实推荐知识与临时文案素材的绑定/移除，页面点击分别命中 <code>POST/DELETE /strategy-units/{id}/knowledge-links</code> 与 <code>POST/DELETE /asset-links</code>，均按 201/204 收口，临时素材已删除清理。coverage 缺口已前台化。2026-06-07 追加真实浏览器点击回放：在商品详情策略 Tab 点击“新建”进入新建创作方向，真实命中 <code>POST /api/v1/strategy-units</code> 创建临时 <code>acceptance-strategy-crud-*</code> 方向，再编辑名称命中 <code>PATCH /api/v1/strategy-units/{id}</code>，最后通过页面确认框删除并命中 <code>DELETE /api/v1/strategy-units/{id}</code> 返回 204；临时方向已清理。本次同步修复有既有策略时“新建”会被自动选中逻辑拉回编辑态的问题。2026-06-06 已将选题/图文/脚本工作室从误做三栏恢复为左上下文 rail + 右主工作区两栏，右侧输入和结果上下堆叠；截图与指标见 <code>studio-screenshots/two-column-batch/</code>。生成选题成功路径仍待生成服务恢复后补验收。</td>
+            <td class="src"><a href="../../frontend/src/lib/api/strategy-units.ts">strategy-units.ts</a><a href="../../apps/api/content/app/api/coverage.py">coverage.py</a></td>
+            <td><textarea class="annotate" data-key="cap-strategy"></textarea></td>
+          </tr>
+          <tr data-status="完整链路已验收">
+            <td>选题工作室</td>
+            <td>基于 Offer / Strategy Unit / 外部文本生成并保存 Topic Plan，历史、评分、删除</td>
+            <td>/content/topic</td>
+            <td>/api/v1/apps/topic-studio/run/stream、/api/v1/topic-plans、/strategy-units/{id}/generate-topics</td>
+            <td><span class="status done">完整链路已验收</span></td>
+            <td>读取真实商品/策略/历史已验收；2026-06-07 当前源码按钮级单项复验命中 <code>POST /api/v1/apps/topic-studio/run/stream</code> 返回 200，真实生成临时 Topic Plan（本次回放清理前新 id 见容器日志 <code>b52747b7-98ff-4e19-b8a0-1799deef315c</code>），页面显示“本次生成结果”和“脚本”跳转，随后通过真实 <code>DELETE /api/v1/topic-plans/{id}</code> 清理。上游失败时仍保留业务化失败态，不模拟成功。</td>
+            <td class="src"><a href="../../frontend/src/app/(dashboard)/content/_components/studio-real-pages.tsx">studio-real-pages.tsx</a><a href="../../apps/api/content/app/api/apps.py">apps.py</a></td>
+            <td><textarea class="annotate" data-key="cap-topic"></textarea></td>
+          </tr>
+          <tr data-status="完整链路已验收">
+            <td>脚本工作室</td>
+            <td>脚本批量生成、保存 Creation、发起 Oransim 预测、历史 ROI 展示</td>
+            <td>/content/script</td>
+            <td>/api/v1/ai/script-writer/generate/stream、TaskRun predict.oransim、Oransim /api/predict</td>
+            <td><span class="status done">完整链路已验收</span></td>
+            <td>2026-06-04 已完成最小 AI 生成 + 策略仿真链路。2026-06-07 修正脚本 batch 前端等待窗口与旧回放脚本漂移后，当前源码复跑脚本工作室回放 1/1 通过：真实点击“一键批量生成分镜脚本”命中 <code>POST /api/v1/ai/script-writer/generate/stream</code> 返回 200，生成新 Creation，后端写入 <code>structured_content.batch_id</code>，TaskRun <code>predict.oransim</code> 完成，Creation <code>prediction_status=completed</code> 且 <code>oransim_prediction.status=done</code>、<code>roi_p50</code> 为数字；页面继续展示业务文案“预估回报 / 已完成”，不暴露密钥、模型或状态码等技术错误。测试结束后删除临时 Creation。</td>
+            <td class="src"><a href="../playbook/browser-click-acceptance.md">验收手册</a><a href="../../apps/api/content/app/api/ai.py">ai.py</a></td>
+            <td><textarea class="annotate" data-key="cap-script"></textarea></td>
+          </tr>
+          <tr data-status="完整链路已验收">
+            <td>图文工作室</td>
+            <td>图文内容生成、保存 Creation、历史列表和评分</td>
+            <td>/content/article</td>
+            <td>/api/v1/creations、/api/v1/apps 或 AI 生成 helper</td>
+            <td><span class="status done">完整链路已验收</span></td>
+            <td>读取和保存路径已接；2026-06-07 当前源码按钮级单项复验命中 <code>POST /api/v1/apps/script-writer/generate/stream</code> 返回 200，后端日志确认 <code>ScriptWriter: saved creation 005a5eab-ced1-4473-9069-5cc39a2d805b</code>、生成 1882 字符，页面显示“本次生成结果”，随后通过真实 <code>DELETE /api/v1/creations/{id}</code> 清理。测试已避免固定 LLM 文案断言，改以真实 Creation 写入和非空结果为准。</td>
+            <td class="src"><a href="../../frontend/src/app/(dashboard)/content/_components/studio-real-pages.tsx">studio-real-pages.tsx</a><a href="../../frontend/src/lib/api/creations.ts">creations.ts</a></td>
+            <td><textarea class="annotate" data-key="cap-article"></textarea></td>
+          </tr>
+          <tr data-status="完整链路已验收">
+            <td>图片工作室</td>
+            <td>简述配图、模板海报、参考素材推荐、素材亮点、查重、历史、精修、版本链、删除</td>
+            <td>/content/image</td>
+            <td>/api/v1/image-jobs、/brief、/refine、/lineage、/suggest-references、/image-templates、/assets/highlights、/assets/check-duplicate、/assets/{id}/slices</td>
+            <td><span class="status done">完整链路已验收</span></td>
+            <td>2026-06-07 当前源码 Next dev <code>127.0.0.1:3005</code> + 真实 cookie 登录单项回放通过：页面切换“模板海报”后真实点击生成，捕获 <code>POST /api/v1/image-jobs</code>，后端落库真实 <code>template_id</code> / <code>selling_point</code> job 并轮询到完成；随后切回“简述配图”，真实推荐参考素材，选择已落库 brief job 打开版本链，点击“精修下一版”触发 <code>POST /api/v1/image-jobs/{id}/refine</code> 并轮询到子版本 job，最后通过页面“删除图片”真实删除选中图片。因图片生成端点会同步等待外部 provider，测试已改为“请求发出 + job 落库轮询”的条件式等待，避免把慢响应误判为未点击；不模拟完成、不暴露 API Key / 401 / model 等技术错误。临时 <code>acceptance-image-*</code> 与“验收模板海报主卖点*”job 已通过真实 DELETE 清理。</td>
+            <td class="src"><a href="../../frontend/src/lib/api/image-generation.ts">image-generation.ts</a><a href="../../apps/api/content/app/api/image_generation.py">image_generation.py</a></td>
+            <td><textarea class="annotate" data-key="cap-image"></textarea></td>
+          </tr>
+          <tr data-status="已回放通过">
+            <td>创作中心</td>
+            <td>Creation 列表、筛选、删除、提审、发送队列入口、最近发送预览</td>
+            <td>/content</td>
+            <td>/api/v1/creations、/review-batches、/publish/jobs</td>
+            <td><span class="status wired">已回放通过</span></td>
+            <td>2026-06-06 已收口为左侧创作概览/筛选/最近发送/待确认内容控制轨 + 右侧创作列表/发布前确认/发送队列结果区；真实 cookie 回放显示 42 条全部创作、10 条当前列表、10 条发送记录，桌面/移动无红线词与横向滚动，卡片展开、队列切换和发布前确认详情可达。确认详情读取 `/api/v1/creations/review-list/{review_batch_id}`，本轮通过同 Workspace `feishu_bot` review 通道提交确认返回 201，临时 job / Creation / acceptance 通道已清理。2026-06-07 追加当前源码真实浏览器点击回放：测试通过真实 API 创建 `acceptance-content-delete-*` 临时 Creation，打开 `/content` 后用页面搜索定位该卡片，点击卡片删除按钮并确认浏览器确认框，真实命中 <code>DELETE /api/v1/creations/{id}</code> 返回 204，页面显示“创作内容已删除，列表已刷新。”且卡片从列表移除。</td>
+            <td class="src"><a href="../../frontend/src/app/(dashboard)/content/page.tsx">content/page.tsx</a><a href="../../apps/api/content/app/api/creations.py">creations.py</a></td>
+            <td><textarea class="annotate" data-key="cap-creations"></textarea></td>
+          </tr>
+          <tr data-status="已回放通过">
+            <td>KOL 管理</td>
+            <td>KOL 档案 CRUD、Workspace-KOL 关系 CRUD、匹配度/预估回报字段维护</td>
+            <td>/content/kols</td>
+            <td>/api/v1/ai/kol-profiles、现有 KOL relation API</td>
+            <td><span class="status wired">已回放通过</span></td>
+            <td>2026-06-06 已用真实 cookie 在当前源码前端复验：左控制轨 + 右结果区可用，达人档案创建后会刷新合作关系下拉，合作关系真实创建成功；fit_score 后端契约为 0~1，前端已按“匹配度”业务文案和输入范围引导，错误态不暴露 422 或 Request failed。2026-06-07 追加真实浏览器点击回放：页面点击“新增达人档案”创建 <code>acceptancekolui-*</code> 临时达人并命中 <code>POST /api/v1/ai/kol-profiles</code>，切换“合作名单”后点击“新增合作关系”，选择刚创建的达人并命中现有 KOL relation API，页面显示“合作中”；临时 relation/profile 已按真实 API 清理。不等于 KOL 组合优化；这里只是档案与 Workspace 关系管理。</td>
+            <td class="src"><a href="../../frontend/src/app/(dashboard)/content/kols/page.tsx">kols page</a><a href="../../apps/api/content/app/api/ai.py">ai.py</a></td>
+            <td><textarea class="annotate" data-key="cap-kols"></textarea></td>
+          </tr>
+          <tr data-status="已回放通过">
+            <td>预测报告与投后学习</td>
+            <td>成效报告、渠道筛选、偏差摘要、沉淀方向抽屉</td>
+            <td>/content/reports</td>
+            <td>/api/v1/reports/prediction-vs-actual、/creations/{id}、/strategy-units</td>
+            <td><span class="status wired">已回放通过</span></td>
+            <td>2026-06-06 当前源码已收口为左控制轨 + 右成效面板，真实查询返回 1 条包含预估与回传指标的报告行；“沉淀方向”抽屉读取真实 Creation 后可创建或更新 Strategy Unit，临时 acceptance-report-direction-* 方向保存后跳转商品策略 Tab，并已通过真实删除接口清理。2026-06-07 追加真实浏览器点击回放：在 `/content/reports` 调整开始日期、结束日期和可用渠道筛选，分别触发 <code>GET /api/v1/reports/prediction-vs-actual</code> 真实查询，页面保留“发布回流 / 发布记录”等业务统计区，不暴露技术错误。同日再追加回放：复用同 Workspace 已有 Oransim 预测 Creation 创建临时 publish job 并写入 <code>actual_metrics</code>，Reports 真实展示发布回流；点击“沉淀方向”后填写并保存新方向，命中 <code>POST /api/v1/strategy-units</code> 返回 201，随后跳转商品策略 Tab，临时 Strategy Unit 与 publish job 已清理，历史 Creation 保留。完整反事实排序和自动学习规则未完成。</td>
+            <td class="src"><a href="../../frontend/src/app/(dashboard)/content/reports/page.tsx">reports page</a><a href="../../apps/api/content/app/api/reports.py">reports.py</a></td>
+            <td><textarea class="annotate" data-key="cap-reports"></textarea></td>
+          </tr>
+          <tr data-status="完整链路已验收">
+            <td>智能问答</td>
+            <td>角色、会话、消息 SSE、记忆接受/拒绝/编辑</td>
+            <td>/content/assistant</td>
+            <td>/api/v1/assistant/roles、/threads、/messages/stream、/memories</td>
+            <td><span class="status done">完整链路已验收</span></td>
+            <td>页面读取角色、会话和记忆并通过受控 SSE helper 发送消息；2026-06-06 provider 恢复后，基线 <code>browser-acceptance</code> 的真实发送流式接口返回 2xx，不再沿用旧 provider 阻塞结论。2026-06-07 当前源码补验收通过 <code>content-partial-capability-acceptance.spec.ts</code>：浏览器真实操作候选记忆卡片，编辑命中 <code>PATCH /api/v1/assistant/memories/{id}</code>，接受命中 <code>POST /accept</code>，拒绝命中 <code>POST /reject</code>；测试兼容已有候选记忆或先发送消息生成候选两种路径，不固定 LLM 原文。这是通用问答与助手记忆，不等于 Soul Agent 正式评审节点。</td>
+            <td class="src"><a href="../../frontend/src/lib/api/assistant.ts">assistant.ts</a><a href="../../apps/api/content/app/api/assistant.py">assistant.py</a></td>
+            <td><textarea class="annotate" data-key="cap-assistant"></textarea></td>
+          </tr>
+          <tr data-status="已回放通过">
+            <td>发布分发</td>
+            <td>渠道、任务、确认/驳回/重试、指标回传、历史</td>
+            <td>/content/publish、/content 发送队列</td>
+            <td>/api/v1/publish/channels、/jobs、/api/v1/publishing-jobs/{id}/metrics</td>
+            <td><span class="status wired">已回放通过</span></td>
+            <td>页面闭环已完成；历史验收曾使用旧 <code>PUT /api/v1/publish/jobs/{id}/metrics</code> 保存曝光、互动和发布时间。2026-06-19 本轮按手工 ROI 学习闭环改为当前契约：任务行 <code>publishApi.updateJobMetrics</code> 命中 <code>PATCH /api/v1/publishing-jobs/{id}/metrics</code>，弹窗补齐投放成本、成交金额和成交数字段；旧 PUT 当前返回 <code>410 Gone</code>，不再作为成功路径。渠道创建、删除、确认、驳回、重试、任务删除仍复用既有 <code>/api/v1/publish/*</code> 能力；本行不代表小红书 / 公众号 / 视频号公开账号自动直发或自动拉回已完成，真实外部送达仍依赖飞书/企业通知私有凭证。</td>
+            <td class="src"><a href="../../frontend/src/lib/api/publish.ts">publish.ts</a><a href="../../apps/api/content/app/api/publish.py">publish.py</a></td>
+            <td><textarea class="annotate" data-key="cap-publish"></textarea></td>
+          </tr>
+          <tr data-status="已回放通过">
+            <td>视频 / 数字人 / TTS</td>
+            <td>视频生成、数字人视频、音色、语音合成</td>
+            <td>/content/videos 为排除说明页；侧栏不展示</td>
+            <td>/api/v1/videos、/api/v1/creations/{id}/videos、/api/v1/tts/synthesize</td>
+            <td><span class="status wired">已回放通过</span></td>
+            <td>legacy 后端保留，但当前验收明确排除，且后续不支持数字人视频。2026-06-07 追加真实浏览器点击回放：直达 `/content/videos` 显示“视频生成已排除 / 本期不开放视频链路”，页面仅提供“继续脚本创作”和“继续图片创作”两个当前范围入口；点击“继续图片创作”跳转 `/content/image` 并显示图片工作室。该通过只证明排除页与范围边界，不代表 legacy 视频、TTS 或数字人链路完成。</td>
+            <td class="src"><a href="../../frontend/src/app/(dashboard)/content/videos/page.tsx">videos page</a><a href="../../apps/api/content/app/api/videos.py">videos.py</a><a href="../../apps/api/content/app/api/tts.py">tts.py</a></td>
+            <td><textarea class="annotate" data-key="cap-video-tts"></textarea></td>
+          </tr>
+          <tr data-status="已回放通过">
+            <td>方案管理旧口径</td>
+            <td>Proposal CRUD 退场说明</td>
+            <td>/content/proposals</td>
+            <td>无 proposals 后端 CRUD</td>
+            <td><span class="status wired">已回放通过</span></td>
+            <td>页面用于明确旧口径冲突，不伪造不存在的 Proposal 链路。2026-06-07 追加真实浏览器点击回放：直达 `/content/proposals` 显示“方案管理已退场”与旧页面冲突说明，点击“前往创作中心”跳转 `/content` 并显示“创作工坊”。该通过只证明退场说明和跳转，不代表存在 Proposal CRUD。</td>
+            <td class="src"><a href="../../frontend/src/app/(dashboard)/content/proposals/page.tsx">proposals page</a></td>
+            <td><textarea class="annotate" data-key="cap-proposals"></textarea></td>
+          </tr>
+          <tr data-status="已回放通过">
+            <td>发布前确认</td>
+            <td>确认批次详情、选择达人、提交确认决策</td>
+            <td>/content 发布前确认工作区</td>
+            <td>/api/v1/creations/review-list/{review_batch_id}、/submit</td>
+            <td><span class="status wired">已回放通过</span></td>
+            <td>2026-06-06 已接到创作工坊：左侧展示待确认内容，右侧读取确认批次详情、确认渠道和达人选择；支持 `?review_batch_id=` 深链。本轮创建临时 Creation 与 review batch，选择同 Workspace `feishu_bot` review 通道后提交，`POST /submit` 返回 201，成功创建确认 job 并完成清理；飞书审批表单通道仍因外部表单映射另行记录。</td>
+            <td class="src"><a href="../../apps/api/content/app/api/review_list.py">review_list.py</a></td>
+            <td><textarea class="annotate" data-key="cap-review-list"></textarea></td>
+          </tr>
+          <tr data-status="已回放通过">
+            <td>反馈组件</td>
+            <td>反馈启用状态、反馈邮件投递</td>
+            <td>全局顶栏意见反馈弹窗</td>
+            <td>/api/v1/feedback/status、POST /api/v1/feedback</td>
+            <td><span class="status wired">已回放通过</span></td>
+            <td>2026-06-06 已接入全局外壳：顶栏“意见反馈”入口读取 `/api/v1/feedback/status`，弹窗展示反馈类型、反馈内容、联系方式和刷新状态。本轮通过 `MAIL_TYPE=local` 本地邮件替身启用发送链路，真实填写反馈并提交，`POST /api/v1/feedback` 返回 204，页面显示成功文案；不需要真实 Gmail SMTP 密码，也不回显私密配置。</td>
+            <td class="src"><a href="../../apps/api/content/app/api/feedback.py">feedback.py</a></td>
+            <td><textarea class="annotate" data-key="cap-feedback"></textarea></td>
+          </tr>
+          <tr data-status="后端存在未前台化">
+            <td>后台治理</td>
+            <td>账号、provider、capability preset、quota、usage、content audit</td>
+            <td>未见完整 admin console</td>
+            <td>/api/v1/admin/*</td>
+            <td><span class="status gap">后端存在未前台化</span></td>
+            <td>settings 覆盖部分 provider 配置；quota/usage/content-audit 等治理面未完整前台化。</td>
+            <td class="src"><a href="../../apps/api/content/app/api/admin.py">admin.py</a></td>
+            <td><textarea class="annotate" data-key="cap-admin"></textarea></td>
+          </tr>
+          <tr data-status="已回放通过">
+            <td>Offer 记忆</td>
+            <td>上下文记忆 CRUD、Offer 级记忆列表</td>
+            <td>/content/offers/[id] 记忆 Tab</td>
+            <td>/api/v1/memories、/for-offer/{offer_id}</td>
+            <td><span class="status wired">已回放通过</span></td>
+            <td>2026-06-06 当前源码 Next dev `127.0.0.1:3016` + 真实 cookie 登录，记忆 Tab 改为左侧商品记忆控制轨 + 右侧当前会被引用/记忆管理工作区；真实读取商品级和企业共用记忆，并通过页面按钮完成临时记忆新增、编辑、暂停、恢复和删除清理。2026-06-07 追加当前源码 `127.0.0.1:3005` 真实浏览器点击回放：打开商品详情记忆 Tab，填写临时 `acceptance-memory-*` 内容并点击“保存记忆”命中 <code>POST /api/v1/memories</code> 返回 201；随后在记忆管理区点击编辑、保存、暂停使用、恢复使用和移除，分别命中 <code>PATCH /api/v1/memories/{id}</code> 与 <code>DELETE /api/v1/memories/{id}</code>，临时记忆已清理。后端 memory 与 Assistant memory 仍是两套口径，本次只完成商品详情记忆前台化。</td>
+            <td class="src"><a href="../../apps/api/content/app/api/memory.py">memory.py</a><a href="../../frontend/src/app/(dashboard)/content/offers/[id]/page.tsx">offer detail</a></td>
+            <td><textarea class="annotate" data-key="cap-memory"></textarea></td>
+          </tr>
+          <tr data-status="文档目标待验证">
+            <td>Oransim 高阶业务</td>
+            <td>KOL 组合建议、完整反事实排序、Soul Agent、verdict/audit_trace、完整 DataProvider</td>
+            <td>无完整 reset 前台入口</td>
+            <td>oransim 多个 API/agents；reset 当前仅消费 /api/predict</td>
+            <td><span class="status planned">文档目标待验证</span></td>
+            <td>必须作为后续任务，不得并入已完成闭环。</td>
+            <td class="src"><a href="09-Oransim业务闭环口径.md">09</a><a href="10-Oransim能力复用映射.md">10</a></td>
+            <td><textarea class="annotate" data-key="cap-oransim-advanced"></textarea></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>四、后端已实现但 reset 未接线/未完成的内容、能力、模块</h2>
+      <p class="section-copy">本表重点回答“openlucid-dev / oransim 有，但 reset 现在没完整消费什么”。openlucid-dev 的 Content 后端与 reset 当前 Content 后端高度同源，因此下列 Content 差距按 reset 本地后端文件给证据；oransim 差距按 C:\Users\24965\Desktop\oransim 后端文件给证据。</p>
+      <table data-audit-table>
+        <thead>
+          <tr>
+            <th>来源</th>
+            <th>后端已有能力</th>
+            <th>代表接口/代码</th>
+            <th>reset 当前状态</th>
+            <th>建议接线方式</th>
+            <th>优先级判断</th>
+            <th>批注</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-status="已回放通过">
+            <td>openlucid-dev / reset Content</td>
+            <td>发布前确认详情与提交</td>
+            <td>GET /api/v1/creations/review-list/{id}；POST /submit；review_list.py</td>
+            <td><span class="status wired">已回放通过</span></td>
+            <td>已在 `/content` 增加发布前确认工作区和 `review_batch_id` 深链，承接达人选择、确认渠道和预估结果展示。2026-06-06 当前回放创建同 Workspace 临时 Creation、review batch 与 `feishu_bot` review 通道后，页面真实读取详情并提交确认，`POST /submit` 返回 201；临时 job、Creation 与 acceptance 通道已清理。</td>
+            <td>P0：详情读取和本地可控 review 通道提交已前台化；飞书审批表单成功送达继续依赖外部表单映射，不伪造成已送达。</td>
+            <td><textarea class="annotate" data-key="gap-review-list"></textarea></td>
+          </tr>
+          <tr data-status="后端存在未前台化">
+            <td>openlucid-dev / reset Content</td>
+            <td>高级治理后台</td>
+            <td>providers、capability-presets、quotas、usage、content-audit</td>
+            <td><span class="status gap">后端存在未前台化</span></td>
+            <td>账号与 Workspace 管理已在 <code>/admin/users</code> 前台化并通过真实点击验收；providers、capability-presets、quotas、usage、content-audit 仍需后续合并到 settings 高级治理 Tab 或独立治理页。</td>
+            <td>P1：运营治理需要，但不阻塞内容主链路。</td>
+            <td><textarea class="annotate" data-key="gap-admin"></textarea></td>
+          </tr>
+          <tr data-status="已回放通过">
+            <td>openlucid-dev / reset Content</td>
+            <td>Feedback 邮件反馈</td>
+            <td>/api/v1/feedback/status、POST /api/v1/feedback</td>
+            <td><span class="status wired">已回放通过</span></td>
+            <td>已在全局外壳放轻量意见反馈入口，并通过 `feedbackApi` 读取启用状态和提交反馈。2026-06-06 通过 `MAIL_TYPE=local` 本地邮件替身启用发送链路，真实点击提交返回 204，页面显示“反馈已发送，感谢你的帮助。”。</td>
+            <td>P2：体验补强，当前本地邮件替身成功链路已回放；真实外部 SMTP 凭证不写入仓库。</td>
+            <td><textarea class="annotate" data-key="gap-feedback"></textarea></td>
+          </tr>
+          <tr data-status="后端存在未前台化">
+            <td>openlucid-dev / reset Content</td>
+            <td>飞书机器人命令/事件</td>
+            <td>/api/v1/feishu-bot/commands、/events；feishu_bot.py</td>
+            <td><span class="status gap">后端存在未前台化</span></td>
+            <td>不要先做复杂 UI；先补事件验收、命令映射文档、渠道凭证状态，再接发布/审核通知面板。</td>
+            <td>P1：发布分发闭环的外部协作增强，依赖私有飞书凭证。</td>
+            <td><textarea class="annotate" data-key="gap-feishu-bot"></textarea></td>
+          </tr>
+          <tr data-status="当前范围排除">
+            <td>openlucid-dev / reset Content</td>
+            <td>视频生成 legacy</td>
+            <td>/api/v1/creations/{id}/videos、/api/v1/videos；video_service.py</td>
+            <td><span class="status excluded">当前范围排除</span></td>
+            <td>保持排除说明页；如未来恢复，需先重定 provider、能力开关、验收边界。</td>
+            <td>不排期：当前明确不纳入完成项。</td>
+            <td><textarea class="annotate" data-key="gap-videos"></textarea></td>
+          </tr>
+          <tr data-status="当前范围排除">
+            <td>openlucid-dev / reset Content</td>
+            <td>TTS 语音合成</td>
+            <td>POST /api/v1/tts/synthesize；tts adapters</td>
+            <td><span class="status excluded">当前范围排除</span></td>
+            <td>当前不接工作台；若恢复应先定义音频资产归属、provider 预设、额度与审计。</td>
+            <td>不排期：与视频/数字人一并排除。</td>
+            <td><textarea class="annotate" data-key="gap-tts"></textarea></td>
+          </tr>
+          <tr data-status="已回放通过">
+            <td>openlucid-dev / reset Content</td>
+            <td>Offer Memory 独立记忆</td>
+            <td>/api/v1/memories、/for-offer/{offer_id}</td>
+            <td><span class="status wired">已回放通过</span></td>
+            <td>已接到商品详情记忆 Tab，支持商品级/企业共用范围、合并引用视图、手动新增、编辑、暂停/恢复和删除；2026-06-07 复跑 <code>offer memory tab manages</code>，页面真实点击新增、编辑、暂停、恢复和删除，接口命中 <code>POST/PATCH/DELETE /api/v1/memories</code> 并清理临时记忆。后续可继续补自动候选沉淀与 Assistant 记忆边界说明。</td>
+            <td>P2：自动候选沉淀可继续增强；当前手动管理链路已完成。</td>
+            <td><textarea class="annotate" data-key="gap-memory"></textarea></td>
+          </tr>
+          <tr data-status="完整链路已验收">
+            <td>openlucid-dev / reset Content</td>
+            <td>KB-QA App Runtime</td>
+            <td>/api/v1/apps/kb-qa/styles、/ask、/ask/stream</td>
+            <td><span class="status done">完整链路已验收</span></td>
+            <td>已嵌入 <code>/content/knowledge</code> 的“知识问答”工作区；真实风格读取通过。2026-06-06 使用真实 cookie 非流式提问命中 <code>/api/v1/apps/kb-qa/ask</code> 并返回 200；前端显示真实回答/引用，不模拟答案。2026-06-07 当前源码补验收已打开“流式回答”开关并真实点击，命中 <code>POST /api/v1/apps/kb-qa/ask/stream</code> 返回 2xx，页面累积展示流式回答结果；若后续 provider 异常仍按业务化失败态呈现。</td>
+            <td>P2：非流式与流式问答均已完成当前浏览器按钮级回放；后续只剩体验增强与异常监控。</td>
+            <td><textarea class="annotate" data-key="gap-kbqa"></textarea></td>
+          </tr>
+          <tr data-status="已回放通过">
+            <td>openlucid-dev / reset Content</td>
+            <td>素材高级能力：copy、duplicate check、highlights、slices、全局 search</td>
+            <td>/api/v1/assets/copy、/check-duplicate、/highlights、/{id}/slices、/search</td>
+            <td><span class="status wired">已回放通过</span></td>
+            <td>已嵌入 `/content/image` 的参考图库：`search` 继续读取真实商品图片素材，`highlights` 驱动画面亮点，保存入库前调用 `check-duplicate`，并补齐 `slices` helper 与真实探针。2026-06-06 继续嵌入商品素材 Tab：`search` 作为素材列表默认读取和关键词搜索，`copy` 作为“新建文案素材”，`slices` 作为“查看片段”单层抽屉。2026-06-07 追加商品素材 Tab 真实浏览器点击：创建临时文案素材命中 <code>POST /api/v1/assets/copy</code>，关键词搜索命中 <code>GET /api/v1/assets/search</code>，片段抽屉命中 <code>GET /api/v1/assets/{id}/slices</code>，页面删除命中 <code>DELETE /api/v1/assets/{id}</code> 返回 204 并清理。当前验收数据 highlights 为 0 条，不伪造亮点；全局素材库仍未单独成页。</td>
+            <td>P1：图片/图文生成上下文质量提升；后续可继续做素材筛选维度和全局素材库，但商品级搜索、文案素材、片段查看和页面删除已完成按钮级回放。</td>
+            <td><textarea class="annotate" data-key="gap-asset-advanced"></textarea></td>
+          </tr>
+          <tr data-status="已回放通过">
+            <td>openlucid-dev / reset Content</td>
+            <td>Creation 高级编辑：B-roll、section refine、section update</td>
+            <td>/creations/{id}/regenerate-broll-plan、/broll-suggestions、/refine-sections、/sections/{section_id}</td>
+            <td><span class="status wired">已回放通过</span></td>
+            <td>按旧 <code>script-writer.html</code> 的单段手改、段落改写、B-roll 伪段落改写与旧 <code>creations.html</code> 的 B-roll 素材建议口径迁移；复用现有 <code>creationsApi</code> 与后端 <code>CreationService</code> trunk，不新增后端端点，不散在创作中心卡片里。2026-06-06 真实 cookie 登录回放：section update 已成功，broll suggestions 返回 200，section refine 与 B-roll 重写均真实命中后端；旧测试用普通 <code>POST /creations</code> 构造 <code>structured_content</code> 的方式已确认无效并修正为选择真实结构化脚本 Creation；B-roll 重写慢线已将前端请求 timeout 与 180 秒验收等待对齐。</td>
+            <td>P1：脚本保存后即可进入结构化段落编辑和素材建议；字符串时长归一化窄测已覆盖。2026-06-06 provider 恢复后，局部能力回放已覆盖 section update、section refine、B-roll 素材建议和 B-roll 重写；同时保留 provider 不可达时返回 503 业务失败态的回归保护，前端不得伪造成功、提前中止慢请求或暴露技术错误。</td>
+            <td><textarea class="annotate" data-key="gap-creation-advanced"></textarea></td>
+          </tr>
+          <tr data-status="后端存在未前台化">
+            <td>openlucid-dev / reset Content</td>
+            <td>媒体 provider 高级目录：avatars、voices、tags、voice preview</td>
+            <td>/api/v1/media-providers/{id}/avatars、/voices、/avatar-tags、/voice-tags、/voice-preview</td>
+            <td><span class="status gap">部分设置可见，业务链路排除</span></td>
+            <td>当前只用于配置态；不要引出视频/数字人/TTS 业务完成声明。</td>
+            <td>P2 或不排期：受视频/TTS 排除影响。</td>
+            <td><textarea class="annotate" data-key="gap-media-provider-advanced"></textarea></td>
+          </tr>
+          <tr data-status="文档目标待验证">
+            <td>oransim</td>
+            <td>V1 CCG 预测、do-operator 干预、DAG / platforms</td>
+            <td>/api/predict_v1、/api/predict_v1/intervene、/api/dag、/api/platforms</td>
+            <td><span class="status planned">reset 未消费</span></td>
+            <td>先在 Reports 或策略详情做“干预对比”小闭环；不要先做独立 Oransim 工作台。</td>
+            <td>P1：完整反事实排序的基础。</td>
+            <td><textarea class="annotate" data-key="gap-oransim-v1"></textarea></td>
+          </tr>
+          <tr data-status="文档目标待验证">
+            <td>oransim</td>
+            <td>Sandbox 会话、counterfactual、explain、lifecycle、WebSocket</td>
+            <td>/api/sandbox/session、/counterfactual、/explain、/lifecycle、/ws/sandbox/{sid}</td>
+            <td><span class="status planned">reset 未消费</span></td>
+            <td>可接成策略调整抽屉中的“试算会话”；需要保存 audit_trace。</td>
+            <td>P1：策略仿真交互化。</td>
+            <td><textarea class="annotate" data-key="gap-oransim-sandbox"></textarea></td>
+          </tr>
+          <tr data-status="文档目标待验证">
+            <td>oransim</td>
+            <td>平台 Adapter 直连模拟</td>
+            <td>/api/adapters、/api/adapters/{platform_id}/simulate_impression</td>
+            <td><span class="status planned">reset 未消费</span></td>
+            <td>若接线，应先做平台能力只读面板，用于解释平台差异。</td>
+            <td>P2：解释增强。</td>
+            <td><textarea class="annotate" data-key="gap-oransim-adapters"></textarea></td>
+          </tr>
+          <tr data-status="文档目标待验证">
+            <td>oransim</td>
+            <td>Provider 对比、粉丝画像、图结构 inspect</td>
+            <td>/api/predict/compare_providers、/api/fan_profile/{niche}、/api/graph/inspect</td>
+            <td><span class="status planned">reset 未消费</span></td>
+            <td>可落在 KOL 详情、报告详情或后台诊断页；先验证输出稳定性。</td>
+            <td>P2：分析和可解释性。</td>
+            <td><textarea class="annotate" data-key="gap-oransim-analysis"></textarea></td>
+          </tr>
+          <tr data-status="文档目标待验证">
+            <td>oransim</td>
+            <td>UEB 数据源注册、索引、学习统计</td>
+            <td>/api/ueb/sources、/stats、/index、/register</td>
+            <td><span class="status planned">reset 未消费</span></td>
+            <td>这属于完整 DataProvider/数据总线方向；需要租户隔离和数据治理设计后再接。</td>
+            <td>P2/P3：先不要承诺已接外部数据源。</td>
+            <td><textarea class="annotate" data-key="gap-oransim-ueb"></textarea></td>
+          </tr>
+          <tr data-status="文档目标待验证">
+            <td>oransim</td>
+            <td>V2 world model / diffusion / synthesizer registry</td>
+            <td>/api/v2/world_model/predict、/diffusion/forecast、/synthesizer/generate、/registry</td>
+            <td><span class="status planned">reset 未消费</span></td>
+            <td>作为后续模型可插拔路线，先补模型可用性和可观测性验收。</td>
+            <td>P3：研究/平台底座能力。</td>
+            <td><textarea class="annotate" data-key="gap-oransim-v2"></textarea></td>
+          </tr>
+          <tr data-status="文档目标待验证">
+            <td>oransim</td>
+            <td>KOL ILP、search elasticity、discourse/groupchat、brand memory、recsys RL</td>
+            <td>PredictRequest enable_kol_ilp、enable_search_elasticity、enable_discourse、enable_groupchat、enable_brand_memory、enable_recsys_rl</td>
+            <td><span class="status planned">reset 仅最小 payload 消费</span></td>
+            <td>先定义产品输出：KOL 组合建议、为什么不是其他组合、投后学习影响；再接参数和 UI。</td>
+            <td>P0/P1：这是 Oransim x Content 后续主价值，但当前未完成。</td>
+            <td><textarea class="annotate" data-key="gap-oransim-advanced-flags"></textarea></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>五、OpenAPI 漂移与证据索引</h2>
+      <table data-audit-table>
+        <thead>
+          <tr>
+            <th>事项</th>
+            <th>当前判断</th>
+            <th>证据</th>
+            <th>处理建议</th>
+            <th>批注</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-status="完整链路已验收">
+            <td>静态 OpenAPI</td>
+            <td><span class="status done">契约基线已验收</span></td>
+            <td class="src"><a href="api-contracts/openapi-schema.json">openapi-schema.json</a></td>
+            <td>继续作为运行契约基线；当前不迁移 /api/v1/content/*。2026-06-07 复核运行 API <code>http://127.0.0.1:8001/openapi.json</code> 返回 <code>188</code> paths / <code>247</code> schemas；静态快照若仍显示旧数量，应按 OpenAPI 漂移单独刷新，不误判为前台能力未验收。</td>
+            <td><textarea class="annotate" data-key="evidence-openapi"></textarea></td>
+          </tr>
+          <tr data-status="后端存在未前台化">
+            <td>OpenAPI 漂移</td>
+            <td>reports、assistant、KOL profiles / KOL relation API 在代码中存在并已被前端 helper 使用，但静态 OpenAPI 未完整列出。</td>
+            <td class="src"><a href="../../apps/api/content/app/api/reports.py">reports.py</a><a href="../../apps/api/content/app/api/assistant.py">assistant.py</a><a href="../../apps/api/content/app/api/ai.py">ai.py</a></td>
+            <td>单独补 OpenAPI 刷新/漂移记录，不要误判为 reset 未实现。</td>
+            <td><textarea class="annotate" data-key="evidence-openapi-drift"></textarea></td>
+          </tr>
+          <tr data-status="已回放通过">
+            <td>前端入口</td>
+            <td>Content 侧栏展示商品、品牌、知识、助手、KOL、报告、发布、创作中心、选题、图文、脚本、图片；不展示视频。</td>
+            <td class="src"><a href="../../frontend/src/app/(dashboard)/layout.tsx">dashboard layout</a></td>
+            <td>2026-06-07 当前源码真实浏览器点击已逐一进入 12 个 Content 入口并校验页面标题；本轮复跑 <code>sidebar entries replay</code> 仍通过。继续按当前前端入口判断用户可达能力，视频入口保持隐藏。</td>
+            <td><textarea class="annotate" data-key="evidence-sidebar"></textarea></td>
+          </tr>
+          <tr data-status="完整链路已验收">
+            <td>真实验收</td>
+            <td>浏览器验收手册记录登录、settings、工作室、Assistant、publish、image provider、Oransim smoke。</td>
+            <td class="src"><a href="../playbook/browser-click-acceptance.md">browser-click-acceptance.md</a></td>
+            <td>后续补验收时继续维护同一手册，表头保持“检查项 / 角色 / 结果 / 备注”。</td>
+            <td><textarea class="annotate" data-key="evidence-acceptance"></textarea></td>
+          </tr>
+          <tr data-status="当前范围排除">
+            <td>DAM 边界</td>
+            <td>DAM 后端仍为 TODO 骨架，本阶段 Content assets 不软引 DAM，不调用 DAM。</td>
+            <td class="src"><a href="00-AGENT-HANDOVER.md">00 handover</a><a href="../../AGENTS.md">AGENTS.md</a></td>
+            <td>不要把 DAM 主 CRUD、成片审核、通知触发写入 Content 已完成能力。</td>
+            <td><textarea class="annotate" data-key="evidence-dam-boundary"></textarea></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>六、2026-06-06 待验收项回放结果</h2>
+      <p class="section-copy">本节只补记能力明细项的当前回放结论。2026-06-06 复核基线为 Next dev <code>127.0.0.1:3005</code>、真实 cookie 登录和真实后端接口；不能回放为通过的项保留真实失败或阻塞记录，不降级为 mock 成功。</p>
+      <div class="note">
+        <div class="note-title">本轮复核证据</div>
+        <ul>
+          <li>证据根目录：<code>studio-screenshots/content-capability-audit-2026-06-04/</code>。</li>
+          <li><code>pnpm -C frontend typecheck</code>：通过。</li>
+          <li><code>content-reachable-acceptance.spec.ts</code>：2026-06-06 全套 11/11 通过；2026-06-07 追加 Topic / Article / Script 三个单项回放，并补跑 Image 单项通过，脚本慢线兜底和图片 job 轮询等待已补入测试，完整全套待本轮后续统一复跑。</li>
+          <li><code>browser-acceptance.spec.ts</code>：22/22 通过。</li>
+          <li><code>content-partial-capability-acceptance.spec.ts</code>：7/7 通过；2026-06-07 追加局部 grep 2/2 通过，覆盖 KB-QA 流式 <code>/ask/stream</code> 与 Assistant 记忆编辑/接受/拒绝；随后按“三项一回写”追加局部 grep 3/3 通过，覆盖设置页真实配置探针、BrandKit 详情保存、商品素材 Tab 文案素材 copy/search/slices/delete；再追加局部 grep 3/3 通过，覆盖 KOL 页面档案/合作关系真实创建、Proposal 退场页跳转、Video 排除页跳转；再追加局部 grep 3/3 通过，覆盖 Content 侧栏入口、创作中心临时 Creation 删除、Offer 记忆 Tab 增改停启删；继续追加局部 grep 3/3 通过，覆盖商品策略 Tab Strategy Unit 新增/编辑/删除、发布页临时渠道创建/删除、Reports 日期与渠道筛选真实查询；再追加局部 grep 3/3 通过，覆盖发布页 delivered review job 确认 + 指标回传 + 删除、发布页驳回 + 删除、Reports 沉淀方向抽屉保存 Strategy Unit；复跑局部 grep <code>settings page clicks|offer creation wizard|sidebar entries replay</code> 3/3 通过，用于收敛设置/基线、Offer 创建写库与 Content 入口的旧状态标签；本轮复跑 <code>offer memory tab manages</code> 1/1 通过，用于收敛 Offer Memory 旧状态标签。既有覆盖包括 Offer 创建成功路径、发布页点击创建 <code>feishu_approval</code> failed job 与策略 Tab 推荐知识/素材绑定/移除。Offer 创建链路已补 LLM 输出字符串项、非法类别归一化和后端 OpenAI-compatible timeout 窄测，避免真实模型慢线或 <code>proof_note</code> 类别漂移导致前端写库失败。</li>
+          <li><code>content-partial-capability-acceptance.spec.ts</code>：本轮复跑 <code>offer asset tab creates|offer strategy tab creates|reports page saves</code> 3/3 通过，用于收敛 Phase 3 策略、素材二次打标和报告回流旧汇总状态。</li>
+          <li><code>content-partial-capability-acceptance.spec.ts</code>：本轮复跑 <code>assistant memory candidates|KOL page creates|video exclusion page</code> 3/3 通过，用于收敛 Phase 4 Assistant、KOL 和视频排除边界旧汇总状态。</li>
+          <li><code>content-partial-capability-acceptance.spec.ts</code>：本轮复跑 <code>feedback entry|review-list detail|script Creation advanced editing</code> 3/3 通过，用于收敛 Feedback、Review List 与 Creation 高级编辑已前台化能力；quota / usage / content audit 继续保留为未前台化差距。</li>
+          <li><code>content-partial-capability-acceptance.spec.ts</code>：本轮新增并通过 <code>admin users page completes account and Workspace lifecycle from real clicks</code>，覆盖 <code>/admin/users</code> 账号列表读取、创建、搜索、Content 管理员权限切换、启停、Workspace 改绑、管理员重置密码和 <code>DELETE</code> 停用语义；临时 <code>acceptance-admin-ui-*</code> 账号已清理。</li>
+          <li><code>content-reachable-acceptance.spec.ts</code>：本轮修复脚本 batch 前端等待窗口与旧断言漂移后，复跑 <code>script studio starts real generation</code> 1/1 通过；真实浏览器点击完成脚本新增 Creation、TaskRun <code>predict.oransim</code>、Creation ROI 回写与页面历史展示，临时 Creation 已清理。</li>
+          <li><code>content-reachable-acceptance.spec.ts</code>：本轮复跑 <code>image studio replays</code> 1/1 通过；运行 API <code>/openapi.json</code> 返回 <code>188</code> paths / <code>247</code> schemas，用于收敛图片工作室与契约基线旧状态标签。</li>
+          <li>最终全量复跑：<code>browser-acceptance.spec.ts</code> + <code>content-reachable-acceptance.spec.ts</code> 合计 <code>34/34</code> 通过；<code>content-partial-capability-acceptance.spec.ts</code> 全套 <code>24/24</code> 通过。</li>
+          <li>截图验证：内置浏览器打开真实前端 <code>/content/script</code>，页面显示“脚本创作工作室”和“一键批量生成分镜脚本”，无横向溢出；截图保存为 <code>studio-screenshots/content-capability-audit-2026-06-04/script-page-final-smoke.png</code>。</li>
+          <li>Admin / Workspace 截图证据：<code>10-admin-workspace/</code> 覆盖桌面主页面、创建账号弹窗、搜索过滤态、刷新 toast、Workspace 切换弹层、反馈弹窗、移动端主页面和移动端创建弹窗；<code>metrics.json</code> 显示桌面/移动均无页面级横向溢出，正文无旧中英文口径。</li>
+          <li>审计 HTML 自身验证：标题、搜索、状态筛选、51 行说明均可见；筛选和关键词搜索仍按 <code>data-status</code> 与行文本工作。</li>
+          <li>代表截图沿用既有 <code>02-offers</code> 至 <code>10-admin-workspace</code> 目录；历史截图归档到 <code>legacy-screenshots</code>。</li>
+        </ul>
+      </div>
+      <div class="note">
+        <div class="note-title">能力明细范围覆盖口径</div>
+        <ul>
+          <li><code>browser-acceptance</code>：登录、设置、Content 页面可达、Phase 1、KOL、Reports、Assistant、Proposals。</li>
+          <li><code>content-reachable</code>：12 个入口 smoke、详情/退场/排除页、BrandKit/KOL/Creation API replay、Topic/Article/Image 按钮级回放及四组探针；Image 单项已覆盖 brief、poster、参考推荐、lineage、refine 和 delete。</li>
+          <li><code>content-partial-capability-acceptance</code>：KB-QA 非流式/流式、Assistant 记忆操作、Feedback 本地邮件替身、设置页真实配置探针、BrandKit 详情保存、KOL 档案/合作关系页面创建、Proposal 退场页跳转、Video 排除页跳转、Offer 创建推断与写库、Review List feishu_bot 提交、发布页 feishu_approval failed job 创建、发布渠道创建/删除、发布任务确认/驳回/指标回传/删除、策略 Tab Strategy Unit 新增/编辑/删除、策略 Tab 推荐知识/素材绑定/移除、Reports 日期与渠道筛选真实查询、Reports 沉淀方向保存 Strategy Unit、商品素材 Tab 文案素材 copy/search/slices/delete、Creation 高级编辑、侧栏 Content 入口点击、创作中心临时 Creation 删除、Offer 记忆增改停启删。</li>
+          <li>本轮补充真实 provider、acceptance seed、飞书 webhook、本地邮件替身与桌面/移动点击回放；重复汇总行删除，明细结果回写到本表和浏览器验收手册。</li>
+        </ul>
+      </div>
+      <table data-audit-table>
+        <thead>
+          <tr>
+            <th>待验收项</th>
+            <th>回放结果</th>
+            <th>本轮证据</th>
+            <th>仍需保留的边界</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-status="已回放通过"><td>账号权限与入口</td><td><span class="status wired">已回放通过</span></td><td>2026-06-07 <code>content-partial-capability-acceptance</code> 使用真实 cookie 登录后从侧栏点击 12 个 Content 入口，逐页验证主工作区标题；侧栏不展示设置和视频入口。</td><td>视频仍是排除页，不因入口隐藏计为视频/TTS 能力完成。</td></tr>
+          <tr data-status="已回放通过"><td>商品/服务</td><td><span class="status wired">已回放通过</span></td><td><code>browser-acceptance</code> 覆盖 offers/logos/completeness 与详情 context/coverage；<code>content-partial-capability-acceptance</code> 追加覆盖创建弹窗真实推断、Offer 创建和 Knowledge 写入，接口返回 200/201/2xx 并清理临时数据；2026-06-07 复跑 <code>offer creation wizard</code> 仍 1/1 通过；截图见 <code>02-offers/</code>。</td><td>provider 不可用时必须继续阻断创建，不模拟成功。</td></tr>
+          <tr data-status="完整链路已验收"><td>知识库与 KB-QA</td><td><span class="status done">完整链路已验收</span></td><td>知识页截图见 <code>05-knowledge/knowledge-page.png</code>；列表、筛选、知识接口由 <code>browser-acceptance</code> 覆盖；<code>content-partial-capability-acceptance</code> 已完成非流式 <code>/ask</code> 与流式 <code>/ask/stream</code> 真实点击回放，接口返回 2xx，页面显示真实回答/引用，不伪造答案。</td><td>后续若问答后端或 provider 异常，仍需保持业务化失败态。</td></tr>
+          <tr data-status="已回放通过"><td>素材与二次打标</td><td><span class="status wired">已回放通过</span></td><td>素材 Tab 与图片工作室参考素材链路由 <code>content-reachable</code> 覆盖；2026-06-07 追加 <code>content-partial-capability-acceptance</code> 商品素材 Tab 按钮级回放，真实点击新建文案素材、搜索、查看片段和删除，接口分别命中 <code>/assets/copy</code>、<code>/assets/search</code>、<code>/assets/{id}/slices</code>、<code>DELETE /assets/{id}</code>，临时素材已清理。截图见 <code>06-assets-strategy/offer-assets-tab.png</code>。</td><td>全局素材库独立成页仍可作为后续增强，不影响商品级素材闭环；highlights 为空时不得伪造亮点。</td></tr>
+          <tr data-status="已回放通过"><td>策略单元与覆盖</td><td><span class="status wired">已回放通过</span></td><td>策略 Tab 可达与 coverage 展示截图见 <code>06-assets-strategy/offer-strategy-tab.png</code>；2026-06-06 追加用例通过页面真实点击完成推荐知识绑定/移除和推荐素材绑定/移除，接口分别返回 201/204，临时文案素材已清理。2026-06-07 追加用例通过页面真实点击完成 Strategy Unit 新增、编辑和删除，接口分别命中 <code>POST</code>、<code>PATCH</code>、<code>DELETE /api/v1/strategy-units*</code>，临时 <code>acceptance-strategy-crud-*</code> 方向已清理。</td><td>完整 Oransim 反事实能力未完成；生成选题成功路径仍依赖生成服务恢复。</td></tr>
+          <tr data-status="完整链路已验收"><td>选题工作室</td><td><span class="status done">完整链路已验收</span></td><td><code>content-reachable</code> 2026-06-07 单项真实点击生成并保存 Topic Plan，页面显示“本次生成结果”和“脚本”跳转，随后真实删除临时 Topic Plan；截图见 <code>03-studios/topic-studio.png</code>。</td><td>上游生成失败时继续记录真实错误。</td></tr>
+          <tr data-status="完整链路已验收"><td>图文工作室</td><td><span class="status done">完整链路已验收</span></td><td><code>content-reachable</code> 已按当前动态 placeholder 修正并通过；2026-06-07 单项回放真实保存 Creation <code>005a5eab-ced1-4473-9069-5cc39a2d805b</code>，后端日志显示生成 1882 字符，页面显示非空结果，随后真实删除清理。</td><td>测试不再锁旧示例文案或 LLM 输出固定词，继续以真实 Creation 写入为准。</td></tr>
+          <tr data-status="完整链路已验收"><td>图片工作室</td><td><span class="status done">完整链路已验收</span></td><td><code>content-reachable</code> 2026-06-07 单项通过，覆盖 brief、poster、参考素材推荐、lineage、refine 子版本和页面删除；慢线以真实请求和 job 落库轮询验收，临时图片 job 已清理。</td><td>provider 不可用时不得模拟完成；同步响应慢时以业务化处理中态和真实 job 状态为准。</td></tr>
+          <tr data-status="已回放通过"><td>发布前确认</td><td><span class="status wired">已回放通过</span></td><td><code>content-partial-capability-acceptance</code> 创建临时 Creation 与 review batch，真实打开 <code>/content?review_batch_id=...</code>，选择同 Workspace <code>feishu_bot</code> review 通道并提交，<code>POST /api/v1/creations/review-list/{id}/submit</code> 返回 201，随后删除临时 job / Creation / acceptance 通道。</td><td>飞书审批通道当前因审批表单必填日期控件校验失败不能作为通过证据；本轮成功路径使用本地可控的飞书群机器人 review 通道。</td></tr>
+          <tr data-status="已回放通过"><td>发布分发</td><td><span class="status wired">已回放通过</span></td><td>2026-06-06 后端窄测 <code>test_publish_metrics.py</code> 4/4 与 publish/feishu/review-list/strategy 相关窄测 22/22 通过；真实 API 回放使用现有 <code>feishu_approval</code> review 通道创建临时发布任务返回 201 并持久化 <code>review_status=failed</code> / <code>last_error.stage=review</code>；浏览器新增用例真实点击发布页“创建发布任务”，页面显示“发布任务已创建，队列已刷新。”和“确认 失败”，未暴露 500/status code，临时数据已清理。2026-06-07 追加用例通过页面真实点击创建并删除临时发布渠道，命中 <code>POST /api/v1/publish/channels</code> 与 <code>DELETE /api/v1/publish/channels/{id}</code>；同日再追加 delivered review job 确认、指标回传、驳回和任务删除回放。2026-06-19 当前手工 ROI 闭环契约已改为 <code>PATCH /api/v1/publishing-jobs/{id}/metrics</code>，弹窗展示并提交投放成本、成交金额、成交数；旧 <code>PUT /api/v1/publish/jobs/{id}/metrics</code> 只返回 410，不再作为成功路径。该通过项仍只覆盖 Content 内部编排、审批 / 通知通道和手工回填。</td><td>飞书外部审批表单仍按真实错误记录为 failed job；小红书 / 公众号 / 视频号公开账号自动直发与自动回传尚未在本仓库当前验收中完成，外部审批成功送达依赖私有飞书表单配置，不伪造成已送达。</td></tr>
+          <tr data-status="已回放通过"><td>反馈组件</td><td><span class="status wired">已回放通过</span></td><td>2026-06-06 通过 <code>MAIL_TYPE=local</code> 本地邮件替身启用；真实点击全局“意见反馈”，<code>GET /api/v1/feedback/status</code> 返回 enabled，填写反馈并提交，<code>POST /api/v1/feedback</code> 返回 204，页面显示成功文案。</td><td>不需要真实 Gmail SMTP 密码；密钥/邮箱配置不写入仓库或文档。</td></tr>
+          <tr data-status="已回放通过"><td>Workspace / Admin 账号治理</td><td><span class="status wired">已回放通过</span></td><td><code>content-partial-capability-acceptance</code> 新增真实点击用例覆盖 <code>/admin/users</code> 账号列表、创建、搜索、Content 管理员权限切换、启停、Workspace 改绑、管理员重置密码和 <code>DELETE</code> 停用语义；截图见 <code>10-admin-workspace/</code>。</td><td>providers、capability-presets、quota、usage、content audit 高级治理仍按后续差距项处理，不混同为账号治理未前台化。</td></tr>
+          <tr data-status="文档目标待验证"><td>Oransim 高阶业务</td><td><span class="status planned">待验证</span></td><td>设置页 Oransim 运行态由 <code>browser-acceptance</code> 覆盖，当前显示 Runtime Healthy / 容器在线。</td><td>KOL ILP、反事实排序、Soul Agent、DataProvider 等 reset 未完整消费。</td></tr>
+          <tr data-status="已回放通过"><td>发布前确认详情与提交</td><td><span class="status wired">已回放通过</span></td><td>review-list 读取与提交链路纳入 <code>content-partial-capability-acceptance</code>；本轮修正跨 Workspace Offer 前置数据漂移，确保临时 Creation、review batch 与 review channel 均属于当前登录 Workspace。</td><td>审批表单通道仍需单独修复表单映射；本轮以 <code>feishu_bot</code> review 通道完成本地可控成功收口。</td></tr>
+          <tr data-status="已回放通过"><td>Feedback 邮件反馈</td><td><span class="status wired">已回放通过</span></td><td>本地邮件替身模式下 <code>is_mail_configured()</code> 返回 true，浏览器提交反馈返回 204。</td><td>仅记录发送成功链路，不记录或回显私密收件与凭证。</td></tr>
+          <tr data-status="后端存在未前台化"><td>飞书机器人命令/事件</td><td><span class="status gap">未前台化</span></td><td>未发现完整前台入口；保持差距项。</td><td>依赖私有飞书凭证与事件验收。</td></tr>
+          <tr data-status="完整链路已验收"><td>KB-QA App Runtime</td><td><span class="status done">完整链路已验收</span></td><td>知识问答入口在知识页可见；真实填写问题并点击“提问”命中 <code>/api/v1/apps/kb-qa/ask</code>，流式开关路径命中 <code>/api/v1/apps/kb-qa/ask/stream</code>，当前 seed provider 下均返回 2xx，页面展示真实回答/引用且不伪造答案。</td><td>后续若 provider 或问答后端异常，仍需保持业务化失败态。</td></tr>
+          <tr data-status="已回放通过"><td>素材高级能力：copy、duplicate check、highlights、slices、search</td><td><span class="status wired">已回放通过</span></td><td>商品素材和图片工作室回放通过；2026-06-07 商品素材 Tab 追加真实点击 copy/search/slices/delete 并清理临时素材，截图见 <code>03-studios/image-studio.png</code>、<code>06-assets-strategy/offer-assets-tab.png</code>。</td><td>highlights 为空时不得伪造亮点；全局素材库仍是后续增强，不计入本条完成范围。</td></tr>
+          <tr data-status="已回放通过"><td>Creation 高级编辑：B-roll、section refine、section update</td><td><span class="status wired">已回放通过</span></td><td><code>content-partial-capability-acceptance</code> 从真实脚本历史查找结构化 Creation，不再依赖固定样本 id，也不再用普通 <code>POST /creations</code> 伪造不会持久化的 <code>structured_content</code>。段落手改真实命中 <code>PATCH /sections/{section_id}</code>；段落改写真正触发 <code>POST /refine-sections</code>；素材建议真实命中 <code>POST /broll-suggestions</code> 并返回 200；B-roll 重写真实命中 <code>POST /regenerate-broll-plan</code>，当前 seed provider 下用例 6/6 通过，测试结束后恢复原段落文本。本轮确认该慢线不能沿用 15 秒默认 Axios timeout，已对齐到 180 秒等待。后端窄测 <code>test_broll_sanitizer_accepts_string_estimated_duration</code> 与 <code>test_regenerate_broll_plan_translates_llm_auth_failure</code> 继续作为失败态回归保护。</td><td>保留双分支断言：若未来 provider 不可达，后端应返回 503 业务失败态，页面不得暴露密钥、模型、状态码、提前中止慢请求或伪造成功。</td></tr>
+          <tr data-status="后端存在未前台化"><td>媒体 provider 高级目录</td><td><span class="status excluded">当前范围排除</span></td><td>设置页运行态已截图。</td><td>与视频/TTS/数字人业务排除边界一致。</td></tr>
+          <tr data-status="文档目标待验证"><td>Oransim V1 CCG / do-operator / DAG</td><td><span class="status planned">待验证</span></td><td>当前只证明 Oransim 健康和最小预测链路。</td><td>reset 未提供完整干预对比工作面。</td></tr>
+          <tr data-status="文档目标待验证"><td>Oransim Sandbox / counterfactual / explain / lifecycle / WebSocket</td><td><span class="status planned">待验证</span></td><td>无完整 reset 前台入口。</td><td>需另行设计试算会话和 audit_trace 保存。</td></tr>
+          <tr data-status="文档目标待验证"><td>Oransim 平台 Adapter 直连模拟</td><td><span class="status planned">待验证</span></td><td>无完整 reset 前台入口。</td><td>后续可做平台能力只读面板。</td></tr>
+          <tr data-status="文档目标待验证"><td>Oransim Provider 对比、粉丝画像、图结构 inspect</td><td><span class="status planned">待验证</span></td><td>无完整 reset 前台入口。</td><td>可落在 KOL / Reports / 诊断页后再验收。</td></tr>
+          <tr data-status="文档目标待验证"><td>Oransim UEB 数据源注册、索引、学习统计</td><td><span class="status planned">待验证</span></td><td>无完整 reset 前台入口。</td><td>涉及数据治理与租户隔离，不能算完成。</td></tr>
+          <tr data-status="文档目标待验证"><td>Oransim V2 world model / diffusion / synthesizer registry</td><td><span class="status planned">待验证</span></td><td>无完整 reset 前台入口。</td><td>保留为模型可插拔路线。</td></tr>
+          <tr data-status="文档目标待验证"><td>Oransim KOL ILP / search elasticity / discourse / brand memory / recsys RL</td><td><span class="status planned">待验证</span></td><td>无完整 reset 前台入口。</td><td>当前 reset 仅最小 payload 消费。</td></tr>
+          <tr data-status="后端存在未前台化"><td>OpenAPI 漂移</td><td><span class="status partial">已记录</span></td><td>本轮继续按运行代码与前端 helper 判断真实可达，不把静态 OpenAPI 缺项误判为未实现。</td><td>仍需后续单独刷新 OpenAPI 漂移记录。</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    const STORAGE_PREFIX = "content-capability-audit-2026-06-04:";
+    const textFilter = document.getElementById("filterText");
+    const statusFilter = document.getElementById("filterStatus");
+    const rows = Array.from(document.querySelectorAll("tbody tr"));
+    const notes = Array.from(document.querySelectorAll("textarea.annotate"));
+
+    function applyFilters() {
+      const text = (textFilter.value || "").trim().toLowerCase();
+      const status = statusFilter.value;
+      for (const row of rows) {
+        const matchText = !text || row.innerText.toLowerCase().includes(text);
+        const matchStatus = !status || row.dataset.status === status;
+        row.style.display = matchText && matchStatus ? "" : "none";
+      }
+    }
+
+    for (const note of notes) {
+      const key = STORAGE_PREFIX + note.dataset.key;
+      note.value = localStorage.getItem(key) || "";
+      note.addEventListener("input", () => localStorage.setItem(key, note.value));
+    }
+    textFilter.addEventListener("input", applyFilters);
+    statusFilter.addEventListener("change", applyFilters);
+    document.getElementById("clearNotes").addEventListener("click", () => {
+      if (!confirm("确认清空此审计页的所有本地批注？")) return;
+      for (const note of notes) {
+        localStorage.removeItem(STORAGE_PREFIX + note.dataset.key);
+        note.value = "";
+      }
+    });
+  </script>
+</body>
+</html>

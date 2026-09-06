@@ -1,0 +1,222 @@
+apps/api/content\app\config.py:134:    # remains the local compatibility fallback so existing environments do not
+apps/api/content\app\adapters\ai.py:509:class StubAIAdapter(AIAdapter):
+apps/api/content\app\adapters\ai.py:763:                # Compatibility fallback: strip temperature on the "deprecated
+apps/api/content\app\adapters\ai.py:767:                    # debug, not info — this is routine compat fallback (o1/o3 + some
+apps/api/content\app\adapters\ai.py:819:        fallback_system = system_prompt + "\n\nREMINDER: Output ONLY valid JSON — no markdown, no explanation, no text before or after the JSON object."
+apps/api/content\app\adapters\ai.py:820:        raw = await self._chat(fallback_system, user_prompt, temperature=temperature)
+apps/api/content\app\adapters\ai.py:2145:        stub = StubAIAdapter()
+apps/api/content\app\adapters\ai.py:2294:        constrained JSON mode — same as the OpenAI adapter's fallback path.
+apps/api/content\app\adapters\ai.py:2300:        fallback_system = system_prompt + (
+apps/api/content\app\adapters\ai.py:2304:        raw = await self._chat(fallback_system, user_prompt, temperature=temperature)
+apps/api/content\app\adapters\ai.py:2408:    """Factory: explicit config_id → scene config → active config → StubAIAdapter (no AI configured).
+apps/api/content\app\adapters\ai.py:2465:    logger.info("AI adapter: no LLM configured, using StubAIAdapter")
+apps/api/content\app\adapters\ai.py:2466:    return StubAIAdapter()
+apps/api/content\app\adapters\asset_parser.py:25:class StubMetadataExtractor(MetadataExtractor):
+apps/api/content\app\adapters\asset_parser.py:34:class StubAssetParser(AssetParser):
+apps/api/content\app\adapters\dam_contract.py:589:class DamContractClient:
+apps/api/content\pi-runtime\pnpm-lock.yaml:448:  gaxios@7.3.0:
+apps/api/content\pi-runtime\pnpm-lock.yaml:1364:  gaxios@7.3.0:
+apps/api/content\pi-runtime\pnpm-lock.yaml:1374:      gaxios: 7.3.0
+apps/api/content\pi-runtime\pnpm-lock.yaml:1402:      gaxios: 7.3.0
+apps/api/content\app\adapters\image\gpt_image.py:236:    def _measure_image(image_bytes: bytes, fallback_w: int, fallback_h: int) -> tuple[int, int, str]:
+apps/api/content\app\adapters\image\gpt_image.py:243:            return fallback_w, fallback_h, "png"
+apps/api/content\tests\test_content_acceptance_surfaces.py:5:from unittest.mock import AsyncMock
+apps/api/content\tests\test_content_acceptance_surfaces.py:10:from app.adapters.ai import StubAIAdapter
+apps/api/content\tests\test_content_acceptance_surfaces.py:383:        return StubAIAdapter()
+apps/api/content\tests\test_dam_compatibility_approval.py:7:from unittest.mock import AsyncMock
+apps/api/content\tests\test_dam_compatibility_approval.py:73:def test_runtime_has_no_internal_self_review_fallback():
+apps/api/content\tests\test_content_acceptance_fixture.py:6:from unittest.mock import AsyncMock
+apps/api/content\tests\test_content_acceptance_fixture.py:12:from app.adapters.ai import StubAIAdapter
+apps/api/content\tests\test_content_acceptance_fixture.py:269:        return StubAIAdapter()
+apps/api/content\tests\test_asset_file_availability.py:7:from unittest.mock import AsyncMock
+apps/api/content\tests\test_asset_file_availability.py:48:        (True, False, "available", "fallback", "original"),
+apps/api/content\tests\test_dam_media_integration.py:175:        class StubClient:
+apps/api/content\tests\test_dam_media_integration.py:181:            lambda: StubClient(),
+apps/api/content\tests\test_dam_media_integration.py:216:        class StubClient:
+apps/api/content\tests\test_dam_media_integration.py:222:            lambda: StubClient(),
+apps/api/content\tests\test_dam_media_integration.py:255:        class StubClient:
+apps/api/content\tests\test_dam_media_integration.py:264:            lambda: StubClient(),
+apps/api/content\tests\test_dam_media_integration.py:284:        class StubClient:
+apps/api/content\tests\test_dam_media_integration.py:290:            lambda: StubClient(),
+apps/api/content\tests\test_dam_media_integration.py:330:        class StubClient:
+apps/api/content\tests\test_dam_media_integration.py:336:            lambda: StubClient(),
+apps/api/content\tests\test_dam_media_integration.py:392:        class InitialClient:
+apps/api/content\tests\test_dam_media_integration.py:412:        class ReconcileClient:
+apps/api/content\tests\test_assistant_pi_runtime_memory.py:10:from unittest.mock import AsyncMock
+apps/api/content\tests\test_assistant_pi_runtime_memory.py:871:async def test_openai_agent_stream_honors_abort_without_stub_or_json_fallback() -> None:
+apps/api/content\tests\test_assistant_pi_runtime_memory.py:914:    class Client:
+apps/api/content\tests\test_dam_finished_video_integration.py:7:from unittest.mock import AsyncMock
+apps/api/content\tests\test_dam_finished_video_integration.py:150:        class StubClient:
+apps/api/content\tests\test_dam_finished_video_integration.py:156:            lambda: StubClient(),
+apps/api/content\tests\test_dam_finished_video_integration.py:197:        class StubClient:
+apps/api/content\tests\test_dam_finished_video_integration.py:203:            lambda: StubClient(),
+apps/api/content\tests\test_dam_finished_video_integration.py:252:    class StubClient:
+apps/api/content\tests\test_dam_finished_video_integration.py:262:        lambda: StubClient(),
+apps/api/content\tests\test_dam_review_integration.py:237:        class StubClient:
+apps/api/content\tests\test_dam_review_integration.py:245:        stub = StubClient()
+apps/api/content\tests\test_dam_review_integration.py:296:        class StubClient:
+apps/api/content\tests\test_dam_review_integration.py:310:        stub = StubClient()
+apps/api/content\app\adapters\prompt_builder.py:540:    sort fallback) — important so the LLM still has anchor diversity if
+apps/api/content\tests\test_feishu_acceptance_probe.py:17:    monkeypatch.setattr(channel_secrets.settings, "SECRET_KEY", "fallback-key")
+apps/api/content\tests\test_feishu_acceptance_probe.py:129:class _Client:
+apps/api/content\tests\test_metrics_roi_governance.py:7:from unittest.mock import AsyncMock
+apps/api/content\tests\test_metrics_roi_governance.py:53:        {"total_interactions": 12, "reach": 40},
+apps/api/content\tests\test_metrics_roi_governance.py:59:def test_instagram_total_interactions_is_ingest_only_and_canonical_dto_forbids_it():
+apps/api/content\tests\test_metrics_roi_governance.py:61:        "instagram_carousel", "carousel", {"total_interactions": 12, "reach": 40}
+apps/api/content\tests\test_metrics_roi_governance.py:64:    assert "total_interactions" not in normalized
+apps/api/content\tests\test_metrics_roi_governance.py:67:            total_interactions=12,
+apps/api/content\tests\test_metrics_roi_governance.py:79:    assert "total_interactions" not in serialized
+apps/api/content\tests\test_metrics_roi_governance.py:87:            {"instagram_action_total": 12, "total_interactions": 13, "reach": 40},
+apps/api/content\tests\test_metrics_roi_governance.py:108:    assert "total_interactions" not in aliases
+apps/api/content\tests\test_metrics_roi_governance.py:136:@pytest.mark.parametrize("legacy_field", ("interactions", "total_interactions", "actual_interactions"))
+apps/api/content\tests\test_metrics_roi_governance.py:153:    for retired in ("interactions", "total_interactions", "actual_interactions"):
+apps/api/content\tests\test_metrics_roi_governance.py:158:@pytest.mark.parametrize("legacy_field", ("interactions", "total_interactions", "actual_interactions"))
+apps/api/content\tests\test_manual_feedback_loop.py:5:from unittest.mock import AsyncMock
+apps/api/content\tests\test_manual_feedback_loop.py:342:@pytest.mark.parametrize("counter", ("impressions", "interactions"))
+apps/api/content\tests\test_manual_feedback_loop.py:426:    assert "interactions" not in actual
+apps/api/content\tests\test_manual_feedback_loop.py:474:            "total_interactions": 9,
+apps/api/content\tests\test_manual_feedback_loop.py:510:        interactions=None,
+apps/api/content\tests\test_phase_g_draft_first_executors.py:8:from unittest.mock import AsyncMock
+apps/api/content\tests\test_phase_g_draft_first_executors.py:124:class StubPublishingExecutorRunner(PublishingExecutorRunner):
+apps/api/content\tests\test_phase_g_draft_first_executors.py:170:class PendingStubPublishingExecutorRunner(StubPublishingExecutorRunner):
+apps/api/content\tests\test_phase_g_draft_first_executors.py:202:    class ConfirmationRunner(StubPublishingExecutorRunner):
+apps/api/content\tests\test_phase_g_draft_first_executors.py:280:def test_opencli_weixin_fallback_without_stable_id_is_not_success():
+apps/api/content\tests\test_phase_g_draft_first_executors.py:848:    svc = PublishingExecutorService(FakeSession(), runner=StubPublishingExecutorRunner())
+apps/api/content\tests\test_phase_g_draft_first_executors.py:892:    svc = PublishingExecutorService(FakeSession(), runner=PendingStubPublishingExecutorRunner())
+apps/api/content\tests\test_phase_g2_confirmation_loop_regressions.py:9:from unittest.mock import AsyncMock
+apps/api/content\tests\test_phase_g_plus_dam_account_tasks.py:74:class StubPlatformAccountTaskRunner(PlatformAccountTaskRunner):
+apps/api/content\tests\test_phase_g_plus_dam_account_tasks.py:124:    svc = PlatformAccountTaskService(FakeSession(), runner=StubPlatformAccountTaskRunner())
+apps/api/content\tests\test_phase_g_plus_dam_account_tasks.py:161:    svc = PlatformAccountTaskService(FakeSession(), runner=StubPlatformAccountTaskRunner())
+apps/api/content\tests\test_prediction_lightgbm_persona_routes.py:154:@pytest.mark.parametrize("source", ["mock", "synthetic", "fallback"])
+apps/api/content\tests\test_platform_account_opencli_runtime.py:7:from unittest.mock import AsyncMock
+apps/api/content\tests\test_phase_g1_real_executor.py:346:    result, raw = await runner._execute_opencli_wechat_draft_fallback(params, account)
+apps/api/content\tests\test_prediction_settings_governance.py:8:from unittest.mock import AsyncMock
+apps/api/content\tests\test_prediction_settings_governance.py:49:        PredictionSettingsUpdate(llm_mode="mock")
+apps/api/content\tests\test_prediction_settings_governance.py:95:async def test_missing_scene_fails_closed_and_explicit_bad_scene_does_not_fallback():
+apps/api/content\tests\test_prediction_settings_governance.py:109:                raise AssertionError("unexpected provider fallback")
+apps/api/content\tests\test_prediction_settings_governance.py:138:    async def forbidden_fallback(_db):
+apps/api/content\tests\test_prediction_settings_governance.py:143:    monkeypatch.setattr(setting_service, "get_active_llm_config", forbidden_fallback)
+apps/api/content\tests\test_prediction_settings_governance.py:344:async def test_prediction_provider_resolution_does_not_fallback_to_unrelated_active_config(monkeypatch):
+apps/api/content\tests\test_prediction_settings_governance.py:355:    unrelated_active = AsyncMock(side_effect=AssertionError("unrelated active fallback queried"))
+apps/api/content\tests\test_prediction_settings_governance.py:378:    monkeypatch.setattr(setting_service, "get_llm_config_for_scene", AsyncMock(side_effect=AssertionError("scene fallback")))
+apps/api/content\tests\test_strategy_simulation_roi_v2.py:7:from unittest.mock import AsyncMock
+apps/api/content\tests\test_strategy_simulation_roi_v2.py:580:    assert not hasattr(data, "interactions")
+apps/api/content\tests\test_strategy_simulation_roi_v2.py:583:        PublishJobMetricsUpdate(**common, revenue=1200, cost=500, impressions=1000, interactions=80)
+apps/api/content\tests\test_strategy_simulation_roi_v2.py:895:    assert "interactions" not in metrics_schema["properties"]
+apps/api/content\tests\test_strategy_simulation_roi_v2.py:1367:async def test_persona_route_rejects_mock_fallback_without_numeric_success():
+apps/api/content\tests\test_strategy_simulation_roi_v2.py:1378:                        "source": "mock-fallback",
+apps/api/content\tests\test_strategy_simulation_roi_v2.py:1381:                        "reason": "fallback",
+apps/api/content\app\adapters\video\chanjing.py:480:        # x-for collides on the empty-string fallback key and crashes).
+apps/api/content\tests\test_phase_f_publish_executors.py:8:from unittest.mock import AsyncMock
+apps/api/content\app\api\publishing_executors.py:328:                                    if synonym not in {"interactions", "total_interactions", "actual_interactions"}
+apps/api/content\app\api\publishing_executors.py:333:                                    if alias not in {"interactions", "total_interactions", "actual_interactions"}
+apps/api/content\app\api\publish.py:103:        detail=safe_business_error(exc, fallback="飞书连接检查未完成，请检查配置与权限。"),
+apps/api/content\app\api\publish.py:212:        fallback_channels = await svc.list_channels(
+apps/api/content\app\api\publish.py:217:        fallback: list[dict] = []
+apps/api/content\app\api\publish.py:219:        for channel in fallback_channels:
+apps/api/content\app\api\publish.py:225:                fallback.append(
+apps/api/content\app\api\publish.py:233:        if fallback:
+apps/api/content\app\api\publish.py:234:            return fallback
+apps/api/content\app\api\assets.py:334:    fallback keeps that uniform until a back-fill job populates
+apps/api/content\app\api\assets.py:361:    # Backfill fallback: image originals are visually equivalent to
+apps/api/content\app\api\feedback.py:29:    fallback_url: str      # where the frontend should redirect if email is not enabled
+apps/api/content\app\api\feedback.py:41:        fallback_url=settings.FEEDBACK_FALLBACK_URL,
+apps/api/content\app\adapters\video\broll_compositor.py:272:    of preference (Noto CJK → WQY fallbacks) and returns the first hit.
+apps/api/content\app\api\deps.py:41:    This is a one-way migration bridge, not a runtime `is_admin` fallback.
+apps/api/content\app\api\ai.py:18:from app.adapters.ai import get_ai_adapter, OpenAICompatibleAdapter, StubAIAdapter
+apps/api/content\app\api\ai.py:59:    ready = not isinstance(adapter, StubAIAdapter)
+apps/api/content\app\api\ai.py:211:    if isinstance(adapter, StubAIAdapter):
+apps/api/content\app\api\ai.py:249:    if isinstance(adapter, StubAIAdapter):
+apps/api/content\app\api\ai.py:382:    direct-fetch fallback explicitly strips ``<script>``), so an LLM
+apps/api/content\app\api\ai.py:517:            # Quality threshold mirrors the fallback path's: under 200
+apps/api/content\app\api\ai.py:521:            # output. Fall through to the raw-HTML fallback (which often
+apps/api/content\app\api\ai.py:528:                "Jina returned thin content for %s (%d chars after strip) — trying direct-fetch fallback",
+apps/api/content\app\api\ai.py:688:    3. URL fallback extracts nav/footer/cookie-banner links repeatedly
+apps/api/content\app\application\creation_service.py:30:        # Resolve workspace_id: prefer offer_id derivation, then explicit, then fallback
+apps/api/content\app\application\creation_service.py:41:            # Single-workspace fallback (most self-hosted users have one workspace)
+apps/api/content\app\application\asset_service.py:119:                "fallback"
+apps/api/content\app\application\asset_service.py:133:                preview_availability = "fallback"
+apps/api/content\app\application\asset_service.py:709:        from app.adapters.ai import get_ai_adapter, StubAIAdapter
+apps/api/content\app\application\asset_service.py:712:        if isinstance(ai, StubAIAdapter):
+apps/api/content\pi-runtime\src\model-gateway.ts:9:  const response = await fetch(gatewayUrl, { method: "POST", headers, body: JSON.stringify(payload), signal });
+apps/api/content\pi-runtime\src\mcp-client.ts:11:export class ScopedMcpClient {
+apps/api/content\pi-runtime\src\index.ts:76:      const response = await fetch(modelGatewayUrl, {
+apps/api/content\alembic\versions\metric1_cleanup_ambiguous_aggregate_metrics.py:30:                WHERE key NOT IN ('interactions', 'total_interactions', 'actual_interactions')
+apps/api/content\alembic\versions\metric1_cleanup_ambiguous_aggregate_metrics.py:52:            remote_refs::text LIKE '%"interactions"%'
+apps/api/content\alembic\versions\metric1_cleanup_ambiguous_aggregate_metrics.py:53:            OR remote_refs::text LIKE '%"total_interactions"%'
+apps/api/content\alembic\versions\metric1_cleanup_ambiguous_aggregate_metrics.py:54:            OR remote_refs::text LIKE '%"actual_interactions"%'
+apps/api/content\app\application\image_template.py:99:    # Used by the legacy generations + PIL fallback path.
+apps/api/content\app\application\knowledge_inference_service.py:36:from app.adapters.ai import OpenAICompatibleAdapter, StubAIAdapter, get_ai_adapter
+apps/api/content\app\application\knowledge_inference_service.py:186:        if isinstance(adapter, StubAIAdapter):
+apps/api/content\app\application\memory_service.py:638:    There is no Stub or lexical success fallback here. If semantic comparison
+apps/api/content\app\application\memory_service.py:642:    from app.adapters.ai import StubAIAdapter, get_ai_adapter
+apps/api/content\app\application\memory_service.py:645:    if isinstance(adapter, StubAIAdapter) or not hasattr(adapter, "_chat"):
+apps/api/content\app\application\kb_qa_service.py:278:        # Non-streaming adapters (StubAIAdapter) fall back to non-stream
+apps/api/content\app\application\image_service.py:296:    # Runtime-only Right Codes fallback. The secret is injected out of band
+apps/api/content\app\application\image_service.py:1003:    expose ``/v1/images/edits`` — the fallback render is intentionally
+apps/api/content\app\application\image_service.py:1535:    """Minimal logo overlay for the brief-flow fallback path.
+apps/api/content\app\application\image_service.py:1857:            # Refine has no meaningful text-only fallback — surface a
+apps/api/content\app\application\image_service.py:2146:    Stricter than ``suggest_brief_references``: no hook_score fallback —
+apps/api/content\app\application\image_service.py:2221:    fallback = CoverSuggestionResponse(
+apps/api/content\app\application\image_service.py:2230:        return fallback
+apps/api/content\app\application\image_service.py:2236:        return fallback
+apps/api/content\app\application\image_service.py:2263:        return fallback
+apps/api/content\app\application\image_service.py:2274:        return fallback
+apps/api/content\app\application\platform_metrics_catalog.py:226:            _metric("instagram_action_total", "Instagram 操作总数", "total_interactions", mapping_target="content_performance.instagram_action_total", source_url=INSTAGRAM),
+apps/api/content\app\application\prediction_service.py:151:    # credential or mock mode.
+apps/api/content\app\application\prediction_service.py:1128:    forbidden_sources = {"mock", "synthetic", "fallback", "mock-fallback"}
+apps/api/content\app\application\publishing_executor_service.py:553:        return await self._execute_opencli_wechat_draft_fallback(params, account)
+apps/api/content\app\application\publishing_executor_service.py:588:    async def _execute_opencli_wechat_draft_fallback(
+apps/api/content\app\application\publishing_executor_service.py:958:            message="OpenCLI weixin draft fallback did not return a stable draft id.",
+apps/api/content\app\application\safe_projection.py:103:def safe_business_error(exc: Exception, *, fallback: str) -> str:
+apps/api/content\app\application\safe_projection.py:117:    return fallback
+apps/api/content\app\apps\platforms\instagram_carousel.md:61:- Card with data: chart mockup, callout number in big type.
+apps/api/content\app\application\script_composer.py:385:            "or descriptive phrase**. The server will try substring-matching narration as a fallback, "
+apps/api/content\app\application\script_composer.py:447:    # Should never be None after fallback, but guard anyway
+apps/api/content\app\application\publishing_service.py:254:            message = safe_business_error(exc, fallback="连接检查未通过，请检查通道配置。")
+apps/api/content\app\application\setting_service.py:533:                # fallback when no explicit MediaCapabilityDefault is set.
+apps/api/content\app\application\setting_service.py:1001:    (last-known-good) or, as final fallback, [cfg.model_name] so the UI
+apps/api/content\app\application\setting_service.py:1024:        # fallback list. The settings page can still show the saved model as
+apps/api/content\app\application\setting_service.py:1033:            detail=safe_business_error(exc, fallback="模型列表暂时无法读取，请稍后重试。"),
+apps/api/content\app\application\setting_service.py:1092:# Anthropic is used only as a *fallback* when /models fails (common for
+apps/api/content\app\application\setting_service.py:1311:            detail=safe_business_error(e, fallback="模型服务连接检查未完成，请检查 Endpoint 和凭证后重试。"),
+apps/api/content\app\application\setting_service.py:1371:            detail=safe_business_error(e, fallback="模型服务连接检查未完成，请检查 Endpoint、模型和凭证后重试。"),
+apps/api/content\app\application\setting_service.py:1564:    # one-way read-through migration, not a product-selectable fallback.
+apps/api/content\app\application\strategy_simulation_service.py:616:    if not source or source in {"mock", "synthetic", "fallback"}:
+apps/api/content\app\schemas\setting.py:283:    llm_mode: str = "api"                     # mock | api
+apps/api/content\app\application\script_writer_service.py:476:    4. Final fallback: trimmed text.
+apps/api/content\app\application\script_writer_service.py:759:            return {"script": "[Stub] No LLM configured.", "knowledge_count": knowledge_count, "structured_content": None}
+apps/api/content\app\application\script_writer_service.py:997:            # Stub fallback
+apps/api/content\app\application\script_writer_service.py:1013:        # Non-streaming fallback for StubAIAdapter
+apps/api/content\app\application\script_writer_service.py:1018:                f"[Stub] Script generation is not available without an LLM configured.\n\n"
+apps/api/content\app\application\script_writer_service.py:1021:                f"[Stub] 未配置 LLM，无法生成文案。\n\n"
+apps/api/content\app\application\script_writer_service.py:1110:                    fallback = _heuristic_narration_from_json_string(clean_text)
+apps/api/content\app\application\script_writer_service.py:1111:                    if fallback:
+apps/api/content\app\application\script_writer_service.py:1112:                        logger.info("ScriptWriter stream: recovered %d chars from heuristic", len(fallback))
+apps/api/content\app\application\script_writer_service.py:1113:                        clean_text = fallback
+apps/api/content\app\schemas\asset.py:107:    preview_availability: Literal["available", "fallback", "unavailable"] = "unavailable"
+apps/api/content\app\application\strategy_unit_service.py:18:def _fallback_name(
+apps/api/content\app\application\strategy_unit_service.py:38:    (audience + scenario + objective). Returns a deterministic fallback
+apps/api/content\app\application\strategy_unit_service.py:43:    fallback = _fallback_name(audience_segment, scenario, marketing_objective)
+apps/api/content\app\application\strategy_unit_service.py:47:        return fallback
+apps/api/content\app\application\strategy_unit_service.py:54:        logger.warning("AI name summarize: adapter acquisition failed (%s) — using fallback", e)
+apps/api/content\app\application\strategy_unit_service.py:55:        return fallback
+apps/api/content\app\application\strategy_unit_service.py:57:        return fallback
+apps/api/content\app\application\strategy_unit_service.py:74:        logger.warning("AI name summarize: _chat failed (%s) — using fallback", e)
+apps/api/content\app\application\strategy_unit_service.py:75:        return fallback
+apps/api/content\app\application\strategy_unit_service.py:80:        return fallback
+apps/api/content\app\application\strategy_unit_service.py:83:        return fallback
+apps/api/content\app\application\strategy_unit_service.py:91:        return fallback
+apps/api/content\app\application\topic_plan_service.py:89:                    "knowledge_items": linked_ki or None,  # None → fallback to offer KB
+apps/api/content\app\application\topic_plan_service.py:196:        support token streaming (Stub etc.) by running the regular
+apps/api/content\app\application\video_service.py:473:            # Precedence: per-request override → MediaCapabilityDefault(video_gen) → fallback.
+apps/api/content\app\application\video_service.py:548:                logger.info("B-roll: no video_gen default, using avatar provider as fallback")
+apps/api/content\app\application\video_service.py:791:                        # text-only fallback. ``reference`` channel
+apps/api/content\app\application\video_service.py:1388:                    job.video_url = status.video_url  # fallback to avatar-only
+apps/api/content\app\mcp_server.py:139:    # reach them. Only flag them if clearly unconfigured (empty + fallback).
+apps/api/content\app\mcp_server.py:2544:    response `Content-Type` (fallback to URL extension), persists the file, and
+apps/api/content\app\mcp_server.py:2591:        # Extension fallback
+apps/api/content\app\main.py:399:# non-owner identity reached the middleware (open-access fallback or future
+apps/api/content\app\main.py:563:    # 3. "No tokens configured" open-access fallback.
+apps/api/content\app\main.py:767:        from app.adapters.ai import StubAIAdapter, get_ai_adapter
+apps/api/content\app\main.py:772:                if isinstance(adapter, StubAIAdapter) or not hasattr(adapter, "stream_agent"):

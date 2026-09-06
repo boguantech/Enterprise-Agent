@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>策略仿真 ROI 学习闭环与 Content 真实接线 - Worktree 交付说明</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f8fafc;
+      --panel: #ffffff;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --line: #dbe3ee;
+      --blue: #1d4ed8;
+      --green: #047857;
+      --amber: #b45309;
+      --red: #b91c1c;
+      --slate: #475569;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 14px/1.68 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      letter-spacing: 0;
+      overflow-x: hidden;
+    }
+    header {
+      border-bottom: 1px solid var(--line);
+      background: #fff;
+    }
+    .wrap {
+      width: 100%;
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+    h1, h2, h3 { margin: 0; line-height: 1.28; letter-spacing: 0; }
+    h1 { font-size: 28px; }
+    h2 { margin-top: 34px; font-size: 21px; }
+    h3 { margin-top: 18px; font-size: 16px; }
+    p { margin: 8px 0 0; color: var(--muted); }
+    a { color: var(--blue); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      display: inline;
+      padding: 1px 5px;
+      border: 1px solid #dbeafe;
+      border-radius: 5px;
+      background: #eff6ff;
+      color: #1e3a8a;
+      font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+      font-size: 12px;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: #fff;
+      padding: 4px 10px;
+      color: var(--slate);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .hero {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr;
+      gap: 14px;
+      margin-top: 20px;
+    }
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+      padding: 16px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .panel h2:first-child,
+    .panel h3:first-child { margin-top: 0; }
+    .summary {
+      border-left: 4px solid var(--blue);
+      background: #eff6ff;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+    .metric strong {
+      display: block;
+      font-size: 24px;
+      line-height: 1.2;
+      color: var(--ink);
+    }
+    .metric span {
+      display: block;
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    table {
+      width: 100%;
+      max-width: 100%;
+      table-layout: fixed;
+      border-collapse: separate;
+      border-spacing: 0;
+      margin-top: 12px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+    }
+    th, td {
+      vertical-align: top;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--line);
+      min-width: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    th {
+      background: #f1f5f9;
+      color: #334155;
+      text-align: left;
+      font-size: 12px;
+    }
+    tr:last-child td { border-bottom: 0; }
+    .status {
+      display: inline-flex;
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.4;
+      white-space: normal;
+    }
+    .done { background: #ecfdf5; color: var(--green); border: 1px solid #a7f3d0; }
+    .partial { background: #fffbeb; color: var(--amber); border: 1px solid #fde68a; }
+    .excluded { background: #e2e8f0; color: #334155; border: 1px solid #cbd5e1; }
+    .risk { background: #fef2f2; color: var(--red); border: 1px solid #fecaca; }
+    .flow {
+      counter-reset: step;
+      display: grid;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .step {
+      position: relative;
+      padding: 12px 14px 12px 46px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+    }
+    .step::before {
+      counter-increment: step;
+      content: counter(step);
+      position: absolute;
+      left: 14px;
+      top: 12px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #dbeafe;
+      color: #1d4ed8;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 12px;
+    }
+    .step strong { display: block; color: var(--ink); }
+    .step span { display: block; margin-top: 3px; color: var(--muted); }
+    .note {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      border: 1px solid #bfdbfe;
+      background: #eff6ff;
+      color: #1e3a8a;
+    }
+    .warn {
+      border-color: #fde68a;
+      background: #fffbeb;
+      color: #78350f;
+    }
+    ul {
+      margin: 10px 0 0;
+      padding-left: 20px;
+      color: var(--muted);
+    }
+    li + li { margin-top: 6px; }
+    footer {
+      margin-top: 34px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 12px;
+    }
+    @media (max-width: 900px) {
+      .wrap { padding: 18px 14px; }
+      .hero { grid-template-columns: 1fr; }
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      table { display: block; overflow-x: auto; }
+    }
+    @media (max-width: 560px) {
+      h1 { font-size: 22px; }
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>策略仿真 ROI 学习闭环与 Content 真实接线 - Worktree 交付说明</h1>
+      <p>本页介绍隔离 worktree 内的新增内容、业务能力、当前局限与权衡、完整人工使用测试链路和后续计划。它面向产品验收、代码评审、合并准备和后续团队接线。</p>
+      <div class="meta">
+        <span class="pill">日期：2026-06-19</span>
+        <span class="pill">分支：codex/strategy-simulation-roi-v2</span>
+        <span class="pill">历史隔离 worktree：strategy-simulation-roi-v2</span>
+        <span class="pill">运行入口：http://127.0.0.1:18081</span>
+        <span class="pill">状态：已暂存，未 commit</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div class="panel summary">
+        <h2>交付摘要</h2>
+        <p>本 worktree 是“新增 Oransim 手工 ROI 学习闭环 + Content 主链真实接线修复”的可合并增量。核心口径是：Content 后端消费 Oransim 原始预测，发布后由用户手工回填成本与成交表现，达到 20 条有效样本后生成平台 ROI 校准权重，并只影响后续展示排序的 <code>adjusted_score</code>。</p>
+        <p>本轮同时修复浏览器标注的 Content UI 回归问题：顶部按钮重合、Tab 假横向滚动、BrandKit 旧演示数据、素材写死文件、Knowledge 与 Assistant 语义混淆。</p>
+      </div>
+      <div class="panel">
+        <h2>边界声明</h2>
+        <ul>
+          <li>不修改 <code>C:\Users\24965\Desktop\oransim</code> 源码。</li>
+          <li>不实现自动采集、不实现 <code>macro_cvr_lift</code>、不做复杂 learning config / budget 管理。</li>
+          <li>不新增 DAM 后端，DAM 骨架 mock 不纳入本轮整改范围。</li>
+          <li>不把仿真 verdict 变成发布硬阻断。</li>
+          <li>不迁移现有 <code>/api/v1/*</code> 路径体系。</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="panel metric">
+        <strong>20</strong>
+        <span>ROI 学习激活阈值，有效样本不足时保持冷启动状态。</span>
+      </div>
+      <div class="panel metric">
+        <strong>0.700</strong>
+        <span>本次真实验收中抖音平台 ROI 校准权重。</span>
+      </div>
+      <div class="panel metric">
+        <strong>4.922 → 3.445</strong>
+        <span>真实验收中 raw score 到 adjusted score 的排序结果。</span>
+      </div>
+      <div class="panel metric">
+        <strong>410</strong>
+        <span>旧 <code>PUT /api/v1/publish/jobs/{id}/metrics</code> 废弃响应。</span>
+      </div>
+    </section>
+
+    <section>
+      <h2>一、新增内容</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>类别</th>
+            <th>新增或调整内容</th>
+            <th>复用原则</th>
+            <th>验收状态</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>后端模型与迁移</td>
+            <td>新增 <code>strategy_simulation_reviews</code> 与 <code>strategy_learning_weights</code>，Offer 增加 ROI 学习配置字段；学习权重采用 <code>workspace_id + offer_id</code> 单行 JSON 粒度。</td>
+            <td>继续复用 SQLAlchemy / Alembic / 现有 Workspace 与 Offer 权限边界，不迁移旧 API 路径。</td>
+            <td><span class="status done">已实现</span></td>
+          </tr>
+          <tr>
+            <td>后端服务</td>
+            <td>新增策略仿真评审服务与 ROI 学习服务；保留 Oransim 原始 <code>roi_p50 / ctr / cvr</code>，学习仅生成 <code>adjusted_score</code>。</td>
+            <td>复用 <code>prediction_service.py</code>、Creation 结构化预测、PublishingJob 指标 JSON 和现有权限校验。</td>
+            <td><span class="status done">已实现</span></td>
+          </tr>
+          <tr>
+            <td>后端 API</td>
+            <td>新增 <code>/api/v1/strategy-simulations/reviews</code>、<code>/ranked-creations</code>、<code>/learning-status</code>；新增 <code>PATCH /api/v1/publishing-jobs/{id}/metrics</code>；旧 PUT 返回 410。</td>
+            <td>保持 <code>/api/v1/*</code>，不新增 <code>/api/v1/content/*</code>，不做重复 Offer 聚合后端。</td>
+            <td><span class="status done">已实现</span></td>
+          </tr>
+          <tr>
+            <td>前端 API 层</td>
+            <td>扩展 <code>publishApi</code> 与 <code>strategySimulationApi</code> 类型；普通请求继续通过 <code>contentApi</code>、分页通过统一 helper。</td>
+            <td>不新增平行请求层，不裸写 fetch 复制请求逻辑。</td>
+            <td><span class="status done">已实现</span></td>
+          </tr>
+          <tr>
+            <td>前端页面</td>
+            <td>新增策略仿真页面；发布回传弹窗补齐成本与成交字段；Content 主链页面清除内联 mock 和模拟成功路径。</td>
+            <td>复用 dashboard layout、侧栏、现有 Content API 模块、现有 Assistant 页面和工作室组件。</td>
+            <td><span class="status done">已实现</span></td>
+          </tr>
+          <tr>
+            <td>文档与验收</td>
+            <td>更新 handover、API 契约、Oransim 映射、实现方案、浏览器验收手册、能力审计 HTML 与本交付说明。</td>
+            <td>以“手工 ROI 闭环 + Content 真实接线”为唯一口径，删除自动采集等混杂一期描述。</td>
+            <td><span class="status done">已同步</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>二、业务能力</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>能力</th>
+            <th>用户价值</th>
+            <th>实现方式</th>
+            <th>当前可用性</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>发布前仿真评审</td>
+            <td>Creation 生成后，可查看 Oransim 预测和建议制结论，辅助判断是否发布或调整。</td>
+            <td>Content 后端调用 Oransim <code>/api/predict</code>，归一化为 verdict、risk、raw score 与评审摘要。</td>
+            <td><span class="status done">可用</span></td>
+          </tr>
+          <tr>
+            <td>手工 ROI 指标回填</td>
+            <td>发布后由运营输入成本和成交表现，为后续排序提供真实反馈。</td>
+            <td>新 PATCH 接口强校验 <code>source / published_at / cost</code>，且 <code>revenue</code> 或 <code>conversions</code> 至少一项有效。</td>
+            <td><span class="status done">可用</span></td>
+          </tr>
+          <tr>
+            <td>20 条样本学习</td>
+            <td>同 Workspace、同 Offer、同 Platform 的样本达到阈值后，后续展示排序开始反映真实 ROI 表现。</td>
+            <td>学习权重写入 <code>strategy_learning_weights</code>，样本不足时保持冷启动，样本达标后按平台 multiplier 校准。</td>
+            <td><span class="status done">可用</span></td>
+          </tr>
+          <tr>
+            <td>展示排序校准</td>
+            <td>不污染 Oransim 原始预测，又能在列表或推荐位优先展示更贴近真实表现的 Creation。</td>
+            <td><code>adjusted_score = raw_score * platform_multiplier</code>；原始 <code>roi_p50 / ctr / cvr</code> 保留。</td>
+            <td><span class="status done">可用</span></td>
+          </tr>
+          <tr>
+            <td>Content 真实接线回归</td>
+            <td>用户不再看到旧演示商品、写死素材、模拟成功或语义错位入口。</td>
+            <td>Offer 详情、Knowledge、Assistant、Brands、Topic、Article、Script、Image、Publish、Strategy Simulation 均走现有 API。</td>
+            <td><span class="status done">可用</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>三、现有局限与权衡</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>主题</th>
+            <th>当前选择</th>
+            <th>原因</th>
+            <th>影响</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>自动采集</td>
+            <td><span class="status excluded">后置</span></td>
+            <td>平台授权、归因窗口、数据可信度和重试审计都需要独立设计。</td>
+            <td>一期依赖人工回填，运营成本更高，但业务闭环更可控。</td>
+          </tr>
+          <tr>
+            <td>Oransim 源码改造</td>
+            <td><span class="status excluded">不修改</span></td>
+            <td>本轮目标是消费现有 Oransim HTTP 能力，避免跨仓库耦合和不可审计漂移。</td>
+            <td>无法声明 Oransim 内部模型已经学习真实 ROI，只能声明 Content 侧展示排序校准。</td>
+          </tr>
+          <tr>
+            <td>真实 ROI 语义</td>
+            <td><span class="status partial">保守定义</span></td>
+            <td>只有成本与成交金额/成交数时才能做 ROI 学习；曝光和互动保留为展示兼容。</td>
+            <td>缺少成交金额时，不能声称完成财务 ROI，只能使用 conversion proxy。</td>
+          </tr>
+          <tr>
+            <td>20 条阈值</td>
+            <td><span class="status partial">固定阈值</span></td>
+            <td>样本太少时权重容易被噪声带偏；20 条是本轮保守默认。</td>
+            <td>低频客户可能需要 1 到 2 个月才能激活学习。</td>
+          </tr>
+          <tr>
+            <td>发布阻断</td>
+            <td><span class="status excluded">不阻断</span></td>
+            <td>verdict 目前是辅助决策，避免误杀真实业务投放。</td>
+            <td>需要前端和运营流程明确“建议制”语义。</td>
+          </tr>
+          <tr>
+            <td>DAM 能力</td>
+            <td><span class="status excluded">排除</span></td>
+            <td>本轮只清扫 Content 主链 mock，不新增 DAM 后端。</td>
+            <td>DAM 骨架中的静态 mock 不计入本轮完成范围。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>四、完整人工使用测试业务链路</h2>
+      <div class="note">
+        执行环境：compose project <code>strategy_sim_roi_v2</code>；前端 <code>http://127.0.0.1:18081</code>；API <code>http://127.0.0.1:18001</code>；Oransim <code>http://127.0.0.1:18003</code>；账号 <code>acceptance-admin@example.com / Acceptance123!</code>。
+      </div>
+      <div class="flow">
+        <div class="step">
+          <strong>登录与健康检查</strong>
+          <span>打开 <code>/login</code> 登录，确认跳转后 <code>/api/v1/auth/me</code> 返回管理员；检查 API health、Oransim health 和 OpenAPI 可访问。</span>
+        </div>
+        <div class="step">
+          <strong>进入商品服务库</strong>
+          <span>打开 <code>/content/offers</code>，确认列表来自真实 <code>offersApi.list</code> 与完整度接口；旧 <code>/content/offers/offer_1</code> 应显示“未找到该商品/服务”。</span>
+        </div>
+        <div class="step">
+          <strong>检查 Offer 详情 UI 回归</strong>
+          <span>打开验收商品 <code>be8fda0b-5b11-4e98-a73d-c4428756562b</code>，确认顶部按钮不重合，Tab 无假滚动，概览/知识/素材/策略/品牌/记忆均可切换。</span>
+        </div>
+        <div class="step">
+          <strong>检查素材真实缩略图</strong>
+          <span>在素材 Tab 上传或查看真实图片资产。本轮证据为 <code>asset_id=ea36dea7-04cd-4acc-9e5d-0c328ca2cb68</code>，页面显示 <code>acceptance-thumbnail.png</code>，缩略图走 <code>/api/v1/assets/{id}/thumbnail</code>。</span>
+        </div>
+        <div class="step">
+          <strong>检查 BrandKit 真实读取</strong>
+          <span>切换品牌 Tab。无配置时显示“未配置品牌套件”并跳转品牌套件中心；有配置时只读展示真实名称、语气、颜色、字体和素材链接，不写死演示数据。</span>
+        </div>
+        <div class="step">
+          <strong>检查 Knowledge 与 Assistant 语义</strong>
+          <span>打开 <code>/content/knowledge</code>，确认面包屑为“企业资产 / 知识库”；打开 <code>/content/assistant</code>，确认面包屑为“企业资产 / AI助手”，会话列表和智能问答可见。</span>
+        </div>
+        <div class="step">
+          <strong>发布任务与手工 metrics 回填</strong>
+          <span>进入 <code>/content/publish</code>，选择 Creation 与 review channel 创建或查看 confirmed job；点击“回传”，填写曝光、互动、投放成本、成交金额或成交数，保存命中新 PATCH 接口。</span>
+        </div>
+        <div class="step">
+          <strong>验证旧接口废弃</strong>
+          <span>调用旧 <code>PUT /api/v1/publish/jobs/{id}/metrics</code>，应返回 <code>410 Gone</code>，响应说明迁移到 <code>PATCH /api/v1/publishing-jobs/{id}/metrics</code>。</span>
+        </div>
+        <div class="step">
+          <strong>触发 20 条样本学习</strong>
+          <span>同 Workspace + 同 Offer + 同 Platform 回填 20 条有效样本后，调用 <code>/api/v1/strategy-simulations/learning-status</code>，应看到 <code>sample_count=20</code>、<code>learning_active=true</code>。</span>
+        </div>
+        <div class="step">
+          <strong>查看策略仿真排序</strong>
+          <span>打开 <code>/content/strategy-simulations</code>，选择验收商品和抖音平台；页面应显示样本数 20、平台权重 0.700、排序区 <code>raw 4.922</code> 与 <code>adjusted 3.445</code>。</span>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>五、真实验收数据与命令</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>类别</th>
+            <th>结果</th>
+            <th>说明</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>真实容器</td>
+            <td><span class="status done">通过</span></td>
+            <td><code>docker/content</code> stack 已以 <code>strategy_sim_roi_v2</code> project 拉起；API、前端、Oransim 健康可达。</td>
+          </tr>
+          <tr>
+            <td>ROI 学习 API</td>
+            <td><span class="status done">通过</span></td>
+            <td><code>sample_count=20</code>、<code>platform_multipliers.douyin=0.7</code>、<code>raw_score=4.922</code>、<code>adjusted_score=3.4454</code>。</td>
+          </tr>
+          <tr>
+            <td>浏览器 E2E</td>
+            <td><span class="status done">通过</span></td>
+            <td>Offer 详情、素材真实缩略图、BrandKit 空态、Knowledge/Assistant 语义、Publish 回传弹窗、Strategy Simulation 页面均已用 in-app Browser 点击验收。</td>
+          </tr>
+          <tr>
+            <td>静态测试</td>
+            <td><span class="status done">通过</span></td>
+            <td><code>strategy-simulation-static</code> 5/5、<code>content-real-wiring-static</code> 4/4、<code>content-closure-static</code> 5/5、<code>api-modules-static</code> 12/12、<code>phase2-generation-static</code> 20/20、<code>studio-pages-static</code> 4/4。</td>
+          </tr>
+          <tr>
+            <td>后端单测与迁移</td>
+            <td><span class="status done">通过</span></td>
+            <td><code>pytest tests/test_strategy_simulation_roi_v2.py</code> 7/7；<code>alembic heads</code> 返回 <code>st1_strategy_sim (head)</code>。</td>
+          </tr>
+          <tr>
+            <td>前端构建</td>
+            <td><span class="status done">通过</span></td>
+            <td><code>pnpm -C frontend build</code> 通过，Next 路由包含 <code>/content/strategy-simulations</code>。</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="note warn">
+        验收造数说明：发布状态机要求 review job 先进入 delivered 后才能 confirm，因此本次仅在验收数据准备阶段通过 SQL 把测试 job 标记为 delivered；之后的 confirm、PATCH metrics、学习权重刷新和 ranked API 均走真实公开 API。
+      </div>
+    </section>
+
+    <section>
+      <h2>六、后续计划</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>优先级</th>
+            <th>计划项</th>
+            <th>建议说明</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>P0</td>
+            <td>合并前拆分评审</td>
+            <td>当前 worktree 变更量较大，建议按 Docker/后端基础、策略仿真、Content 前端真实接线、测试文档四组做 review，避免一次性审查失焦。</td>
+          </tr>
+          <tr>
+            <td>P0</td>
+            <td>生产合并前数据库演练</td>
+            <td>在目标环境跑 <code>alembic upgrade head</code>，确认既有迁移与 <code>st1_strategy_sim</code> 单 head 无冲突。</td>
+          </tr>
+          <tr>
+            <td>P1</td>
+            <td>自动采集设计</td>
+            <td>单独设计平台授权、回调签名、归因窗口、去重策略、失败重试和审计日志，不要混入当前手工闭环。</td>
+          </tr>
+          <tr>
+            <td>P1</td>
+            <td>学习权重可解释性增强</td>
+            <td>在 learning-status 返回更多样本分布、ROI delta、异常样本剔除说明，帮助运营理解权重变化。</td>
+          </tr>
+          <tr>
+            <td>P1</td>
+            <td>前端策略仿真体验增强</td>
+            <td>增加评审历史对比、失败重试提示、冷启动说明和排序原因展开，但继续复用现有 API 层。</td>
+          </tr>
+          <tr>
+            <td>P2</td>
+            <td>Oransim 深度能力规划</td>
+            <td>KOL ILP、反事实排序、Soul Agent、DataProvider、宏观 CVR 提升等能力应另立方案，不在本轮 worktree 里偷渡。</td>
+          </tr>
+          <tr>
+            <td>P2</td>
+            <td>DAM 后端与素材域边界</td>
+            <td>如需推进 DAM，应新建 DAM 后端方案并迁出骨架 mock；不要把 Content assets 伪装成 DAM 完整能力。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>七、相关文件</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>文件</th>
+            <th>用途</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>docs/Content/12-策略仿真与学习闭环实现方案.md</code></td>
+            <td>手工 ROI 学习闭环的一期实现方案。</td>
+          </tr>
+          <tr>
+            <td><code>docs/Content/00-AGENT-HANDOVER.md</code></td>
+            <td>Content 域 source of truth、接线纪律和本轮 handover。</td>
+          </tr>
+          <tr>
+            <td><code>docs/Content/07-API契约.md</code></td>
+            <td>当前 <code>/api/v1/*</code> 契约、OpenAPI 漂移纪律和旧 PUT 废弃说明。</td>
+          </tr>
+          <tr>
+            <td><code>docs/playbook/browser-click-acceptance.md</code></td>
+            <td>真实浏览器点击验收手册，已追加 2026-06-19 证据。</td>
+          </tr>
+          <tr>
+            <td><code>docs/Content/content-capability-audit-2026-06-04.html</code></td>
+            <td>Content 能力审计 HTML，已补充策略仿真 ROI 学习闭环与发布回传新契约。</td>
+          </tr>
+          <tr>
+            <td><code>apps/api/content/app/api/strategy_simulations.py</code></td>
+            <td>策略仿真 review、ranked、learning-status API。</td>
+          </tr>
+          <tr>
+            <td><code>apps/api/content/app/application/strategy_simulation_service.py</code></td>
+            <td>评审归一化、学习权重、排序校准核心服务。</td>
+          </tr>
+          <tr>
+            <td><code>frontend/src/app/(dashboard)/content/strategy-simulations/page.tsx</code></td>
+            <td>策略仿真前端页面。</td>
+          </tr>
+          <tr>
+            <td><code>frontend/src/app/(dashboard)/content/publish/page.tsx</code></td>
+            <td>发布任务 metrics 回传弹窗与 ROI 字段。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      本文件仅描述隔离 worktree 当前交付状态。未来合并时仍以代码 review、迁移演练、真实容器验收和浏览器点击复验为准。
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,6 @@
+NAME                          IMAGE                       COMMAND                  SERVICE       CREATED              STATUS                   PORTS
+reset-unified-content-api-1   reset-unified-content-api   "uvicorn app.main:ap…"   content-api   7 minutes ago        Up 7 minutes             0.0.0.0:8001->8001/tcp, [::]:8001->8001/tcp
+reset-unified-dam-api-1       reset-unified-dam-api       "sh -c 'alembic upgr…"   dam-api       About a minute ago   Up About a minute        0.0.0.0:8002->8002/tcp, [::]:8002->8002/tcp
+reset-unified-frontend-1      reset-unified-frontend      "docker-entrypoint.s…"   frontend      4 minutes ago        Up 4 minutes             0.0.0.0:3005->3000/tcp, [::]:3005->3000/tcp
+reset-unified-postgres-1      postgres:16-alpine          "docker-entrypoint.s…"   postgres      7 minutes ago        Up 7 minutes (healthy)   5432/tcp
+reset-unified-redis-1         redis:7-alpine              "docker-entrypoint.s…"   redis         7 minutes ago        Up 7 minutes (healthy)   0.0.0.0:6379->6379/tcp, [::]:6379->6379/tcp

@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AI 内容营销平台 · 一次读懂　持续产出</title>
+<meta name="description" content="企业规范、知识与品牌语调沉淀一次，选题、图文、脚本与配图持续复用；审核与交付全程留痕。" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+/* ═══════════════════════════════════════════════════════════════
+   高保真原型 · 方向 A「蓝图刻线」
+   Genre modern-minimal ｜ Macrostructure 14 Narrative Workflow
+   Nav N5 ｜ Footer Ft2 ｜ 收束 Ft5 statement 语气
+
+   纪律：零卡片 · 零阴影 · 零圆角（导航胶囊除外）· 零图片 · 零 API
+        强调色 < 3% 视口 · 全部动效纯 CSS 且 reduced-motion 降级
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── 1. Token（锁定，渲染中不再即兴改动） ───────────────────── */
+:root {
+  /* 锚定色相 258°：产品 #155eef(≈259) 与 PPT #2563EB(≈264) 的交汇 */
+  --paper:       oklch(98.6% 0.004 258);
+  --paper-2:     oklch(96.9% 0.006 258);
+  --rule:        oklch(90.5% 0.008 258);   /* 主发丝线 */
+  --rule-2:      oklch(94.2% 0.006 258);   /* 更弱：导轨、行分隔 */
+  --neutral:     oklch(56%   0.012 258);   /* 标签、元信息 */
+  --muted:       oklch(44%   0.014 260);   /* 正文 */
+  --ink:         oklch(22%   0.022 262);   /* 标题 */
+  --accent:      oklch(52%   0.20  259);   /* 唯一强调色 */
+  --accent-weak: oklch(66%   0.10  252);
+
+  --shell: 1152px;
+  --gutter: clamp(24px, 5vw, 144px);
+  --font-sans: "Geist", ui-sans-serif, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", monospace;
+
+  /* 垂直节奏（线框文档已定） */
+  --sp-hero: 96px;  --sp-band: 128px; --sp-stage: 112px;
+  --sp-close: 144px; --sp-foot: 96px;
+
+  --ease: cubic-bezier(.22,1,.36,1);
+}
+
+/* ── 2. 基座 ─────────────────────────────────────────────────── */
+* { box-sizing: border-box; }
+html, body { overflow-x: clip; }             /* gate 34：clip 而非 hidden */
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font-family: var(--font-sans); font-size: 16px; line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+}
+h1, h2, h3 { font-weight: 600; letter-spacing: -.022em; overflow-wrap: anywhere; min-width: 0; }
+a { color: inherit; text-decoration: none; }
+::selection { background: var(--accent); color: var(--paper); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* 锚点落点让开吸顶导航（导航高 74px）。
+   注意：区块自身已有 128px 顶部内边距，天然让出约 54px 净空，
+   所以这里**不能**再叠加大的 scroll-margin，否则锚点落点会出现约 150px 空白。
+   只留一点缓冲；真正的回归保障是 tools/check-anchor.mjs 的实测。 */
+:target { scroll-margin-top: 8px; }
+
+.shell { max-width: var(--shell); margin-inline: auto; padding-inline: var(--gutter); }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+
+/* 跳至主内容（可访问性） */
+.skip {
+  position: absolute; left: 50%; top: -60px; transform: translateX(-50%);
+  z-index: 100; padding: 10px 18px; background: var(--ink); color: var(--paper);
+  font-size: 14px; transition: top .16s var(--ease);
+}
+.skip:focus { top: 12px; }
+
+/* ── 3. 标签（编号 + 加字距中文；页面零英文语义） ─────────────── */
+.label { display: inline-flex; align-items: baseline; gap: .6em; font-size: 12px; color: var(--neutral); }
+.label__n { font-family: var(--font-mono); font-weight: 500; letter-spacing: .06em; }
+.label__t { letter-spacing: .2em; }
+
+/* ── 4. N5 浮动胶囊导航 ──────────────────────────────────────── */
+.nav-wrap { position: sticky; top: 0; z-index: 50; padding: 24px var(--gutter) 0; }
+.nav {
+  max-width: var(--shell); margin-inline: auto;
+  display: flex; align-items: center; gap: 28px; padding: 10px 20px;
+  border: 1px solid var(--rule); border-radius: 999px;
+  background: color-mix(in oklab, var(--paper) 84%, transparent);
+  backdrop-filter: saturate(1.08) blur(10px);
+}
+.nav__brand { font-weight: 600; font-size: 15px; letter-spacing: -.01em; white-space: nowrap; }
+/* 移动端隐藏锚点（页面短，不设 hamburger）→ 同时满足 gate 49 */
+.nav__links { display: none; }
+@media (min-width: 768px) {
+  .nav__links { display: flex; gap: 24px; font-size: 14px; color: var(--muted); }
+}
+.nav__links a { position: relative; padding-block: 3px; white-space: nowrap; }
+.nav__links a::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
+  background: var(--accent); transform: scaleX(0); transform-origin: left;
+  transition: transform .18s var(--ease);
+}
+.nav__links a:hover::after, .nav__links a:focus-visible::after { transform: scaleX(1); }
+.nav__login { margin-left: auto; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.nav__login span { transition: transform .18s var(--ease); display: inline-block; }
+.nav__login:hover span { transform: translateX(3px); }
+
+/* 触摸目标扩域：文字视觉尺寸不变，点击区扩到 ≥40px。
+   弱化的文字链不能靠加内边距变成按钮（会破坏"非按钮"要求），
+   所以用不占布局的伪元素扩域。 */
+.tap { position: relative; }
+.tap::before { content: ""; position: absolute; inset: -10px -8px; }
+@media (min-width: 768px) { .tap::before { inset: -8px -6px; } }
+
+/* ── 5. 能力示意（蓝图版：发丝框 + 1px 连线 + 一个活动节点） ──── */
+.vig { padding: 24px 0; }
+.vig__hub {
+  width: max-content; max-width: 100%; margin-inline: auto;
+  padding: 10px 18px; border: 1px solid var(--ink);
+  font-size: 13px; font-weight: 500; text-align: center;
+}
+.vig__stem { width: 1px; height: 26px; margin-inline: auto; background: var(--rule); }
+.vig__row { display: grid; gap: 8px; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.vig__cell { position: relative; padding-top: 26px; min-width: 0; }
+.vig__cell::before {
+  content: ""; position: absolute; top: 0; left: 50%; width: 1px; height: 26px; background: var(--rule);
+}
+.vig__node {
+  display: block; padding: 10px 4px; text-align: center;
+  border: 1px solid var(--rule); font-size: 12.5px; color: var(--muted);
+  transition: border-color .18s var(--ease), color .18s var(--ease);
+}
+.vig__node--on { border-color: var(--accent); color: var(--ink); box-shadow: inset 0 0 0 1px var(--accent); }
+.vig:hover .vig__node { border-color: var(--accent-weak); }
+.vig__branch { border-top: 1px solid var(--rule); }
+.vig--4 .vig__branch { margin-inline: 12.5%; }   /* 横线只跨首尾列中心 */
+.vig--3 .vig__branch { margin-inline: 16.7%; }
+@media (max-width: 479px) {
+  .vig__row { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vig--4 .vig__branch, .vig--3 .vig__branch { margin-inline: 25%; }
+}
+
+/* 流转阶梯（阶段 03） */
+.ladder { display: grid; gap: 0; }
+.ladder__step {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) 56px; gap: 16px; align-items: center;
+  padding: 15px 2px; border-bottom: 1px solid var(--rule-2);
+}
+.ladder__step:first-child { border-top: 1px solid var(--rule-2); }
+.ladder__n { font-family: var(--font-mono); font-size: 12px; color: var(--neutral); letter-spacing: .06em; }
+.ladder__name { font-size: 14.5px; color: var(--muted); }
+.ladder__bar { height: 3px; background: var(--rule); }
+.ladder__step--on .ladder__name { color: var(--ink); font-weight: 500; }
+.ladder__step--on .ladder__bar { background: var(--accent); }
+
+/* 分平台校准（阶段 04） */
+.calib { display: grid; gap: 14px; position: relative; padding: 6px 0 26px; }
+.calib__row { display: grid; grid-template-columns: 4.5em minmax(0, 1fr); gap: 14px; align-items: center; }
+.calib__k { font-size: 12.5px; color: var(--neutral); }
+.calib__track { position: relative; height: 10px; }
+.calib__fill { position: absolute; inset-block: 0; left: 0; background: var(--accent-weak); width: var(--w); }
+.calib__row:nth-child(2) .calib__fill { background: var(--accent); }
+.calib__base {
+  position: absolute; left: calc(4.5em + 14px); right: 0; top: 0; bottom: 22px;
+  border-left: 1px dashed var(--rule);
+  transform: translateX(58%);
+}
+.calib__baselabel {
+  position: absolute; left: calc(4.5em + 14px); bottom: 0; transform: translateX(calc(58% - 50%));
+  font-size: 11.5px; color: var(--neutral); letter-spacing: .06em; white-space: nowrap;
+}
+
+/* ── 6. S0 Hero ──────────────────────────────────────────────── */
+.hero { padding-top: var(--sp-hero); }
+.hero__grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 44px; }
+@media (min-width: 1024px) {
+  .hero__grid { grid-template-columns: minmax(0, 1fr) minmax(0, .8fr); gap: 64px; align-items: start; }
+}
+.hero__title { margin: 0; font-size: clamp(44px, 6.2vw, 88px); line-height: 1.02; letter-spacing: -.032em; }
+/* 实心方块「句读」：给全发丝页面唯一一个实体锚点 */
+.period {
+  display: inline-block; width: .26em; height: .26em; margin-left: .16em; vertical-align: .08em;
+  background: var(--accent);
+  animation: period-in .4s var(--ease) .5s backwards;
+}
+@keyframes period-in { from { transform: scale(0); } to { transform: scale(1); } }
+.hero__lede {
+  margin: 28px 0 0; max-width: 34em;
+  font-size: clamp(15px, 1.1vw + 11px, 18px); color: var(--muted); line-height: 1.78;
+}
+.hero__aud { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--rule); }
+.hero__aud p { margin: 0; font-size: 13px; color: var(--neutral); letter-spacing: .04em; }
+
+/* ── 7. 区块通用 ─────────────────────────────────────────────── */
+.band { padding-top: var(--sp-band); }
+.band__head { display: flex; flex-direction: column; gap: 14px; }
+.band__title { margin: 0; font-size: clamp(24px, 2.4vw + 12px, 40px); line-height: 1.16; }
+.band__sub { margin: 10px 0 0; font-size: 14.5px; color: var(--muted); }
+.hr { height: 1px; background: var(--rule); border: 0; margin: 28px 0 0; }
+
+/* ── 8. S1 链路总览：编号行 ───────────────────────────────────── */
+.chain { margin-top: 4px; }
+.chain__row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 20px; row-gap: 4px; align-items: baseline;
+  padding: 20px 6px; border-bottom: 1px solid var(--rule-2);
+  transition: background-color .18s var(--ease);
+}
+@media (min-width: 768px) {
+  .chain__row { grid-template-columns: auto minmax(0, 5rem) minmax(0, 1.6fr); }
+}
+.chain__row:hover { background: var(--paper-2); }
+.chain__row:hover .chain__name { transform: translateX(6px); }
+.chain__n { font-family: var(--font-mono); font-size: 13px; color: var(--accent); letter-spacing: .06em; }
+.chain__name { font-weight: 600; font-size: 17px; transition: transform .18s var(--ease); }
+.chain__desc { font-size: 14px; color: var(--muted); grid-column: 2; }
+@media (min-width: 768px) { .chain__desc { grid-column: auto; } }
+
+/* ── 9. S2–S5 阶段：真实 12 栏 + 可见导轨 + 裁切编号 ───────────── */
+.stage { position: relative; padding-top: var(--sp-stage); overflow: clip; }
+.stage__rails {
+  position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  max-width: var(--shell); margin-inline: auto;
+  background-image: repeating-linear-gradient(to right,
+    var(--rule-2) 0, var(--rule-2) 1px, transparent 1px, transparent calc(100% / 12));
+}
+@media (max-width: 767px) { .stage__rails { display: none; } }  /* 窄屏栏轨过密，撤掉 */
+.stage__inner { position: relative; z-index: 1; }
+/* 裁切编号：整体推到文案栏之外的页面外缘，由 .stage 的 overflow:clip 裁掉。
+   关键约束——它**不能压在任何文字上**：
+   放在示意一侧会让笔画穿过示意里的标签文字；放在文案栏内会压住标题。
+   所以挂在文案栏的外侧留白里，大部分被视口边缘切掉，只露一截。 */
+.stage__numeral { display: none; }
+@media (min-width: 1024px) {
+  .stage__numeral {
+    display: block; position: absolute; z-index: 0; top: -10px;
+    right: calc(100% + 20px);
+    font-weight: 600; font-size: clamp(200px, 21vw, 300px); line-height: .78; letter-spacing: -.05em;
+    color: color-mix(in oklab, var(--ink) 7%, transparent);
+    user-select: none; pointer-events: none;
+  }
+  .stage--flip .stage__numeral { right: auto; left: calc(100% + 20px); }
+}
+.stage__rule { border-top: 2px solid var(--ink); padding-top: 12px; margin-bottom: 40px; }
+.stage__rule .label { color: var(--ink); }
+/* 内容真实骑在 12 栏上：文案 5 栏 / 空 1 栏 / 示意 6 栏 */
+.stage__grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 24px 24px; }
+.stage__copy { grid-column: 1 / -1; position: relative; }
+.stage__vig  { grid-column: 1 / -1; }
+@media (min-width: 1024px) {
+  .stage__copy { grid-column: 1 / span 5; }
+  .stage__vig  { grid-column: 7 / span 6; }
+  .stage--flip .stage__copy { grid-column: 8 / span 5; }
+  .stage--flip .stage__vig  { grid-column: 1 / span 6; }
+}
+.stage__title { margin: 0; font-size: clamp(28px, 2.6vw + 12px, 40px); line-height: 1.14; }
+.stage__body { margin: 22px 0 0; font-size: 15.5px; color: var(--muted); line-height: 1.8; }
+.quality { margin-top: 26px; padding-left: 16px; border-left: 2px solid var(--accent); }
+.quality p { margin: 0; font-size: 14.5px; color: var(--ink); line-height: 1.7; }
+
+/* ── 10. S6 能力面：紧凑分组索引 ─────────────────────────────── */
+.surface { margin-top: 8px; }
+.surface__group {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px;
+  padding: 22px 6px; border-bottom: 1px solid var(--rule-2);
+}
+@media (min-width: 768px) {
+  .surface__group { grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr); gap: 24px; align-items: baseline; }
+}
+.surface__group:first-child { border-top: 1px solid var(--rule-2); }
+.surface__k { font-size: 14px; font-weight: 600; }
+.surface__v { margin: 0; font-size: 14px; color: var(--muted); line-height: 1.9; }
+.surface__v em { font-style: normal; color: var(--muted); }
+
+/* ── 11. S7 受众：三列 ───────────────────────────────────────── */
+.aud { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 4px; }
+@media (min-width: 768px) { .aud { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; } }
+.aud__col { padding: 24px 0; border-bottom: 1px solid var(--rule-2); }
+@media (min-width: 768px) { .aud__col { border-bottom: 0; border-top: 1px solid var(--rule-2); padding: 24px 0 0; } }
+.aud__who { margin: 0; font-size: 16px; font-weight: 600; }
+.aud__ctx { margin: 10px 0 0; font-size: 14px; color: var(--muted); line-height: 1.75; }
+.aud__care { margin: 16px 0 0; padding-left: 14px; border-left: 2px solid var(--accent); font-size: 14px; }
+
+/* ── 12. S8 收束（Ft5 statement 语气，非 CTA） ────────────────── */
+.close { margin-top: var(--sp-close); padding-bottom: var(--sp-foot); }
+.close__stmt {
+  margin: 0; max-width: 26em; font-weight: 600;
+  font-size: clamp(28px, 3.2vw + 12px, 56px); line-height: 1.24; letter-spacing: -.026em;
+}
+@media (min-width: 1024px) { .close__stmt { margin-inline: auto; text-align: center; max-width: 30em; } }
+@media (min-width: 1024px) { .close { text-align: center; } }
+
+/* ── 13. Ft2 单行页脚 ───────────────────────────────────────── */
+.foot { border-top: 1px solid var(--rule); }
+.foot__row {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 20px;
+  padding: 24px 0 40px; font-size: 13px; color: var(--neutral);
+}
+.foot__brand { font-weight: 600; color: var(--ink); }
+.foot__login { margin-left: auto; }
+
+/* ── 14. 进场揭示（渐进增强） ──────────────────────────────────
+   默认全部可见。只有在 JS 确认会接管、且用户未要求减少动效时，
+   才由 <html class="js-reveal"> 打开初始隐藏。
+   这样 JS 失败 / 被拦 / 爬虫抓取时，内容一律照常可读——
+   不会出现"永远停在 opacity:0"的内容黑洞。 */
+.reveal { opacity: 1; transform: none; }
+.js-reveal .reveal {
+  opacity: 0; transform: translateY(10px);
+  transition: opacity .5s var(--ease), transform .5s var(--ease);
+}
+.js-reveal .reveal.is-in { opacity: 1; transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .reveal, .js-reveal .reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
+  * { animation: none !important; transition-duration: .01ms !important; }
+}
+</style>
+</head>
+<body>
+
+<a class="skip" href="#main">跳至主要内容</a>
+
+<div class="nav-wrap">
+  <nav class="nav" aria-label="主导航">
+    <span class="nav__brand">AI 内容营销平台</span>
+    <div class="nav__links">
+      <a class="tap" href="#chain">能力链路</a>
+      <a class="tap" href="#surface">平台能力</a>
+    </div>
+    <a class="nav__login tap" href="/login">登录 <span aria-hidden="true">→</span></a>
+  </nav>
+</div>
+
+<main id="main">
+
+  <!-- S0 Hero -->
+  <header class="hero shell">
+    <div class="hero__grid">
+      <div>
+        <h1 class="hero__title">一次读懂<br />持续产出<span class="period" aria-hidden="true"></span></h1>
+        <p class="hero__lede">企业规范、知识与品牌语调沉淀一次，选题、图文、脚本与配图持续复用；审核与交付全程留痕。</p>
+        <div class="hero__aud">
+          <!-- 轮次 14：受众行加场景限定，把"多客户"主线带进首屏。
+               轮次 10 定了多客户为贯穿全页的主线，但此前它只活在 S7（第六个区块），
+               读者可能滚不到那里。受众行本就是回答"这是给谁的"，改这里是填对空。
+               仍不点名公司类型（硬约束 7），只描述经营场景。
+               注意：本文件源码内也不写那个被禁的公司类型名词，
+               因为 Phase 2 的静态测试断言读的是源码而非渲染结果。 -->
+          <p>同时服务多个品牌与项目的内容、增长与运营团队</p>
+        </div>
+      </div>
+      <figure class="vig vig--4 reveal" aria-hidden="true" style="margin:0">
+        <div class="vig__hub">一份规范</div>
+        <div class="vig__stem"></div>
+        <div class="vig__branch">
+          <div class="vig__row">
+            <div class="vig__cell"><span class="vig__node">选题</span></div>
+            <div class="vig__cell"><span class="vig__node vig__node--on">图文</span></div>
+            <div class="vig__cell"><span class="vig__node">脚本</span></div>
+            <div class="vig__cell"><span class="vig__node">配图</span></div>
+          </div>
+        </div>
+      </figure>
+    </div>
+  </header>
+
+  <!-- S1 链路总览 -->
+  <section class="band shell" id="chain" aria-labelledby="chain-t">
+    <div class="band__head reveal">
+      <span class="label"><span class="label__n">00</span><span class="label__t">链路总览</span></span>
+      <h2 class="band__title" id="chain-t">一条完整的链路，不是一堆工具</h2>
+      <p class="band__sub">从读懂要卖的东西开始，到持续产出、审核交付，再到真实表现回到下一轮规划。</p>
+    </div>
+    <hr class="hr" />
+    <div class="chain">
+      <a class="chain__row reveal" href="#stage-01">
+        <span class="chain__n">01</span>
+        <span class="chain__name">读懂</span>
+        <span class="chain__desc">企业与商品规范 · 知识沉淀 · 品牌语调</span>
+      </a>
+      <a class="chain__row reveal" href="#stage-02">
+        <span class="chain__n">02</span>
+        <span class="chain__name">产出</span>
+        <span class="chain__desc">选题 · 图文 · 短视频脚本 · 配图与海报</span>
+      </a>
+      <a class="chain__row reveal" href="#stage-03">
+        <span class="chain__n">03</span>
+        <span class="chain__name">交付</span>
+        <span class="chain__desc">审核流转 · 团队确认 · 全程留痕</span>
+      </a>
+      <a class="chain__row reveal" href="#stage-04">
+        <span class="chain__n">04</span>
+        <span class="chain__name">回流</span>
+        <span class="chain__desc">表现录入 · 分平台校准 · 内容覆盖</span>
+      </a>
+    </div>
+  </section>
+
+  <!-- S2 阶段 01 -->
+  <section class="stage" id="stage-01" aria-labelledby="s1-t">
+    <div class="stage__rails" aria-hidden="true"></div>
+    <div class="stage__inner shell">
+      <div class="stage__rule reveal">
+        <span class="label"><span class="label__n">01</span><span class="label__t">起点</span></span>
+      </div>
+      <div class="stage__grid">
+        <div class="stage__copy reveal">
+          <span class="stage__numeral" aria-hidden="true">01</span>
+          <h2 class="stage__title" id="s1-t">先读懂你要卖的东西</h2>
+          <p class="stage__body">企业与商品规范、产品资料与常见问答结构化沉淀；品牌色值、字体与语调统一维护，可从参考图提取风格。</p>
+          <div class="quality"><p>后续每一次创作，都基于同一份理解</p></div>
+        </div>
+        <figure class="stage__vig vig vig--3 reveal" aria-hidden="true" style="margin:0">
+          <div class="vig__hub">商品与服务规范</div>
+          <div class="vig__stem"></div>
+          <div class="vig__branch">
+            <div class="vig__row">
+              <div class="vig__cell"><span class="vig__node vig__node--on">知识沉淀</span></div>
+              <div class="vig__cell"><span class="vig__node">品牌语调</span></div>
+              <div class="vig__cell"><span class="vig__node">素材资产</span></div>
+            </div>
+          </div>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- S3 阶段 02（交错） -->
+  <section class="stage stage--flip" id="stage-02" aria-labelledby="s2-t">
+    <div class="stage__rails" aria-hidden="true"></div>
+    <div class="stage__inner shell">
+      <div class="stage__rule reveal">
+        <span class="label"><span class="label__n">02</span><span class="label__t">产出</span></span>
+      </div>
+      <div class="stage__grid">
+        <div class="stage__copy reveal">
+          <span class="stage__numeral" aria-hidden="true">02</span>
+          <h2 class="stage__title" id="s2-t">让内容持续地产出</h2>
+          <p class="stage__body">受众、场景与目标共同组织选题；图文、短视频脚本、配图与海报按平台格式适配，流式产出，即改即用。</p>
+          <div class="quality"><p>换人、换项目，口径保持一致</p></div>
+        </div>
+        <figure class="stage__vig vig vig--4 reveal" aria-hidden="true" style="margin:0">
+          <div class="vig__hub">同一份知识</div>
+          <div class="vig__stem"></div>
+          <div class="vig__branch">
+            <div class="vig__row">
+              <div class="vig__cell"><span class="vig__node">选题工坊</span></div>
+              <div class="vig__cell"><span class="vig__node">图文创作</span></div>
+              <div class="vig__cell"><span class="vig__node vig__node--on">短视频脚本</span></div>
+              <div class="vig__cell"><span class="vig__node">配图与海报</span></div>
+            </div>
+          </div>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- S4 阶段 03 -->
+  <section class="stage" id="stage-03" aria-labelledby="s3-t">
+    <div class="stage__rails" aria-hidden="true"></div>
+    <div class="stage__inner shell">
+      <div class="stage__rule reveal">
+        <span class="label"><span class="label__n">03</span><span class="label__t">交付</span></span>
+      </div>
+      <div class="stage__grid">
+        <div class="stage__copy reveal">
+          <span class="stage__numeral" aria-hidden="true">03</span>
+          <h2 class="stage__title" id="s3-t">审核与交付全程留痕</h2>
+          <p class="stage__body">内容进入审核流转，状态可追踪；素材自动匹配；发布动作由团队确认后执行。</p>
+          <div class="quality"><p>每一步都能回溯，发布始终由你决定</p></div>
+        </div>
+        <figure class="stage__vig reveal" aria-hidden="true" style="margin:0">
+          <div class="ladder">
+            <div class="ladder__step"><span class="ladder__n">01</span><span class="ladder__name">草拟</span><span class="ladder__bar"></span></div>
+            <div class="ladder__step"><span class="ladder__n">02</span><span class="ladder__name">审核</span><span class="ladder__bar"></span></div>
+            <div class="ladder__step ladder__step--on"><span class="ladder__n">03</span><span class="ladder__name">待团队确认</span><span class="ladder__bar"></span></div>
+            <div class="ladder__step"><span class="ladder__n">04</span><span class="ladder__name">已交付</span><span class="ladder__bar"></span></div>
+          </div>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- S5 阶段 04（交错） -->
+  <section class="stage stage--flip" id="stage-04" aria-labelledby="s4-t">
+    <div class="stage__rails" aria-hidden="true"></div>
+    <div class="stage__inner shell">
+      <div class="stage__rule reveal">
+        <span class="label"><span class="label__n">04</span><span class="label__t">回流</span></span>
+      </div>
+      <div class="stage__grid">
+        <div class="stage__copy reveal">
+          <span class="stage__numeral" aria-hidden="true">04</span>
+          <h2 class="stage__title" id="s4-t">让结果回到下一轮</h2>
+          <p class="stage__body">记录真实表现，按平台分别校准预期；内容覆盖缺口可被看见。</p>
+          <div class="quality"><p>下一轮规划依据真实表现，而非猜测</p></div>
+        </div>
+        <figure class="stage__vig reveal" aria-hidden="true" style="margin:0">
+          <div class="calib">
+            <div class="calib__row"><span class="calib__k">平台 甲</span><span class="calib__track"><span class="calib__fill" style="--w:74%"></span></span></div>
+            <div class="calib__row"><span class="calib__k">平台 乙</span><span class="calib__track"><span class="calib__fill" style="--w:42%"></span></span></div>
+            <div class="calib__row"><span class="calib__k">平台 丙</span><span class="calib__track"><span class="calib__fill" style="--w:91%"></span></span></div>
+            <span class="calib__base"></span>
+            <span class="calib__baselabel">基准</span>
+          </div>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- S6 平台能力面 -->
+  <section class="band shell" id="surface" aria-labelledby="surf-t">
+    <div class="band__head reveal">
+      <span class="label"><span class="label__n">05</span><span class="label__t">平台能力</span></span>
+      <!-- 原稿写"27 个功能模块"。已撤除该数字，原因有三：
+           ① 27 是 07-API契约.md 的 **API 模块**数，含 auth / health / capabilities /
+              admin / publishing-executors 等非用户功能项——健康检查不是卖点；
+           ② 与本区块实际列出的 22 项自相矛盾；
+           ③ 能力审计 §C 已明确"精确接口数量属随版本变化的快照值"，不可引用。
+           改用"五组"——这个数字由本区块自身证明，看页面即可核对。 -->
+      <h2 class="band__title" id="surf-t">五组能力，覆盖从企业资产到洞察回流</h2>
+    </div>
+    <hr class="hr" />
+    <div class="surface">
+      <div class="surface__group reveal">
+        <span class="surface__k">企业资产</span>
+        <p class="surface__v">商品与服务规范 · 知识沉淀 · 品牌套件 · 素材资产 · KOL 与合作</p>
+      </div>
+      <div class="surface__group reveal">
+        <span class="surface__k">创作产出</span>
+        <!-- 轮次 12：删除了原有的第 5 项「内容提案」。
+             它在代码里只是 schemas/publish.py:402 的 target_type: Literal["proposal","script"]
+             ——DAM 审核提交时标记送审对象的枚举值，没有任何生成提案的端点。
+             把内部状态机枚举值当功能名写在页面上，违反硬约束 3（无内部字段/技术英文）。
+             剩下 4 项分别对应能力审计 A4–A7，全部有据。请勿为了"凑齐 5 项"补回来。 -->
+        <p class="surface__v">选题工坊 · 图文创作 · 短视频脚本 · 配图与海报</p>
+      </div>
+      <div class="surface__group reveal">
+        <span class="surface__k">审核交付</span>
+        <p class="surface__v">审核流转 · 交付确认 · 渠道配置 · 任务编排</p>
+      </div>
+      <div class="surface__group reveal">
+        <span class="surface__k">洞察回流</span>
+        <p class="surface__v">表现录入 · 分平台校准 · 内容覆盖 · 报表</p>
+      </div>
+      <div class="surface__group reveal">
+        <span class="surface__k">平台底座</span>
+        <p class="surface__v">多工作空间 · 模型与供应商配置 · 对话助手与长期记忆 · 权限与配额</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- S7 为谁而建 -->
+  <section class="band shell" aria-labelledby="aud-t">
+    <div class="band__head reveal">
+      <span class="label"><span class="label__n">06</span><span class="label__t">为谁而建</span></span>
+      <h2 class="band__title" id="aud-t">三类团队，同一条链路</h2>
+    </div>
+    <hr class="hr" />
+    <div class="aud">
+      <div class="aud__col reveal">
+        <h3 class="aud__who">内容营销团队</h3>
+        <p class="aud__ctx">同时服务多个品牌与项目，交付量大。</p>
+        <p class="aud__care">换人换项目，口径不变</p>
+      </div>
+      <div class="aud__col reveal">
+        <h3 class="aud__who">增长团队</h3>
+        <p class="aud__ctx">需要持续供应内容支撑渠道增长。</p>
+        <p class="aud__care">内容规划有依据</p>
+      </div>
+      <div class="aud__col reveal">
+        <h3 class="aud__who">企业运营团队</h3>
+        <p class="aud__ctx">把 AI 引入既有运营流程。</p>
+        <p class="aud__care">流程受控、可交代</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- S8 收束陈述 -->
+  <section class="close shell" aria-labelledby="close-t">
+    <h2 class="close__stmt reveal" id="close-t">内容营销的复利，来自可复用的知识、可追溯的流程和可依据的判断</h2>
+    <!-- 轮次 8 决策：此处**刻意留空**，不放登录链接。
+         收束段落后面的槽位在落地页惯例里是主 CTA 位；放登录会宣布"本页目标是让人登录"，
+         与"无转化机制"要求相悖。登录只出现在导航与页脚两个 chrome 位。
+         请勿在后续迭代中"补一个 CTA"回来。 -->
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="shell">
+    <div class="foot__row">
+      <span class="foot__brand">AI 内容营销平台</span>
+      <span>一次读懂　持续产出</span>
+      <a class="foot__login tap" href="/login">登录</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+// 唯一的一段 JS：进场揭示。无第三方动效库。
+// 渐进增强：只有确认能接管时才隐藏内容，否则内容保持默认可见。
+(function () {
+  if (!('IntersectionObserver' in window)) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  var root = document.documentElement;
+  root.classList.add('js-reveal');          // 此刻才开始隐藏
+
+  var els = document.querySelectorAll('.reveal');
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e, i) {
+      if (!e.isIntersecting) return;
+      // 阶梯延迟封顶 180ms：一批元素同时进入视口时，
+      // 不能让最后一个等上近一秒才出现。
+      e.target.style.transitionDelay = Math.min(i * 45, 180) + 'ms';
+      e.target.classList.add('is-in');
+      io.unobserve(e.target);
+    });
+  }, { rootMargin: '0px 0px -8% 0px', threshold: 0.06 });
+  els.forEach(function (el) { io.observe(el); });
+
+  // 兜底：任何原因未在 2.5s 内揭示的，强制显示，绝不留白
+  setTimeout(function () {
+    els.forEach(function (el) { el.classList.add('is-in'); });
+  }, 2500);
+})();
+</script>
+
+</body>
+</html>

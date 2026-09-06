@@ -1,0 +1,42 @@
+{
+  "run_at": "2026-08-10",
+  "surface": "docker/content",
+  "browser": "Codex in-app Browser",
+  "authentication": "real cookie session",
+  "routes": {
+    "/settings": {
+      "admin": [
+        "opened prediction settings",
+        "saved persona profile and Persona AI",
+        "refreshed and observed effective=人格仿真, source=当前工作空间覆盖",
+        "restored inheritance and observed effective=快速仿真, source=全局默认"
+      ],
+      "content_user": [
+        "observed stable Chinese denied state",
+        "prediction write controls were hidden"
+      ]
+    },
+    "/content/reports": [
+      "selected 公众号 channel",
+      "clicked 刷新",
+      "observed direct-attribution ROI and Chinese unavailable engagement reason",
+      "conversion estimate remained separately labeled"
+    ],
+    "/content/publish": [
+      "clicked 发布历史",
+      "opened 内容表现 drawer",
+      "opened 手工累计表现 drawer",
+      "opened 证据 drawer",
+      "observed catalog Chinese metrics and business-only evidence projection"
+    ]
+  },
+  "forbidden_fields_absent": [
+    "TaskRun",
+    "remote_id",
+    "resource_version",
+    "engagement_rate_context",
+    "raw technical fields",
+    "CLI error text"
+  ],
+  "cleanup": "temporary unauthorized acceptance account was disabled through the admin UI"
+}
