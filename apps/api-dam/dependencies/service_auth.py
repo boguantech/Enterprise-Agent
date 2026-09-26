@@ -85,8 +85,6 @@ async def _verify_content_hmac(
     clock: Callable[[], float] = time.time,
     key_pairs: Sequence[tuple[str, str]] | None = None,
 ) -> str:
-    if getattr(request.state, "service_id", None) == "content":
-        return "content"
     headers = {key.lower(): value for key, value in request.headers.items()}
     required = {
         "x-service-id",
