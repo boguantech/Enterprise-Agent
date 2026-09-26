@@ -1,0 +1,52 @@
+# Isolated acceptance stack (override file).
+#
+# Purpose (decision R5, 2026-09-21): give the browser acceptance round a stack it
+# owns end to end, so that
+#   1. empty / failure / destructive states can be produced for real without
+#      touching the shared dev stack, and
+#   2. concurrent writers to the shared stack cannot invalidate the evidence.
+#
+# Usage (run from the repository root, images are reused, nothing is rebuilt):
+#
+#   docker compose -p ru-accept -f docker-compose.yml -f docker-compose.acceptance.yml up -d
+#   docker compose -p ru-accept -f docker-compose.yml -f docker-compose.acceptance.yml down -v
+#
+# The project name `-p ru-accept` is what keeps this fully separate: Compose
+# namespaces containers, networks AND named volumes by project. The shared stack
+# keeps its own volumes untouched, and the main stack must stay read-only while a
+# round runs.
+#
+# Only the host-facing ports are overridden. Everything inside the network is
+# addressed by service name, so no application configuration changes.
+
+services:
+  postgres:
+    ports: !override
+      - "127.0.0.1:${ACCEPTANCE_POSTGRES_PORT:-56444}:5432"
+
+  minio:
+    ports: !override
+      - "127.0.0.1:${ACCEPTANCE_MINIO_PORT:-9400}:9000"
+      - "127.0.0.1:${ACCEPTANCE_MINIO_CONSOLE_PORT:-9402}:9001"
+
+  content-api:
+    ports: !override
+      - "127.0.0.1:${ACCEPTANCE_CONTENT_API_PORT:-8101}:8001"
+
+  dam-api:
+    ports: !override
+      - "127.0.0.1:${ACCEPTANCE_DAM_API_PORT:-8102}:8002"
+
+  oransim:
+    ports: !override
+      - "127.0.0.1:${ACCEPTANCE_ORANSIM_PORT:-18014}:8001"
+
+  pi-runtime:
+    ports: !override
+      - "127.0.0.1:${ACCEPTANCE_PI_RUNTIME_PORT:-18015}:8787"
+
+  frontend:
+    # This port is the acceptance entry point for the round (D9 says the entry is
+    # the same-origin frontend, never a direct API call).
+    ports: !override
+      - "127.0.0.1:${ACCEPTANCE_FRONTEND_PORT:-3105}:3000"

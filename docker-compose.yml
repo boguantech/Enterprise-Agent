@@ -1,47 +1,280 @@
 services:
   postgres:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: unified_platform
-    ports: ["5432:5432"]
+      POSTGRES_USER: ${LOCAL_POSTGRES_USER:?LOCAL_POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${LOCAL_POSTGRES_PASSWORD:?LOCAL_POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${LOCAL_POSTGRES_DB:?LOCAL_POSTGRES_DB is required}
+    ports: ["${LOCAL_BIND_ADDRESS:-127.0.0.1}:${LOCAL_POSTGRES_PORT:-55444}:5432"]
     volumes: ["postgres-data:/var/lib/postgresql/data", "./docker/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro"]
-    healthcheck: {test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 5s, timeout: 5s, retries: 10}
-  redis:
-    image: redis:7-alpine
-    ports: ["6379:6379"]
-    healthcheck: {test: ["CMD", "redis-cli", "ping"], interval: 5s, timeout: 3s, retries: 10}
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U ${LOCAL_POSTGRES_USER:-postgres}"], interval: 5s, timeout: 5s, retries: 10}
   minio:
     image: minio/minio:latest
+    restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin
-    ports: ["9000:9000", "9001:9001"]
+      MINIO_ROOT_USER: ${LOCAL_MINIO_ROOT_USER:?LOCAL_MINIO_ROOT_USER is required}
+      MINIO_ROOT_PASSWORD: ${LOCAL_MINIO_ROOT_PASSWORD:?LOCAL_MINIO_ROOT_PASSWORD is required}
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:${LOCAL_MINIO_CONSOLE_PORT:-9002}:9001"]
     volumes: ["minio-data:/data"]
     healthcheck: {test: ["CMD-SHELL", "curl -fsS http://localhost:9000/minio/health/live"], interval: 5s, timeout: 5s, retries: 20}
+  # ``content-uploads`` is a *named volume*, so the ownership that
+  # ``apps/api/content/Dockerfile.browser`` sets at build time
+  # (``chown -R openlucid:openlucid /app/uploads``) is masked the moment the
+  # volume is mounted over ``/app/uploads``: on a fresh volume Docker seeds the
+  # mount with the *image directory's* ownership (root:root 0755), and on an
+  # existing volume whatever was there before is kept. ``content-worker`` runs
+  # as ``openlucid`` (uid 10001), so the mount point is not writable for the
+  # only process that persists generated media — real image jobs reached the
+  # provider, got their bytes, and then died in
+  # ``LocalStorageAdapter.save_file`` -> ``Path.mkdir`` with
+  # ``PermissionError: [Errno 13] Permission denied:
+  # 'uploads/generated_images/article_cover'`` (surfaced as
+  # ``IMAGE_GENERATION_FAILED`` / HTTP 500). Ownership has to be set on the
+  # *volume*, which is only possible from a process that mounts it.
+  #
+  # Reuses the ``content-storage-init`` pattern from
+  # ``docker/content/docker-compose.yml``: a one-shot root container prepares
+  # the shared volume before any uid-10001 service starts. Both consumers are
+  # covered — ``content-worker`` writes, and ``content-api`` (uid 0) reads;
+  # root retains full access to a directory it no longer owns, and the 0755
+  # mode keeps the API's read/serve path working.
+  #
+  # ``chown -R`` (not a top-level ``chown``) is deliberate: the failure was on
+  # the *nested* ``generated_images/article_cover``, and subdirectories
+  # previously created by the root-owned API (``generated_images``,
+  # ``<workspace-id>/``, ``demo/``) are also root-owned.
+  content-storage-init:
+    image: alpine:3.20
+    restart: "no"
+    user: "0:0"
+    command: >-
+      sh -c "mkdir -p /uploads &&
+      chown -R 10001:10001 /uploads &&
+      chmod 755 /uploads"
+    volumes: ["content-uploads:/uploads"]
   content-api:
-    build: {context: ., dockerfile: docker/content/Dockerfile}
-    ports: ["8001:8001"]
+    build: {context: ., dockerfile: docker/content/Dockerfile, args: {PIP_INDEX_URL: "${PIP_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple/}"}}
+    restart: unless-stopped
+    ports: ["127.0.0.1:8001:8001"]
     env_file: [.env]
-    depends_on: {postgres: {condition: service_healthy}, redis: {condition: service_healthy}, minio: {condition: service_healthy}}
+    environment:
+      DATABASE_URL: &compose_database_url postgresql+asyncpg://${LOCAL_POSTGRES_USER:?LOCAL_POSTGRES_USER is required}:${LOCAL_POSTGRES_PASSWORD:?LOCAL_POSTGRES_PASSWORD is required}@postgres:5432/${LOCAL_POSTGRES_DB:?LOCAL_POSTGRES_DB is required}
+      CONTENT_API_EMBEDDED_WORKER: "false"
+      # The session cookie's `Secure` flag is derived from this value
+      # (`apps/api/content/app/api/auth.py`: `secure=settings.APP_URL.startswith("https")`).
+      # Set APP_URL to the public https origin behind the edge, or the cookie is
+      # issued without `Secure` even on an HTTPS deployment. The default keeps the
+      # loopback dev stack behaving exactly as before.
+      APP_URL: ${APP_URL:-http://localhost:8000}
+      CONTENT_BROWSER_RUNTIME_READINESS_FILE: /profiles/.content-worker-readiness.json
+      # The Assistant turn is proxied over HTTP to the Node PI sidecar
+      # (``pi_runtime_client.stream_pi_turn``), so the service name must
+      # resolve on this network or every turn fails with ``gaierror`` and
+      # surfaces as an ``event: error / {"message": "ConnectError"}`` SSE body.
+      PI_RUNTIME_URL: ${PI_RUNTIME_URL:-http://pi-runtime:8787}
+      # The sidecar reaches the sole MCP endpoint through Compose DNS. Keep
+      # FastMCP's DNS-rebinding protection enabled while allowing only this
+      # internal service hostname in addition to its localhost defaults.
+      MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:-content-api}
+    depends_on:
+      postgres: {condition: service_healthy}
+      minio: {condition: service_healthy}
+      content-storage-init: {condition: service_completed_successfully}
+      content-worker: {condition: service_healthy}
+      pi-runtime: {condition: service_healthy}
     healthcheck: {test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8001/health')\""], interval: 10s, timeout: 5s, retries: 20}
-    volumes: ["./golden-secrets:/golden-secrets:ro"]
-  dam-api:
-    build: {context: ., dockerfile: docker/dam/Dockerfile}
-    ports: ["8002:8002"]
+    volumes: ["./golden-secrets:/golden-secrets:ro", "content-worker-profiles:/profiles", "content-uploads:/app/uploads", "./demo-assets:/demo-assets:ro"]
+  content-worker:
+    build: {context: ./apps/api/content, dockerfile: Dockerfile.browser, args: {PIP_INDEX_URL: "${PIP_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple/}"}}
+    restart: unless-stopped
     env_file: [.env]
-    depends_on: {postgres: {condition: service_healthy}, redis: {condition: service_healthy}, minio: {condition: service_healthy}}
+    command: ["bash", "/app/scripts/browser-worker-entrypoint.sh"]
+    environment:
+      DATABASE_URL: *compose_database_url
+      CONTENT_API_EMBEDDED_WORKER: "false"
+      CONTENT_BROWSER_WORKER_ID: content-worker-browser
+      CONTENT_BROWSER_RUNTIME_READINESS_FILE: /profiles/.content-worker-readiness.json
+      CONTENT_EXECUTOR_PROFILE_ROOT: /profiles
+      CONTENT_BROWSER_RUNTIME_ENABLED: "true"
+    depends_on:
+      postgres: {condition: service_healthy}
+      # Ownership of the shared uploads volume must be settled before the
+      # worker starts writing generated media into it.
+      content-storage-init: {condition: service_completed_successfully}
+      # ``service_started`` (not healthy): the worker only reaches DAM while
+      # executing a claimed task, and a cold-start miss is retried by the task
+      # itself, so startup parallelism is preserved instead of blocking on DAM
+      # health.
+      dam-api: {condition: service_started}
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"from app.application.platform_account_runtime import read_worker_runtime_readiness, worker_runtime_identity_ready; d=read_worker_runtime_readiness(); assert worker_runtime_identity_ready(d) and all(d.get(k) is True for k in ('worker_ready','opencli_ready','chromium_ready','xvfb_ready','x11vnc_ready','profile_root_writable'))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    volumes:
+      - content-worker-profiles:/profiles
+      - content-worker-artifacts:/app/executor-artifacts
+      # ``asset.parse`` runs in this container while the upload was written by
+      # content-api, so both need the same uploads directory. The legacy
+      # docker/content/docker-compose.yml always shared it; without it the
+      # worker reads a path that only exists in the API container and every
+      # asset parse fails with FileNotFoundError.
+      - content-uploads:/app/uploads
+      # Read-only demo media cache (see scripts/demo-assets-fetch.ps1). Mounted
+      # rather than baked into the image so the cache can be refreshed or
+      # restored from a snapshot without rebuilding.
+      - ./demo-assets:/demo-assets:ro
+  oransim:
+    # Content's prediction chain is a pure HTTP client to Oransim
+    # (``ORANSIM_BASE_URL``, default ``http://oransim:8001``) with no in-process
+    # fallback, so the service name must resolve on this network or every
+    # prediction fails with a connection error. Reuses the image built from the
+    # external ``ORANSIM_SOURCE_DIR`` source tree; nothing DAM/Content specific
+    # lives in it.
+    image: ${ORANSIM_IMAGE:-content_feat_submit_adapters-oransim:latest}
+    restart: unless-stopped
+    # Only the compose network needs to reach this service (Content calls
+    # ``http://oransim:8001``). The host port is for debugging and defaults away
+    # from 18003, which the legacy ``content_feat_submit_adapters`` stack still
+    # holds; stop that one before reclaiming 18003.
+    ports: ["127.0.0.1:${ORANSIM_HOST_PORT:-18004}:8001"]
+    environment:
+      PORT: "8001"
+      POP_SIZE: ${ORANSIM_POP_SIZE:-100000}
+      SOUL_POOL_N: ${ORANSIM_SOUL_POOL_N:-100}
+      SOUL_MAX_TOKENS: ${ORANSIM_SOUL_MAX_TOKENS:-4096}
+      # ``lightgbm_fast`` runs entirely on the numeric model and needs no LLM.
+      # ``lightgbm_persona_accuracy`` needs a real one: with LLM_MODE=mock it
+      # emits ``source=mock-fallback``, which prediction_service.py blacklists,
+      # so persona results must be recorded as failures, never as success.
+      LLM_MODE: ${ORANSIM_LLM_MODE:-mock}
+      LLM_PROVIDER: ${ORANSIM_LLM_PROVIDER:-openai}
+      LLM_BASE_URL: ${ORANSIM_LLM_BASE_URL:-https://api.openai.com/v1}
+      LLM_MODEL: ${ORANSIM_LLM_MODEL:-gpt-5.4}
+      LLM_API_KEY: ${ORANSIM_LLM_API_KEY:-}
+      LLM_STREAM: ${ORANSIM_LLM_STREAM:-0}
+    healthcheck: {test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8001/api/health')\""], interval: 15s, timeout: 5s, retries: 20}
+  pi-runtime:
+    # Assistant turns execute in this Node sidecar (PI Agent runtime) rather
+    # than in-process: `content-api` proxies
+    # ``POST /internal/turn/stream`` here, and the sidecar calls back into
+    # ``content-api`` for both the MCP tool surface (``PI_MCP_URL``) and the
+    # model gateway (``PI_MODEL_GATEWAY_URL``). Both defaults are therefore
+    # this project's own ``content-api`` service, NOT the legacy
+    # ``docker/content/docker-compose.yml``'s ``api`` service. Reuses the
+    # definition from that legacy file (``:138-157``), wired here the same way
+    # D29 added ``oransim``.
+    image: ${PI_RUNTIME_IMAGE:-content_feat_submit_adapters-pi-runtime:latest}
+    restart: unless-stopped
+    # Only the compose network needs to reach this service (content-api calls
+    # ``http://pi-runtime:8787``). The host port is for debugging and defaults
+    # away from 18003, which the legacy ``content_feat_submit_adapters`` stack
+    # still holds; stop that one before reclaiming 18003.
+    ports: ["127.0.0.1:${PI_RUNTIME_HOST_PORT:-18005}:8787"]
+    environment:
+      PI_RUNTIME_PORT: "8787"
+      PI_MCP_URL: ${PI_MCP_URL:-http://content-api:8001/mcp}
+      PI_MODEL_GATEWAY_URL: ${PI_MODEL_GATEWAY_URL:-http://content-api:8001/internal/assistant/model-stream}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    # No ``depends_on: content-api`` here: content-api already waits for this
+    # service (``condition: service_healthy``), and Compose rejects the
+    # resulting dependency cycle outright. The legacy file could afford the
+    # edge only because its ``api`` did not depend on ``pi-runtime``. The
+    # sidecar is stateless — it dials ``content-api`` lazily, per turn, so a
+    # cold-start miss costs one failed turn instead of a stuck startup.
+    healthcheck: {test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/health').then(r => { if (!r.ok) process.exit(1) })"], interval: 10s, timeout: 5s, retries: 6, start_period: 20s}
+  dam-migrate:
+    build: {context: ., dockerfile: docker/dam/Dockerfile, args: {PIP_INDEX_URL: "${PIP_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple/}"}}
+    command: ["alembic", "upgrade", "head"]
+    env_file: [.env]
+    depends_on: {postgres: {condition: service_healthy}}
+    restart: "no"
+  dam-api:
+    build: {context: ., dockerfile: docker/dam/Dockerfile, args: {PIP_INDEX_URL: "${PIP_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple/}"}}
+    restart: unless-stopped
+    ports: ["127.0.0.1:8002:8002"]
+    env_file: [.env]
+    depends_on: {dam-migrate: {condition: service_completed_successfully}, minio: {condition: service_healthy}}
     healthcheck: {test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8002/health')\""], interval: 10s, timeout: 5s, retries: 20}
+  dam-worker:
+    build: {context: ., dockerfile: docker/dam/Dockerfile, args: {PIP_INDEX_URL: "${PIP_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple/}"}}
+    restart: unless-stopped
+    command: ["python", "-m", "workers.run_integration_outbox_worker"]
+    env_file: [.env]
+    environment:
+      DAM_WORKER_READINESS_FILE: /tmp/dam-worker-readiness.json
+    depends_on: {dam-api: {condition: service_healthy}}
+    healthcheck: {test: ["CMD-SHELL", "python -c \"import json,time; d=json.load(open('/tmp/dam-worker-readiness.json')); assert d.get('healthy') and time.time()-__import__('datetime').datetime.fromisoformat(d['heartbeat_at']).timestamp() < 30\""], interval: 10s, timeout: 5s, retries: 6}
+  dam-folder-worker:
+    build: {context: ., dockerfile: docker/dam/Dockerfile, args: {PIP_INDEX_URL: "${PIP_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple/}"}}
+    restart: unless-stopped
+    command: ["python", "-m", "workers.process_folder_download_tasks"]
+    env_file: [.env]
+    environment:
+      DAM_FOLDER_WORKER_READINESS_FILE: /tmp/dam-folder-worker-readiness.json
+    depends_on: {dam-api: {condition: service_healthy}, minio: {condition: service_healthy}}
+    healthcheck: {test: ["CMD-SHELL", "python -c \"import json,time; d=json.load(open('/tmp/dam-folder-worker-readiness.json')); assert d.get('healthy') and time.time()-__import__('datetime').datetime.fromisoformat(d['heartbeat_at']).timestamp() < 30\""], interval: 10s, timeout: 5s, retries: 6}
   frontend:
     build: {context: ./frontend, dockerfile: Dockerfile}
-    ports: ["3005:3000"]
+    restart: unless-stopped
+    ports: ["127.0.0.1:3005:3000"]
     environment:
-      NEXT_PUBLIC_CONTENT_API_URL: http://localhost:8001
-      NEXT_PUBLIC_DAM_API_URL: http://localhost:8002
+      NEXT_PUBLIC_CONTENT_API_URL: ""
+      CONTENT_API_INTERNAL_URL: http://content-api:8001
     depends_on: [content-api, dam-api]
     healthcheck: {test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ >/dev/null"], interval: 10s, timeout: 5s, retries: 20}
+  # Certificate bootstrap for the public TLS edge. Idempotent: it leaves an
+  # ACME-issued pair in place and only mints a self-signed one when the volume is
+  # empty, so the edge is never blocked on a certificate that has not been issued
+  # yet. `openssl` is not in the base alpine image, hence the explicit install.
+  edge-certs:
+    image: alpine:3.20
+    restart: "no"
+    environment:
+      EDGE_SELF_SIGNED_HOST: ${EDGE_SELF_SIGNED_HOST:-localhost}
+    command: ["sh", "-c", "apk add --no-cache openssl >/dev/null && sh /init-certs.sh"]
+    volumes:
+      - ./deploy/edge/init-certs.sh:/init-certs.sh:ro
+      - edge-certs:/etc/nginx/certs
+  # Public HTTPS entry for the split topology. Off by default: it only starts when
+  # the `edge` profile is requested, so a dev machine keeps its loopback-only
+  # stack while a deployment asks for exactly this one service.
+  #
+  #   docker compose --profile edge up -d
+  #
+  # Point EDGE_BIND_ADDRESS at the public interface and set APP_URL to the public
+  # https origin on content-api, which is what makes the session cookie `Secure`
+  # (`apps/api/content/app/api/auth.py` derives that flag from APP_URL).
+  edge:
+    image: nginx:1.27-alpine
+    profiles: ["edge"]
+    restart: unless-stopped
+    environment:
+      # Origin clients are sent to after the http -> https redirect. Must include
+      # the port when the edge is not on 443.
+      EDGE_PUBLIC_BASE_URL: ${EDGE_PUBLIC_BASE_URL:-https://localhost}
+    ports:
+      - "${EDGE_BIND_ADDRESS:-127.0.0.1}:${EDGE_HTTP_PORT:-8080}:80"
+      - "${EDGE_BIND_ADDRESS:-127.0.0.1}:${EDGE_HTTPS_PORT:-8443}:443"
+    volumes:
+      - ./deploy/edge/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - edge-certs:/etc/nginx/certs:ro
+      - edge-acme:/var/www/certbot
+    depends_on:
+      edge-certs: {condition: service_completed_successfully}
+      frontend: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --no-check-certificate -O /dev/null https://127.0.0.1/login"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
 volumes:
   postgres-data:
   minio-data:
+  content-worker-profiles:
+  content-worker-artifacts:
+  content-uploads:
+  edge-certs:
+  edge-acme:
