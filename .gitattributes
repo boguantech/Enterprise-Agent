@@ -29,6 +29,12 @@ Dockerfile.* text eol=lf
 *.bat text eol=crlf
 *.cmd text eol=crlf
 
+# Vendored third-party source keeps upstream's bytes. `core.autocrlf=true` on a
+# Windows checkout would rewrite every line of vendor/oransim, so the working
+# tree would stop matching the upstream tree it was copied from and any future
+# re-vendor would diff the whole tree instead of the real change.
+vendor/** text eol=lf
+
 # Binary assets are never converted.
 *.png binary
 *.jpg binary
