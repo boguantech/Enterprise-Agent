@@ -57,6 +57,14 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
     ENVIRONMENT: str = "production"
 
+    # Auth rate limiting (app/libs/rate_limit.py). Configurable because the
+    # acceptance harness signs in as the same seeded account many times per
+    # minute, which legitimately exceeds a production brute-force budget; that
+    # harness must be able to raise the limit explicitly rather than the limit
+    # being hard-coded. Keep the defaults tight on any reachable deployment.
+    AUTH_RATE_LIMIT_MAX_REQUESTS: int = 5
+    AUTH_RATE_LIMIT_WINDOW_SECONDS: int = 60
+
     @property
     def api_docs_enabled(self) -> bool:
         """Interactive/OpenAPI documentation is never exposed in production."""

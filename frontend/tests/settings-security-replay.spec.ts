@@ -41,7 +41,15 @@ test.beforeAll(async ({ browser }) => {
   await page.locator("#login-email").fill(EMAIL);
   await page.locator("#login-password").fill(PASSWORD);
   await page.locator("button[type='submit']").click();
-  await page.waitForFunction(() => window.location.pathname === "/settings", { timeout: 20_000 });
+  // Post-login landing is the first area the account can actually open, which
+  // for a global admin is /content (see firstOpenableArea in lib/route-access.ts).
+  // Asserting /settings here stopped being true when that ordering changed, and
+  // the failure surfaced as a signin timeout rather than as a stale expectation.
+  // Wait on the real contract — the router leaving /login — then go where this
+  // suite needs to be.
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 20_000 });
+  await page.goto(`${BASE}/settings`, { waitUntil: "domcontentloaded" });
+  await page.locator("h1, h2").first().waitFor({ state: "visible", timeout: 20_000 });
   await context.storageState({ path: AUTH_STATE });
   await context.close();
 });
@@ -152,7 +160,7 @@ test("settings CRUD replays through a disposable fixture and leaves safe browser
     expect(desktopSafeProjection).toBeTruthy();
 
     await page.setViewportSize({ width: 390, height: 800 });
-    for (const tab of ["API 凭证", "单场景覆盖", "MCP 接入", "预测设置", "发布配置", "语言与区域"]) {
+    for (const tab of ["API 凭证", "单场景覆盖", "MCP 接入", "预测设置", "发布配置", "本机界面语言"]) {
       await page.getByRole("button", { name: tab }).click();
       await expect(page.getByRole("button", { name: tab })).toBeVisible();
     }
@@ -243,7 +251,7 @@ test("affected settings tabs keep unavailable, failed, and retired states truthf
   const mcpSafe = unsafeLogMarker === null;
   expect(mcpSafe, `unsafe log marker: ${unsafeLogMarker ?? "unknown"}`).toBeTruthy();
 
-  await page.getByRole("button", { name: "语言与区域" }).click();
+  await page.getByRole("button", { name: "本机界面语言" }).click();
   await page.waitForTimeout(500);
   const localeBody = await page.locator("body").innerText();
   const localeSafe = !/ssh |pip install|qianyan reload|publishing-executors/i.test(localeBody);

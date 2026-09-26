@@ -88,6 +88,11 @@ services:
       # FastMCP's DNS-rebinding protection enabled while allowing only this
       # internal service hostname in addition to its localhost defaults.
       MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:-content-api}
+      # Auth brute-force budget, per transport identity and per account.
+      # Defaults to 5/60s in app/config.py; the acceptance harness raises it
+      # because it signs in repeatedly as one seeded account.
+      AUTH_RATE_LIMIT_MAX_REQUESTS: ${AUTH_RATE_LIMIT_MAX_REQUESTS:-5}
+      AUTH_RATE_LIMIT_WINDOW_SECONDS: ${AUTH_RATE_LIMIT_WINDOW_SECONDS:-60}
     depends_on:
       postgres: {condition: service_healthy}
       minio: {condition: service_healthy}

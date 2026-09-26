@@ -38,6 +38,20 @@ MAX_REQUESTS = 5
 WINDOW_SECONDS = 60
 _CLEANUP_PROBABILITY = 0.01  # 1% chance per request to clean up stale entries
 
+
+def _budget() -> tuple[int, int]:
+    """(max_requests, window_seconds) from settings, falling back to the module
+    defaults when settings is unavailable (e.g. a unit test importing only this
+    module). Read per call so an operator can change it without a code edit."""
+    try:
+        from app.config import settings
+    except Exception:  # pragma: no cover - import-time configuration problem
+        return MAX_REQUESTS, WINDOW_SECONDS
+    return (
+        getattr(settings, "AUTH_RATE_LIMIT_MAX_REQUESTS", MAX_REQUESTS) or MAX_REQUESTS,
+        getattr(settings, "AUTH_RATE_LIMIT_WINDOW_SECONDS", WINDOW_SECONDS) or WINDOW_SECONDS,
+    )
+
 # Private/link-local ranges a reverse proxy is expected to sit in. A forwarded
 # header is only believed when the request actually arrived from one of them;
 # otherwise the header is attacker-supplied text and is ignored entirely.
@@ -152,20 +166,21 @@ def check_rate_limit(
     if subject:
         keys.append(f"{route or 'default'}|{subject}")
 
+    max_requests, window_seconds = _budget()
     now = time.monotonic()
-    cutoff = now - WINDOW_SECONDS
+    cutoff = now - window_seconds
 
     with _lock:
         for key in keys:
             timestamps = [t for t in _hits[key] if t > cutoff]
-            if len(timestamps) >= MAX_REQUESTS:
+            if len(timestamps) >= max_requests:
                 # Record the attempt before refusing so a blocked client keeps
                 # its window warm instead of probing for a free slot.
                 _hits[key] = timestamps + [now]
                 raise HTTPException(
                     429,
                     "Too many requests, please try again later",
-                    headers={"Retry-After": str(WINDOW_SECONDS)},
+                    headers={"Retry-After": str(window_seconds)},
                 )
             _hits[key] = timestamps + [now]
 
