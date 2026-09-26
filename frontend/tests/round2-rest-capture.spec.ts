@@ -44,10 +44,14 @@ type Row = {
   trigger: string;
   hits: string[];
   notes: string;
-  identity: string;
-  stack: string;
+  // The callers supply these through shoot(); some rows also carry them directly.
+  identity?: string;
+  stack?: string;
   absence?: boolean;
   injected?: boolean;
+  immediate?: boolean;
+  viewportOnly?: boolean;
+  panelNeverRendered?: boolean;
   measured?: Record<string, unknown>;
 };
 
@@ -241,6 +245,10 @@ async function shoot(
     immediate?: boolean; // for states that self-destruct (BRAND-05 banner, SIM-03)
     viewportOnly?: boolean; // for self-destructing frames: a fullPage capture is slow enough to outlive the timer
     extraHits?: string[];
+    /** Extra hits supplied by the caller. Merged ahead of extraHits; previously
+     *  accepted at five call sites but dropped by shoot(), which silently
+     *  discarded them. */
+    hits?: string[];
   },
 ) {
   if (!opts.immediate) {
@@ -257,7 +265,7 @@ async function shoot(
     axis: opts.axis,
     shot: path.relative(path.resolve(__dirname, "..", ".."), shot).replace(/\\/g, "/"),
     trigger: opts.trigger,
-    hits: [...(opts.extraHits ?? []), ...m.emptyHits, ...m.errorHits],
+    hits: [...(opts.hits ?? []), ...(opts.extraHits ?? []), ...m.emptyHits, ...m.errorHits],
     notes: opts.notes,
     identity: "super-admin",
     stack: "isolated 3105",
@@ -327,7 +335,7 @@ test("PUBLISH-10 超长标题截断", async ({ page }) => {
   await expect(card).toBeVisible({ timeout: 20_000 });
   const h2 = card.locator("h2").first();
   const rendered = ((await h2.textContent()) ?? "").trim();
-  const clamped = await h2.evaluate((el) => getComputedStyle(el).webkitLineClamp || getComputedStyle(el).lineClamp);
+  const clamped = await h2.evaluate((el) => getComputedStyle(el).getPropertyValue("-webkit-line-clamp") || getComputedStyle(el).getPropertyValue("line-clamp"));
   await shoot(page, {
     id: "PUBLISH-10",
     route: "/content/publish",

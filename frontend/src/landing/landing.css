@@ -1,0 +1,596 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Fusion Pixel";
+  src: url("/landing/fonts/fusion-pixel.woff2") format("woff2");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 400;
+}
+
+/* ============================================================================
+   钱言 AI — 二维主题 Token 矩阵 (2D Theme Token Matrix)
+   ----------------------------------------------------------------------------
+   架构契约 (ARCHITECTURAL CONTRACT):
+
+   维度 A — 物理域 (PHYSICAL / GEOMETRY)  → 由 [data-style] 单独驱动
+     --geo-*  圆角、边框粗细、阴影几何、位移量、微交互时长
+     ⚠ 跨明暗完全不变。切换色彩主题时圆角/边框/阴影几何零抖动。
+
+   维度 B — 色彩域 (COLOR)                → 由 [data-style][data-theme] 驱动
+     --background/--foreground/--primary/--border/--ring/--shadow-ink ...
+     命名对齐 shadcn/ui 契约，任何 `shadcn add` 组件自动继承整套矩阵。
+
+   ⚠ 阴影拆分为「几何」与「墨色」两半:
+     几何 (--geo-shadow-*) 属物理域，恒定不变;
+     墨色 (--shadow-ink)   属色彩域，随明暗翻转。
+     否则 sketch 的 rgba(44,44,44) 硬阴影在深色底上将完全不可见。
+
+   ⚠ 双动效尺度 (TWO MOTION SCALES) — 两者互不干扰:
+     宏观入场 = 流体电影感 0.4–0.6s cubic-bezier(.16,1,.3,1)  → Framer Motion
+     微观反馈 = 各 style 原生 150–200ms                        → --geo-micro
+   ========================================================================== */
+
+/* ---------------------------------------------------------------------------
+   维度 A: 物理域 — bento-grid (默认)
+   来源: bento-grid-hard-prompt.md → rounded-2xl / border / shadow-sm|md|lg
+   -------------------------------------------------------------------------- */
+.landing-root,
+html:has(.landing-root)[data-style="bento"] {
+  --geo-radius: 1rem; /* rounded-2xl */
+  --geo-radius-sm: 0.75rem;
+  --geo-radius-lg: 1.25rem;
+  --geo-border: 1px; /* border */
+  --geo-shadow-sm: 0 1px 2px 0;
+  --geo-shadow-md: 0 4px 6px -1px;
+  --geo-shadow-lg: 0 10px 15px -3px;
+  --geo-lift: -0.125rem; /* hover:-translate-y-0.5 */
+  --geo-press: 0.95; /* active:scale-95 */
+  --geo-micro: 200ms; /* transition duration-200 */
+  --geo-stroke: 0; /* 手绘抖动开关: 0 = 关 */
+}
+
+/* 物理域 — fluent-design
+   来源: fluent-design-hard-prompt.md → rounded-md md:rounded-lg / border 1px
+   分层柔和阴影 0_1.6px_3.6px, duration-150, active:scale-[0.99]
+   ⚠ 该 style 明令禁止 border-2/border-4 与 0px 硬阴影 */
+html:has(.landing-root)[data-style="fluent"] {
+  --geo-radius: 0.5rem; /* md:rounded-lg */
+  --geo-radius-sm: 0.375rem; /* rounded-md */
+  --geo-radius-lg: 0.5rem;
+  --geo-border: 1px;
+  --geo-shadow-sm: 0 1.6px 3.6px;
+  --geo-shadow-md: 0 3.2px 7.2px;
+  --geo-shadow-lg: 0 6.4px 14.4px;
+  --geo-lift: 0rem; /* spec: 悬停位移 undefined */
+  --geo-press: 0.99; /* active:scale-[0.99] */
+  --geo-micro: 150ms; /* duration-150 */
+  --geo-stroke: 0;
+}
+
+/* 物理域 — sketch-style
+   来源: sketch-style-hard-prompt.md → rounded-sm / border-2 / 硬 0px 偏移阴影
+   ⚠ 该 style 明令禁止 rounded-xl+ 与 shadow-lg/xl/2xl */
+html:has(.landing-root)[data-style="sketch"] {
+  --geo-radius: 0.125rem; /* rounded-sm */
+  --geo-radius-sm: 0.125rem;
+  --geo-radius-lg: 0.125rem;
+  --geo-border: 2px; /* border-2 */
+  --geo-shadow-sm: 1px 1px 0px;
+  --geo-shadow-md: 2px 2px 0px;
+  --geo-shadow-lg: 3px 3px 0px;
+  --geo-lift: 0rem; /* spec: 悬停位移 undefined, 用 opacity 反馈 */
+  --geo-press: 1; /* active:opacity-80 而非 scale */
+  --geo-micro: 200ms;
+  --geo-stroke: 1; /* 手绘抖动: 1 = 开 */
+}
+
+/* ---------------------------------------------------------------------------
+   维度 B: 色彩域 — 6 个矩阵单元 (3 styles × 2 themes)
+   -------------------------------------------------------------------------- */
+
+/* bento · light (原生) — zinc 色阶 */
+.landing-root,
+html:has(.landing-root)[data-style="bento"][data-theme="light"] {
+  --background: #fafafa;
+  --surface: #ffffff;
+  --surface-2: #f4f4f5;
+  --foreground: #18181b; /* zinc-900 */
+  --muted-foreground: #52525b; /* zinc-600 — WCAG AA */
+  --primary: #2563eb;
+  --primary-foreground: #ffffff;
+  --accent: #e8503a;
+  --border: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --ring: rgb(37 99 235 / 0.35);
+  --shadow-ink: rgb(0 0 0 / 0.1);
+  --shadow-ink-strong: rgb(0 0 0 / 0.14);
+  --glow: rgb(37 99 235 / 0.25);
+  --safe: #16a34a;
+}
+
+/* bento · dark (原生) — spec 自带 dark: 变体 */
+html:has(.landing-root)[data-style="bento"][data-theme="dark"] {
+  --background: #09090b; /* zinc-950 */
+  --surface: #18181b; /* zinc-900 */
+  --surface-2: #27272a; /* zinc-800 */
+  --foreground: #f4f4f5; /* zinc-100 */
+  --muted-foreground: #a1a1aa; /* zinc-400 */
+  --primary: #3b82f6;
+  --primary-foreground: #ffffff;
+  --accent: #f87171;
+  --border: #27272a;
+  --border-strong: #3f3f46;
+  --ring: rgb(59 130 246 / 0.45);
+  --shadow-ink: rgb(0 0 0 / 0.5);
+  --shadow-ink-strong: rgb(0 0 0 / 0.65);
+  --glow: rgb(59 130 246 / 0.3);
+  --safe: #4ade80;
+}
+
+/* fluent · light (原生) — Microsoft #0078d4 / border #e1e1e1 */
+html:has(.landing-root)[data-style="fluent"][data-theme="light"] {
+  --background: #faf9f8;
+  --surface: #ffffff;
+  --surface-2: #f3f2f1;
+  --foreground: #201f1e;
+  --muted-foreground: #52504e;
+  --primary: #0078d4;
+  --primary-foreground: #ffffff;
+  --accent: #d13438;
+  --border: #e1e1e1;
+  --border-strong: #8a8886;
+  --ring: rgb(0 120 212 / 0.4);
+  --shadow-ink: rgb(0 0 0 / 0.13);
+  --shadow-ink-strong: rgb(0 0 0 / 0.18);
+  --glow: rgb(0 120 212 / 0.25);
+  --safe: #107c10;
+}
+
+/* fluent · dark (派生) — 保留 #0078d4 品牌基因, 提亮以满足深底对比度 */
+html:has(.landing-root)[data-style="fluent"][data-theme="dark"] {
+  --background: #1b1a19;
+  --surface: #252423;
+  --surface-2: #323130;
+  --foreground: #f3f2f1;
+  --muted-foreground: #b3b0ad;
+  --primary: #2899f5;
+  --primary-foreground: #06121d;
+  --accent: #f1707b;
+  --border: #3b3a39;
+  --border-strong: #605e5c;
+  --ring: rgb(40 153 245 / 0.5);
+  --shadow-ink: rgb(0 0 0 / 0.45);
+  --shadow-ink-strong: rgb(0 0 0 / 0.6);
+  --glow: rgb(40 153 245 / 0.3);
+  --safe: #54b054;
+}
+
+/* sketch · light (原生) — 纸张色 #f5f0e8 / 铅笔墨 #2c2c2c
+   ⚠ spec 明令禁止纯白背景, 必须用纸张色 */
+html:has(.landing-root)[data-style="sketch"][data-theme="light"] {
+  --background: #faf5ed;
+  --surface: #f5f0e8;
+  --surface-2: #ebe4d8;
+  --foreground: #2c2c2c;
+  --muted-foreground: #5a5550;
+  --primary: #2c2c2c; /* 铅笔风: 主色即墨色 */
+  --primary-foreground: #faf5ed;
+  --accent: #b5452f;
+  --border: #2c2c2c;
+  --border-strong: #2c2c2c;
+  --ring: rgb(44 44 44 / 0.4);
+  --shadow-ink: rgb(44 44 44 / 0.3);
+  --shadow-ink-strong: rgb(44 44 44 / 0.5);
+  --glow: rgb(44 44 44 / 0.2);
+  --safe: #3f6b3f;
+}
+
+/* sketch · dark (派生) — 黑板/炭笔隐喻: 深板 + 白垩笔迹 */
+html:has(.landing-root)[data-style="sketch"][data-theme="dark"] {
+  --background: #1c1b19;
+  --surface: #24231f;
+  --surface-2: #2e2c28;
+  --foreground: #ece5d8; /* 白垩 */
+  --muted-foreground: #b0a89a;
+  --primary: #ece5d8;
+  --primary-foreground: #1c1b19;
+  --accent: #e08a6f;
+  --border: #ece5d8;
+  --border-strong: #ece5d8;
+  --ring: rgb(236 229 216 / 0.4);
+  --shadow-ink: rgb(236 229 216 / 0.22); /* 白垩阴影, 深底可见 */
+  --shadow-ink-strong: rgb(236 229 216 / 0.35);
+  --glow: rgb(236 229 216 / 0.18);
+  --safe: #86bf86;
+}
+
+/* ---------------------------------------------------------------------------
+   Tailwind v4 @theme 映射 — 把变量矩阵暴露为原子类
+   -------------------------------------------------------------------------- */
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-token: var(--border);
+  --color-token-strong: var(--border-strong);
+  --color-safe: var(--safe);
+
+  /* 物理域 → 原子类 (JSX 中只允许用这些, 禁止 rounded-lg / shadow-md) */
+  --radius-token: var(--geo-radius);
+  --radius-token-sm: var(--geo-radius-sm);
+  --radius-token-lg: var(--geo-radius-lg);
+
+  --shadow-token-sm: var(--geo-shadow-sm) var(--shadow-ink);
+  --shadow-token-md: var(--geo-shadow-md) var(--shadow-ink);
+  --shadow-token-lg: var(--geo-shadow-lg) var(--shadow-ink-strong);
+
+  --ease-cinematic: cubic-bezier(0.16, 1, 0.3, 1);
+  --font-sans: var(--font-page-sans);
+  --font-mono: var(--font-page-mono);
+}
+
+/* ---------------------------------------------------------------------------
+   字体变量桥接（自托管改造）
+   --------------------------------------------------------------------------
+   原标题下，--font-figtree / --font-jetbrains / --font-noto-sc / --font-zcool-kuaile
+   由 next/font/google 注入。构建期必须访问 fonts.googleapis.com，而本机代理不稳定
+   （实测 5 次里 2 次成功），next/font 只重试 3 次 ×100ms，会让 next build 随机失败。
+   现改为自托管：public/landing/fonts/*.css 用真实 family 名声明 @font-face，
+   这里把同名变量指向那些 family，下面的 --font-page-* 矩阵无需改动。
+
+   必须是 html:has(.landing-root)（而不是 .landing-root）：--font-page-sans 最终被
+   Tailwind preflight 的 `html{font-family:var(--font-page-sans)}` 消费，变量只有落在
+   <html> 上才生效；若只落在内层 <div>，<html> 取到 undefined，整页回退 UA 默认字体。
+   -------------------------------------------------------------------------- */
+html:has(.landing-root) {
+  --font-figtree: "Figtree";
+  --font-jetbrains: "JetBrains Mono";
+  --font-noto-sc: "Noto Sans SC";
+  --font-zcool-kuaile: "ZCOOL KuaiLe";
+}
+
+/* 字体作为现有全局视觉控制面的第三个独立维度。
+   data-font 只替换字体变量，不改变几何、色彩或排版结构。 */
+.landing-root,
+html:has(.landing-root)[data-font="current"] {
+  --font-page-sans: var(--font-figtree), var(--font-noto-sc), ui-sans-serif,
+    system-ui, sans-serif;
+  --font-page-mono: var(--font-jetbrains), var(--font-noto-sc), ui-monospace,
+    monospace;
+}
+
+html:has(.landing-root)[data-font="fusion"] {
+  --font-page-sans: "Fusion Pixel", var(--font-noto-sc), ui-sans-serif,
+    system-ui, sans-serif;
+  --font-page-mono: "Fusion Pixel", var(--font-noto-sc), ui-sans-serif,
+    system-ui, sans-serif;
+}
+
+html:has(.landing-root)[data-font="noto"] {
+  --font-page-sans: var(--font-noto-sc), ui-sans-serif, system-ui, sans-serif;
+  --font-page-mono: var(--font-noto-sc), ui-sans-serif, system-ui, sans-serif;
+}
+
+html:has(.landing-root)[data-font="zcool"] {
+  --font-page-sans: var(--font-zcool-kuaile), var(--font-noto-sc), ui-sans-serif,
+    system-ui, sans-serif;
+  --font-page-mono: var(--font-zcool-kuaile), var(--font-noto-sc), ui-sans-serif,
+    system-ui, sans-serif;
+}
+
+/* ---------------------------------------------------------------------------
+   自定义原子类 — 承载无法用 @theme 直接表达的物理量
+   -------------------------------------------------------------------------- */
+
+/* 边框粗细: 随 style 切换 1px ↔ 2px */
+@utility border-token {
+  border-width: var(--geo-border);
+  border-style: solid;
+  border-color: var(--border);
+}
+@utility border-b-token {
+  border-bottom-width: var(--geo-border);
+  border-bottom-style: solid;
+  border-color: var(--border);
+}
+@utility border-t-token {
+  border-top-width: var(--geo-border);
+  border-top-style: solid;
+  border-color: var(--border);
+}
+@utility border-l-token {
+  border-left-width: var(--geo-border);
+  border-left-style: solid;
+  border-color: var(--border);
+}
+@utility border-r-token {
+  border-right-width: var(--geo-border);
+  border-right-style: solid;
+  border-color: var(--border);
+}
+
+/* 发光阴影: 依赖 --glow, 需运行时求值故置于 @utility */
+@utility shadow-token-glow {
+  box-shadow: 0 0 0 1px var(--glow), 0 8px 28px var(--glow);
+}
+
+/* 微观交互反馈: 每个 style 的原生 hover/press 物理 */
+@utility interactive-token {
+  transition-property: transform, box-shadow, background-color, border-color,
+    opacity, color;
+  transition-duration: var(--geo-micro);
+  transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
+
+  &:hover {
+    transform: translateY(var(--geo-lift));
+  }
+  &:active {
+    scale: var(--geo-press);
+    /* sketch 的 --geo-press 为 1, 改用 opacity 反馈 (spec: active:opacity-80) */
+    opacity: calc(1 - 0.2 * var(--geo-stroke));
+  }
+}
+
+/* 开关专属过渡 —— 只过渡颜色, 绝不缩放。
+   ⚠ 不能复用 interactive-token: 它的 &:active 会 scale(--geo-press),
+     bento 下是 0.95, 把整枚开关连销子一起压小, 销子的 x 位移随之被缩放,
+     视觉上就是「按下时销子滑位、开关变形」。开关的按下反馈由销子滑动本身
+     承担, 不需要额外缩放。 */
+@utility switch-token {
+  transition-property: background-color, border-color, box-shadow;
+  transition-duration: var(--geo-micro);
+  transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
+}
+
+/* 手绘风专属: 仅 sketch 生效 (--geo-stroke: 1) 的不规则边角抖动 */
+@utility sketch-jitter {
+  border-radius: calc(var(--geo-radius) + var(--geo-stroke) * 0.25rem)
+    calc(var(--geo-radius) + var(--geo-stroke) * 0.05rem)
+    calc(var(--geo-radius) + var(--geo-stroke) * 0.3rem)
+    calc(var(--geo-radius) + var(--geo-stroke) * 0.1rem);
+}
+
+/* ---------------------------------------------------------------------------
+   基础层
+   -------------------------------------------------------------------------- */
+@layer base {
+  .landing-root * {
+    border-color: var(--border);
+  }
+
+  .landing-root {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  .landing-root {
+    background-color: var(--background);
+    color: var(--foreground);
+    isolation: isolate;
+    position: relative;
+    /* 主题切换本身也要电影感缓动 */
+    transition: background-color 0.5s var(--ease-cinematic),
+      color 0.5s var(--ease-cinematic),
+      font-family 0.2s ease-out;
+  }
+
+  /* 同一主题矩阵驱动的背景纹理层：只替换纹理参数，不新增视觉系统。 */
+  html:has(.landing-root) body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    transition: opacity 0.5s var(--ease-cinematic),
+      background-size 0.5s var(--ease-cinematic);
+  }
+
+  html:has(.landing-root)[data-style="bento"] body::before {
+    background-image: radial-gradient(
+      circle at 1px 1px,
+      color-mix(in srgb, var(--primary) 30%, transparent) 1px,
+      transparent 1.35px
+    );
+    background-size: 24px 24px;
+    opacity: 0.12;
+  }
+
+  html:has(.landing-root)[data-style="fluent"] body::before {
+    background-image:
+      linear-gradient(
+        to right,
+        color-mix(in srgb, var(--primary) 24%, transparent) 1px,
+        transparent 1px
+      ),
+      linear-gradient(
+        to bottom,
+        color-mix(in srgb, var(--primary) 24%, transparent) 1px,
+        transparent 1px
+      );
+    background-size: 32px 32px;
+    opacity: 0.09;
+  }
+
+  html:has(.landing-root)[data-style="sketch"] body::before {
+    background-image:
+      repeating-linear-gradient(
+        0deg,
+        transparent 0 3px,
+        color-mix(in srgb, var(--foreground) 16%, transparent) 3px 4px
+      ),
+      repeating-linear-gradient(
+        91deg,
+        transparent 0 23px,
+        color-mix(in srgb, var(--foreground) 10%, transparent) 23px 24px
+      );
+    opacity: 0.08;
+  }
+
+  [data-theme="light"] body::before {
+    opacity: 0.07;
+  }
+
+  /* 焦点可见性: 键盘可达性红线 */
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  .landing-root ::selection {
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+  }
+
+  /* 无障碍红线: prefers-reduced-motion 下过渡瞬时完成 (无补间) */
+  @media (prefers-reduced-motion: reduce) {
+    .landing-root {
+      scroll-behavior: auto;
+    }
+    .landing-root *,
+    .landing-root *::before,
+    .landing-root *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   关键帧 — CSS 驱动的常驻动效 (Pipeline 流光 / Marquee 流转)
+   仅 transform / opacity, 不触发重排
+   -------------------------------------------------------------------------- */
+@keyframes flow-down {
+  0% {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+  15%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+@keyframes marquee-x {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes pulse-node {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@utility animate-flow-down {
+  animation: flow-down 2.6s var(--ease-cinematic) infinite;
+}
+
+@utility animate-marquee {
+  animation: marquee-x 46s linear infinite;
+}
+
+@utility animate-pulse-node {
+  animation: pulse-node 3.2s ease-in-out infinite;
+}
+
+/* Marquee: Hover 暂停流动 (copy.md §8) */
+@utility marquee-host {
+  &:hover [data-marquee-track] {
+    animation-play-state: paused;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   §5 真 3D 微距剥离 (Shallow Depth Layer Peel)
+   ----------------------------------------------------------------------------
+   只倾斜「板材」, 文字层保持 rotate 0 平面直立:
+   中文字形在 rotateX 下会发虚, sketch 的 2px 硬边斜着会出锯齿。
+   薄 / 厚 由侧壁高度直接读出, 不靠文字声明。
+   -------------------------------------------------------------------------- */
+@utility slab-stage {
+  perspective: 1400px;
+  perspective-origin: 50% 40%;
+}
+
+/* 板材的「上表面」—— 绕底边后仰, 向纵深退去。
+   ⚠ transform-origin 必须是 bottom: 绕中心旋转会让面在自身高度内前缩
+   (H → H×cos48° ≈ 0.67H), 整个面缩进内容盒里被不透明正面完全遮住,
+   等于白写。绕底边旋转才会从内容顶边向上探出可见的一条带。 */
+@utility slab-face {
+  transform: rotateX(48deg);
+  transform-origin: bottom center;
+  backface-visibility: hidden;
+}
+
+/* Hero 学习闭环: 一段光沿外侧弧线自交付层爬回引擎。
+   用 stroke-dashoffset 推一节短划走完整条路径 —— 只动 SVG 绘制属性,
+   不触发重排; 也不依赖 offset-path (兼容性有坑)。
+   路径自下而上绘制, dashoffset 递减即为向上行进。 */
+/* 配合 path 上的 pathLength="100": dasharray/offset 一律按 0–100 归一,
+   与路径实际长度解耦, 换尺寸不必重算。 */
+@keyframes dash-flow {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@utility animate-dash-flow {
+  animation: dash-flow 3.6s linear infinite;
+}
+
+/* Hero 学习闭环: 回流光沿右侧竖轨向上爬回引擎 */
+@keyframes flow-up {
+  0% {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  15%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+}
+
+@utility animate-flow-up {
+  animation: flow-up 3.4s var(--ease-cinematic) infinite;
+}
+
+@keyframes glow-breathe {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+@utility animate-glow-breathe {
+  animation: glow-breathe 4.5s ease-in-out infinite;
+}

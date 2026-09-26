@@ -169,6 +169,8 @@ type StreamCapture = {
   stillVisibleAfterShot: boolean;
   panelWindowMs: number | null;
   panelTextLen: number;
+  /** Set on the path where the thinking panel never painted at all. */
+  panelNeverRendered?: boolean;
 };
 
 async function captureThinking(page: Page, id: string, click: () => Promise<void>): Promise<StreamCapture> {

@@ -29,12 +29,15 @@ test("media detail tags are edited and AI tagging status comes from the backend"
   // the workspace the signed session is actually operating in. Read it from
   // inside the page: the session is an HttpOnly cookie, which Playwright's own
   // request context does not carry (it answered 401).
-  const workspaceId = await page.evaluate(async () => {
+  const sessionWorkspaceId = await page.evaluate(async () => {
     const response = await fetch("/api/v1/auth/me", { credentials: "include" });
     if (!response.ok) return null;
     return ((await response.json()) as { workspace_id?: string }).workspace_id ?? null;
   });
-  expect(workspaceId, "session workspace id").toBeTruthy();
+  expect(sessionWorkspaceId, "session workspace id").toBeTruthy();
+  // Narrow to a definite string so the header maps below stay Record<string,string>
+  // (`Headers` rejects a `string | null` index value).
+  const workspaceId: string = sessionWorkspaceId as string;
 
   // The picker's catalog assertion needs a pickable option, and the Golden Seed
   // ships none: the seeded dimensions hold real business values (夏季 / 主视觉 /
