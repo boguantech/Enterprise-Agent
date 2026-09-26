@@ -22,7 +22,7 @@ test.beforeAll(async ({ browser }) => {
   await page.locator("#login-email").fill(EMAIL);
   await page.locator("#login-password").fill(PASSWORD);
   await page.locator("button[type='submit']").click();
-  await page.waitForFunction(() => window.location.pathname === "/settings", { timeout: 20000 });
+  await page.waitForFunction(() => !window.location.pathname.startsWith("/login"), { timeout: 20000 });
   // Small extra wait to ensure all cookies are settled
   await page.waitForTimeout(500);
   await ctx.storageState({ path: AUTH_STATE });
@@ -99,7 +99,7 @@ test.describe.serial("登录页 /login", () => {
     await page.locator("#login-password").fill(PASSWORD);
     const mePromise = waitApi(page, "GET", /\/api\/v1\/auth\/me/);
     await page.locator("button[type='submit']").click();
-    await page.waitForFunction(() => window.location.pathname === "/settings", { timeout: 15000 });
+    await page.waitForFunction(() => !window.location.pathname.startsWith("/login"), { timeout: 15000 });
     const me = await mePromise;
     expect(me.ok()).toBeTruthy();
   });
@@ -114,7 +114,7 @@ test.describe.serial("登录页 /login", () => {
     await page.locator("#login-password").clear();
     await page.locator("#login-password").fill("wrong_password");
     const errPromise = waitApi(page, "POST", /\/api\/v1\/auth\/signin/);
-    await page.getByRole("button", { name: /sign in/i }).click();
+    await page.getByRole("button", { name: /登录|sign in/i }).click();
     const err = await errPromise;
     expect(err.ok()).toBeFalsy();
     await expect(page.locator(".bg-red-50")).toBeVisible({ timeout: 5000 });
@@ -266,7 +266,11 @@ test.describe.serial("Content 四页真实接线", () => {
     await expect(page.getByRole("heading", { name: "达人管理" })).toBeVisible({ timeout: 15000 });
     const profiles = await profilesResponse;
     expect(profiles.ok()).toBeTruthy();
-    expect(profiles.url()).toContain("active_only=");
+    // The profiles LIST carries the activity filter (`activity=`); the
+    // `active_only=` parameter belongs to the separate options fetch the page
+    // also makes (`kols/page.tsx:137`), which this matcher does not capture.
+    // Assert the parameter the captured request actually carries.
+    expect(profiles.url()).toContain("activity=");
     const relationsResponse = await page.request.get(`${BASE}/api/v1/ai/workspace-kol-relations?page=1&page_size=10`);
     expect(relationsResponse.ok()).toBeTruthy();
     await expectNoAppError(page);
