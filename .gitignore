@@ -4,6 +4,8 @@
 
 # 排除后端非 Content 目录（apps/web, apps/other 等本地保留）
 /apps/*
+!/apps/api-dam/
+!/apps/api-dam/**
 !/apps/api/
 /apps/api/*
 !/apps/api/content/
@@ -76,10 +78,20 @@
 !/scripts/
 /scripts/*
 !/scripts/migrate_openlucid_dev_to_content.py
+# Demo-data tooling is a repo deliverable (decision D14 says the seeder pipeline
+# lives in-repo so the dataset is reproducible). Ignoring it would leave the
+# snapshot and media-fetch steps untracked, i.e. exactly the off-repo situation
+# the decision replaced.
+!/scripts/demo-snapshot.ps1
+!/scripts/demo-assets-fetch.ps1
 /tools/
 /skills/
 /seed/
 /golden-secrets/
+# Demo media cache: real CC-licensed images fetched by
+# scripts/demo-assets-fetch.ps1. Kept out of git (size + licence hygiene); the
+# seeder reads it read-only and the snapshot archives it.
+/demo-assets/
 
 # Docker 环境配置
 docker/
@@ -153,6 +165,10 @@ htmlcov/
 .cache/
 /frontend/test-results
 frontend/tests/.auth-state.json
+# Per-spec Playwright storageState dotfiles. Each spec writes one and deletes it
+# in afterAll; this is the backstop so an interrupted run cannot leave a session
+# cookie file eligible for `git add`.
+frontend/tests/.*-auth.json
 *.png
 # Linting / Type checking
 .mypy_cache/
@@ -222,3 +238,16 @@ docs/playbook/统一内容中台-产品能力手册.md
 docs/playbook/钱言AI传媒平台-产品能力手册.md
 /studio-screenshots/
 /oss-audit/
+
+# Local secrets and generated evidence: never committed.
+.env
+.env.local
+
+# Acceptance/audit evidence and runtime scratch. Real evidence lives in
+# openspec change dirs and docs/Content; these are regenerable dumps.
+/docs/audits/
+/artifacts/
+/test-results/
+/.review-base/
+/.commandcode/
+/.worktrees/

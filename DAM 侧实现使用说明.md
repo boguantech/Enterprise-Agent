@@ -285,8 +285,12 @@ X-Content-Signature: v1=39d67a6f114aca02190a86ca6e1ffe872a09d48ffda126eca290d95e
 | D-06 | `GET /api/v1/dam/{workspace_id}/videos`                     | 已存在     | 增加服务鉴权、来源脚本 submission、approved/available 过滤 |
 | D-07 | `GET /api/v1/dam/{workspace_id}/videos/{video_id}`          | 已存在     | 增加服务鉴权和目标字段                                     |
 | D-08 | `GET /api/v1/dam/{workspace_id}/videos/{video_id}/download` | 已存在     | 返回短期 URL、过期时间和资源版本                           |
+| D-05.folders-download | `GET /api/v1/dam/{workspace_id}/media/folders/download-link` | 已存在 | 任意尺寸文件夹创建异步打包任务，见 6.5.1 |
+| D-05.folders-download-task | `GET /api/v1/dam/{workspace_id}/media/folders/download-tasks/{task_id}` | 已存在 | 轮询任务终态并返回短期归档 URL，见 6.5.2 |
 
 浏览器 JWT 行为可以保留；`X-Service-Id=content` 时必须走服务鉴权与服务投影，不要求伪造 DAM 用户 JWT。
+
+> 上述两条 `D-05.folders-*` 为**纯新增端点**，不修改任何既有 payload 形状，故走「兼容字段扩展」路径：`contract_version` 保持 `dam-content.v1`，但必须在 DAM OpenAPI、`dam-proxy` 转发面与合同文档三处同时登记。
 
 ### 6.2 D-01 创建审核任务
 
@@ -485,6 +489,86 @@ DAM 校验：
 - URL TTL 建议 5–10 分钟，最大不得超过 1 小时。
 - URL 不得写入 outbox、普通访问日志、Content Asset 长期字段。
 - `availability != available` 时返回 `409 SOURCE_UNAVAILABLE`。
+
+### 6.5.1 D-05.folders-download 文件夹归档下载（创建）
+
+| 项 | 值 |
+| --- | --- |
+| 路由 | `GET /api/v1/dam/{workspace_id}/media/folders/download-link` |
+| 查询参数 | `folder_name`（必填，单层目录名）、`actor_id`（必填，参与 HMAC 签名） |
+| 鉴权 | Content 服务 HMAC（`X-Service-Id: content`）+ 签名 actor 的 `dam_role >= dam_downloader`。`actor_id` 必须出现在签名原文的 canonical query 中，调用方无法事后替换 actor |
+| 副作用 | 创建一条 `dam.folder_download_tasks` 记录（`status=pending`） |
+
+响应：
+
+```json
+{
+  "data": {
+    "mode": "async",
+    "url": null,
+    "task_id": "3f7c1c1e-4a5f-4a2e-9c2b-0d5a7f0c1b44",
+    "status": "pending",
+    "filename": "photos.zip",
+    "total_files": 128,
+    "total_size": 943718400,
+    "expires_in": null
+  },
+  "meta": {
+    "request_id": "...",
+    "correlation_id": "...",
+    "contract_version": "dam-content.v1"
+  }
+}
+```
+
+要求：
+
+- 响应使用与其他 D-0x 相同的 `{data, meta}` 合同信封（`meta` 含 `request_id` / `correlation_id` / `contract_version`）。
+- **任意尺寸的文件夹都走异步打包**，DAM SHALL NOT 按大小阈值分流到同步 ZIP，SHALL NOT 返回 `503 FOLDER_DOWNLOAD_PROVIDER_UNAVAILABLE`。同步打包既会让大文件夹长期占用 HTTP 请求，也要求一个并不存在的同步打包器。
+- `url` 在创建响应中恒为 `null`：归档尚未生成，调用方须经 6.5.2 轮询取得真实 URL。
+- 文件夹不存在或没有任何可下载文件时返回 `404`。
+- 对象存储未启用（`STORAGE_BACKEND` 非 `s3`/`oss`）时返回 `503 STORAGE_PROVIDER_UNAVAILABLE`，且**不创建任务**。
+- 打包由 `dam-folder-worker` 真实执行：租约领取任务 → `zipfile` 打包 → 上传对象存储 → 落 `zip_storage_key` + `zip_size`。
+
+### 6.5.2 D-05.folders-download-task 文件夹归档下载（轮询）
+
+| 项 | 值 |
+| --- | --- |
+| 路由 | `GET /api/v1/dam/{workspace_id}/media/folders/download-tasks/{task_id}` |
+| 查询参数 | `actor_id`（必填，参与 HMAC 签名） |
+| 鉴权 | 同 6.5.1；此外仅任务发起人或 `dam_admin` 可读取该任务（其余身份 `403`） |
+| 轮询语义 | 建议间隔 5 秒。`pending`/`running` 为非终态，`done`/`failed`/`expired` 为终态 |
+
+响应（同样为 `{data, meta}` 合同信封）：
+
+```json
+{
+  "data": {
+    "id": "3f7c1c1e-4a5f-4a2e-9c2b-0d5a7f0c1b44",
+    "status": "done",
+    "folder_name": "photos",
+    "total_files": 128,
+    "total_size": 943718400,
+    "filename": "photos.zip",
+    "download_url": "https://short-lived.example/...",
+    "expires_in": 86399,
+    "error_message": "",
+    "created_at": "2026-07-28T08:00:00Z"
+  },
+  "meta": {
+    "request_id": "...",
+    "correlation_id": "...",
+    "contract_version": "dam-content.v1"
+  }
+}
+```
+
+要求：
+
+- `status=done` 时才下发 `download_url`（短期 URL，字段语义同 6.5 的要求：不得写入任何长期字段）与 `expires_in`；`zip_storage_key`、`zip_size` 等内部字段**不下发**。
+- `status=failed` 时 `error_message` 携带稳定错误码（如 `FOLDER_DOWNLOAD_FAILED`），调用方据此给用户稳定文案，不得以空 URL 伪装成功。
+- `status=expired` 表示已过期的归档结果：任务在 `done` 且 `expires_at` 已过时被读取会转写为 `expired`，调用方需重新发起 6.5.1。
+- 任务 SHALL NOT 停留在 `pending` 作为终态；worker 不可用时任务保持非终态，由调用方按轮询上限收敛为超时而非伪造成功。
 
 ### 6.6 D-06/D-07 成片列表与详情
 
@@ -808,6 +892,7 @@ pending_review ──▶ approved
 ### 10.1 后端
 
 - [ ] D-01–D-08 已出现在 DAM OpenAPI。
+- [ ] D-05 子章节的两条文件夹归档链路（6.5.1 `media/folders/download-link`、6.5.2 `media/folders/download-tasks/{task_id}`）已出现在 DAM OpenAPI，且 DAM 的 OpenAPI 基线测试覆盖它们。
 - [ ] 浏览器 JWT 与服务 HMAC 两种认证不会互相伪造。
 - [ ] HMAC 签名、current/previous key、nonce、防重放已实现。
 - [ ] Actor 当前 Workspace membership/role 会被重新校验。
@@ -891,7 +976,7 @@ pending_review ──▶ approved
 1. 双方先交换 OpenAPI 和 HMAC 固定测试向量。
 2. DAM 完成 D-01/D-02，Content 完成 C-01，跑审批纯 API 合同测试。
 3. DAM 完成 outbox，验证 Content 停机、恢复、重复回调和 dead letter。
-4. DAM 完成 D-03–D-05 和 lifecycle events，跑素材软引用。
+4. DAM 完成 D-03–D-05 和 lifecycle events，跑素材软引用；其中 D-05 子章节的文件夹归档链路（6.5.1/6.5.2，含 `dam-folder-worker` 真实打包与轮询终态）需单独联调：小文件夹与大文件夹都必须得到同一个异步任务终态，`done` 返回可下载短期 URL。
 5. DAM 完成 C-03/C-04 调用、D-06–D-08，跑成片链。
 6. 双方使用两个真实 Workspace 做越权与删除/失效测试。
 7. 真实 PostgreSQL、OSS、API、worker、frontend 容器联调。
