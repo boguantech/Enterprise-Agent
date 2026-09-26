@@ -76,6 +76,8 @@ class PublishingJobRepository:
         status_bucket: str | None = None,
         q: str | None = None,
         source_platform_id: str | None = None,
+        platform: str | None = None,
+        content_type: str | None = None,
         offset: int = 0,
         limit: int = 50,
     ) -> tuple[list[PublishingJob], int]:
@@ -98,8 +100,27 @@ class PublishingJobRepository:
             base = base.where(source_clause)
             count_base = count_base.where(source_clause)
 
+        platform_clause = _platform_clause(platform)
+        if platform_clause is not None:
+            base = base.where(platform_clause)
+            count_base = count_base.where(platform_clause)
+
+        type_clause = _content_type_clause(content_type)
+        if type_clause is not None:
+            base = base.where(type_clause)
+            count_base = count_base.where(type_clause)
+
         total = (await self.session.execute(count_base)).scalar_one()
-        stmt = base.order_by(PublishingJob.created_at.desc()).offset(offset).limit(limit)
+        # ``created_at`` is not a total order on its own: jobs written in one
+        # batch share the timestamp, and Postgres may then return tied rows in any
+        # physical order, so the same OFFSET/LIMIT request could yield different
+        # rows each call (observed on `/publish/jobs?page=2`: 6 identical requests
+        # returned 2 distinct rows). ``id`` makes paging deterministic.
+        stmt = (
+            base.order_by(PublishingJob.created_at.desc(), PublishingJob.id.desc())
+            .offset(offset)
+            .limit(limit)
+        )
         result = await self.session.execute(stmt)
         return list(result.scalars().all()), total
 
@@ -191,3 +212,40 @@ def _source_platform_clause(source_platform_id: str | None):
     if value == "__none__":
         return PublishingJob.source_platform_id.is_(None)
     return PublishingJob.source_platform_id == value
+
+
+# Mirrors the publish page's inferPlatform(): the job is attributed to the
+# platform its execution actually targeted, then its stored source platform,
+# then the platform frozen into the payload snapshot.
+def _platform_clause(platform: str | None):
+    value = (platform or "").strip()
+    if not value:
+        return None
+    external_platform = PublishingJob.remote_refs["external_execution"]["platform"].astext
+    snapshot_platform = PublishingJob.payload_snapshot["source_platform_id"].astext
+    return or_(
+        external_platform == value,
+        (external_platform.is_(None)) & (PublishingJob.source_platform_id == value),
+        (external_platform.is_(None))
+        & (PublishingJob.source_platform_id.is_(None))
+        & (snapshot_platform == value),
+    )
+
+
+# Mirrors the publish page's getCreationType(): the snapshot's frozen
+# content_type wins, and a script_writer source with no type counts as a script.
+def _content_type_clause(content_type: str | None):
+    value = (content_type or "").strip()
+    if not value:
+        return None
+    snapshot_type = PublishingJob.payload_snapshot["content_type"].astext
+    source_app = PublishingJob.payload_snapshot["source_app"].astext
+    if value == "script":
+        return or_(snapshot_type == "script", (snapshot_type.is_(None)) & (source_app == "script_writer"))
+    if value == "article":
+        return or_(
+            snapshot_type == "article",
+            (snapshot_type.is_(None)) & (source_app.is_distinct_from("script_writer")),
+            (snapshot_type == "") & (source_app.is_distinct_from("script_writer")),
+        )
+    return snapshot_type == value

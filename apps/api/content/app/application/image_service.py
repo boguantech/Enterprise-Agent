@@ -331,8 +331,9 @@ def _build_image_provider_from_mpc(
     chosen_model = (
         model_code
         or creds.get("model")
-        or _default_model_for_provider(mpc.provider)
+        or _default_image_model()
     )
+    _ensure_image_model_compatible(chosen_model)
     return (
         get_image_provider(mpc.provider, creds, model=chosen_model),
         mpc.id,
@@ -348,6 +349,7 @@ def _build_image_provider_from_llm(
 ) -> tuple[ImageProvider, uuid.UUID | None, str, str]:
     """Build a provider instance from an OpenAI LLMConfig (legacy path)."""
     chosen_model = model_code or settings.IMAGE_MODEL
+    _ensure_image_model_compatible(chosen_model)
     return (
         get_image_provider(
             "openai",
@@ -363,20 +365,24 @@ def _build_image_provider_from_llm(
     )
 
 
-def _ensure_image_model_compatible(provider: str, model: str | None) -> None:
-    model_token = (model or "").strip().lower()
-    if not model_token:
+def _ensure_image_model_compatible(model: str | None) -> None:
+    """Fail closed when no image model is configured anywhere.
+
+    Model/provider compatibility belongs to the injected adapter; the service
+    layer only guarantees that a concrete model id reaches it instead of an
+    empty string that the adapter would have to guess about.
+    """
+    if not (model or "").strip():
         raise AppError("IMAGE_MODEL_UNAVAILABLE", "图片模型不可用", 422)
-    # Model/provider compatibility belongs to the injected adapter. The
-    # application layer only requires a non-empty model token.
 
 
-def _default_model_for_provider(provider: str) -> str:
-    """Pick the recommended default when no explicit model_code is set.
+def _default_image_model() -> str:
+    """Deployment-wide image-model fallback when no explicit model is set.
 
-    Mirrors the "first model under each provider" rule the frontend uses
-    when no MediaCapabilityDefault row has been written yet — the registry
-    in setting_service intentionally lists the recommended model first.
+    Per-provider defaults come from the provider row's ``credentials.model``
+    (or the media capability default); this only covers the case where the row
+    declares none. Empty means "not configured" — callers must surface that
+    instead of expecting this layer to invent a model id.
     """
     return settings.IMAGE_MODEL
 
@@ -2252,7 +2258,10 @@ async def derive_article_cover_suggestion(
     )
 
     llm = await style_extractor._get_active_openai_llm(db)
-    if not llm or not decrypt_secret(llm.api_key):
+    if not llm or not decrypt_secret(llm.api_key) or not str(llm.model_name or "").strip():
+        # An incomplete provider (no model name) degrades to the documented
+        # empty suggestion instead of silently calling a model the operator
+        # never selected.
         return fallback
 
     try:
@@ -2276,7 +2285,7 @@ async def derive_article_cover_suggestion(
     )
     try:
         resp = await client.chat.completions.create(
-            model=llm.model_name or "gpt-4o-mini",
+            model=llm.model_name,
             messages=[{"role": "user", "content": prompt}],
             response_format={"type": "json_object"},
             temperature=0.5,

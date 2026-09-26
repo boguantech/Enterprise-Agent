@@ -4,6 +4,7 @@ import json
 import os
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -20,6 +21,7 @@ from app.application.asset_service import AssetService, execute_dam_media_reconc
 from app.config import settings
 from app.models.account_quota_policy import AccountQuotaPolicy
 from app.models.asset import Asset
+from app.models.asset_slice import AssetSlice
 from app.models.inbound_dam_receipt import InboundDamReceipt
 from app.models.task_run import TaskRun
 from app.models.user import User
@@ -47,6 +49,7 @@ async def media_db():
             AccountQuotaPolicy.__table__,
             User.__table__,
             Asset.__table__,
+            AssetSlice.__table__,
             InboundDamReceipt.__table__,
         ):
             await connection.run_sync(table.create)
@@ -188,7 +191,10 @@ async def test_reference_is_soft_idempotent_and_does_not_overwrite_user_tags(med
         )
         assert first.storage_uri is None
         assert first.preview_uri is None
-        assert first.tags_json == {"subject": ["people"], "custom": ["campaign"]}
+        # Content tags DAM references with its own pipeline: the DAM tag
+        # snapshot is never mirrored into the Content tag fact.
+        assert first.tags_json is None
+        assert first.parse_status == "pending"
 
         first.tags_json = {"user": ["edited"]}
         projection = _media(
@@ -443,3 +449,72 @@ async def test_reconciliation_paginates_and_refreshes_only_existing_soft_refs(me
         assert pages == [1, 2]
         assert asset.metadata_json["source"]["resource_version"] == 2
         assert await AssetService(session, storage=None)._find_dam_asset(workspace.id, second.id) is None
+
+
+@pytest.mark.asyncio
+async def test_dam_reference_parse_preserves_the_source_provenance_block(media_db, monkeypatch):
+    """Extracted metadata must not replace the DAM source identity.
+
+    `run_parse` writes ``metadata_json``. For a DAM reference that document also
+    carries the source provenance (identity/version/availability) that
+    short-lived access and lifecycle reconciliation read, so a parse must merge
+    the extracted fields into it instead of overwriting the whole document.
+    """
+    _enable_real(monkeypatch)
+    async with media_db() as session:
+        workspace, user = await _seed_binding(session)
+        projection = _media(workspace.dam_workspace_id)
+
+        class StubClient:
+            async def get_media(self, **_kwargs):
+                return projection
+
+            async def get_media_download(self, **_kwargs):
+                return DamShortLivedAccess(
+                    resource_id=projection.id,
+                    resource_version=projection.resource_version,
+                    url="https://objects.example/media",
+                    expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+                    content_disposition="inline",
+                    mime_type="image/jpeg",
+                )
+
+        monkeypatch.setattr(
+            "app.application.asset_service.get_dam_contract_client",
+            lambda: StubClient(),
+        )
+        async def _fake_stream(_url, dest):
+            with open(dest, "wb") as handle:
+                handle.write(b"probe")
+
+        monkeypatch.setattr("app.application.asset_service._stream_source_to_file", _fake_stream)
+
+        service = AssetService(session, storage=None)
+        asset = await service.reference_dam_media(
+            local_user_id=user.id,
+            local_workspace_id=workspace.id,
+            media_id=projection.id,
+        )
+        await session.commit()
+        source_before = dict(asset.metadata_json["source"])
+
+        extractor = SimpleNamespace(extract=AsyncMock(return_value={"width": 10}))
+        parser = SimpleNamespace(parse=AsyncMock(return_value=[]))
+        service._generate_image_thumbnail = AsyncMock(return_value=None)
+        service._auto_tag = AsyncMock(return_value=None)
+        service.job_repo.latest_by_asset = AsyncMock(
+            return_value=SimpleNamespace(
+                status="pending", started_at=None, finished_at=None, error_msg=None
+            )
+        )
+
+        await service.run_parse(
+            asset.id, extractor, parser, local_user_id=user.id
+        )
+
+        refreshed = await session.get(Asset, asset.id)
+        source_after = refreshed.metadata_json["source"]
+        assert source_after["availability"] == source_before["availability"] == "available"
+        assert source_after["resource_version"] == source_before["resource_version"]
+        assert refreshed.metadata_json["width"] == 10
+        assert refreshed.parse_status == "done"

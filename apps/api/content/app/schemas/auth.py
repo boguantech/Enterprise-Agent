@@ -20,10 +20,14 @@ class MeResponse(BaseModel):
     id: str | None
     email: str | None
     is_active: bool
-    content_role: str | None = None
-    content_enabled: bool = False
+    content_role: str = "none"
+    # Derived, domain-aware Content access: the explicit Content role AND an
+    # enabled Content domain grant for the identity's Workspace. This is the
+    # only field the UI may use to show or hide the Content domain; the retired
+    # ``content_enabled`` column is gone and must not come back.
+    content_access_enabled: bool = False
     # Deprecated compatibility projection for old clients. New authorization
-    # and UI decisions use content_role/content_enabled.
+    # UI decisions use the explicit Content role.
     is_admin: bool = False
     is_global_admin: bool = False
     workspace_id: str | None = None

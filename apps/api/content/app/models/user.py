@@ -21,7 +21,7 @@ class User(BaseModel):
             name="ck_users_dam_binding_verified_actor",
         ),
         CheckConstraint(
-            "content_role IN ('super_admin', 'workspace_admin', 'content_user')",
+            "content_role IN ('none', 'super_admin', 'workspace_admin', 'content_user')",
             name="ck_users_content_role",
         ),
         Index(
@@ -36,23 +36,16 @@ class User(BaseModel):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    content_enabled: Mapped[bool] = mapped_column(
-        Boolean,
-        default=True,
-        server_default="true",
-        nullable=False,
-        index=True,
-    )
     content_role: Mapped[str] = mapped_column(
         String(32),
-        default="content_user",
-        server_default="content_user",
+        default="none",
+        server_default="none",
         nullable=False,
         index=True,
     )
     # Retained only as a database compatibility mirror while old migrations
     # and non-auth consumers are retired. Authorization must use
-    # content_role/content_enabled via app.security_roles.
+    # Runtime authorization uses content_role and workspace grants.
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     workspace_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),

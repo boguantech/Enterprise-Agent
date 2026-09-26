@@ -1900,25 +1900,7 @@ Return JSON only:
         user_text = f"{'Asset metadata' if is_en else '素材元数据'}：\n{json.dumps(asset_metadata, ensure_ascii=False, indent=2)}"
 
         if image_path:
-            # Vision is the only legitimate path when an image is
-            # available. Pre-fix we used to fall back to a text-only
-            # call here when the vision request failed (e.g. user
-            # picked a non-vision model like deepseek-v4-pro for the
-            # vision_llm scene → API 400). That "succeeded" at the
-            # data layer (16 tags written) but the model never saw
-            # the image — it fabricated ``subject`` tags from
-            # filename + metadata + offer context, in direct violation
-            # of the prompt's rule "subject MUST describe only
-            # objects/people/text visibly present in this asset".
-            # The result was hallucinated tags that polluted the KB
-            # with confidence ~0.70 (vs ~0.94 on real vision runs).
-            #
-            # Now: let the vision exception bubble up. ``_auto_tag``'s
-            # caller in asset_service catches it, logs the reason, and
-            # marks the asset done with empty tags. The user sees an
-            # untagged card and immediately knows to switch to a
-            # vision-capable model — far better than silently
-            # poisoning their library.
+            # Visual input never falls back to a text-only call.
             result = await self._chat_vision(system, user_text, image_path, temperature=0.3)
         else:
             # No image to look at (audio asset, or video without a
@@ -1931,17 +1913,20 @@ Return JSON only:
         try:
             return self._parse_json_response(result)
         except (json.JSONDecodeError, ValueError):
-            return {"subject": [], "usage": [], "confidence": 0.0}
+            raise ValueError("VISION_RESPONSE_INVALID")
 
     async def _chat_vision(self, system_prompt: str, user_text: str, image_path: str, temperature: float = 0.8) -> str:
         """Send a chat request with an image (OpenAI vision API format)."""
         import base64
         import mimetypes
 
-        mime, _ = mimetypes.guess_type(image_path)
-        mime = mime or "image/jpeg"
-        with open(image_path, "rb") as f:
-            b64 = base64.b64encode(f.read()).decode()
+        if image_path.startswith("data:image/jpeg;base64,"):
+            image_url = image_path
+        else:
+            mime, _ = mimetypes.guess_type(image_path)
+            with open(image_path, "rb") as f:
+                b64 = base64.b64encode(f.read()).decode()
+            image_url = f"data:{mime or 'image/jpeg'};base64,{b64}"
 
         response = await self.client.chat.completions.create(
             model=self.model,
@@ -1949,7 +1934,7 @@ Return JSON only:
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": [
                     {"type": "text", "text": user_text + "\n\nAnalyze tags based on the image content:"},
-                    {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}},
+                    {"type": "image_url", "image_url": {"url": image_url}},
                 ]},
             ],
             temperature=temperature,

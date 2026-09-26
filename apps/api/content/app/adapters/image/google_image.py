@@ -32,7 +32,7 @@ def register() -> None:
         "google",
         lambda credentials, model: GoogleImageProvider(
             api_key=credentials.get("api_key", ""),
-            model=model or credentials.get("model") or "gemini-3-pro-image-preview",
+            model=model or credentials.get("model") or "",
         ),
     )
 
@@ -65,11 +65,20 @@ class GoogleImageProvider:
 
     provider_name = "google_image"
 
-    def __init__(self, api_key: str, model: str = "gemini-3-pro-image-preview"):
+    def __init__(self, api_key: str, model: str):
         if not api_key:
             raise AppError(
                 "PROVIDER_NOT_CONFIGURED",
                 "Google Gemini image generation requires an API key",
+                400,
+            )
+        # No model name is shipped in code: an unconfigured provider fails
+        # explicitly instead of silently calling a model the operator never
+        # selected (model ids belong to the deployment's provider config).
+        if not str(model or "").strip():
+            raise AppError(
+                "PROVIDER_NOT_CONFIGURED",
+                "Google Gemini image generation requires a configured model",
                 400,
             )
         self._veo = GoogleVeoProvider(api_key=api_key)

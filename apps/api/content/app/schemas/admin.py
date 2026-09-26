@@ -2,10 +2,13 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
 
-ContentRole = Literal["super_admin", "workspace_admin", "content_user"]
+ContentRole = Literal["none", "super_admin", "workspace_admin", "content_user"]
+DAMRole = Literal[
+    "dam_admin", "dam_operator", "dam_editor", "dam_copywriter", "dam_downloader"
+]
 
 
 class AccountCreateRequest(BaseModel):
@@ -14,9 +17,18 @@ class AccountCreateRequest(BaseModel):
     email: EmailStr
     password: str
     workspace_id: str
+    access: Literal["content", "dam", "both"] = "content"
     quota_policy_id: str | None = None
     content_role: ContentRole = "content_user"
-    content_enabled: bool = True
+    # Required for access="dam" (no Content role exists to derive from),
+    # optional for access="both" where it overrides the default mapping.
+    dam_role: DAMRole | None = None
+
+    @model_validator(mode="after")
+    def _require_dam_role_for_dam_access(self) -> "AccountCreateRequest":
+        if self.access == "dam" and self.dam_role is None:
+            raise ValueError("dam_role is required when access is 'dam'")
+        return self
 
 
 class AccountUpdateRequest(BaseModel):
@@ -26,7 +38,6 @@ class AccountUpdateRequest(BaseModel):
     quota_policy_id: str | None = None
     is_active: bool | None = None
     content_role: ContentRole | None = None
-    content_enabled: bool | None = None
 
 
 class AccountResetPasswordRequest(BaseModel):
@@ -38,9 +49,13 @@ class AccountResponse(BaseModel):
     email: str
     is_active: bool
     content_role: ContentRole
-    content_enabled: bool
+    access: Literal["content", "dam", "both"]
     is_global_admin: bool
     dam_binding_status: Literal["unbound", "disabled", "unverified", "verified"]
+    # Concrete DAM role from ``dam.workspace_members``; ``None`` when the account
+    # has no DAM projection (pure Content). Lets the account list show the same
+    # role the server projected instead of only the binding status.
+    dam_role: DAMRole | None = None
     workspace_id: str | None
     quota_policy_id: str | None
 
@@ -91,13 +106,20 @@ class ProviderConfigAdminUpdate(BaseModel):
 
 
 class ProviderConfigAdminResponse(BaseModel):
+    """Provider config as shown on the governance surface.
+
+    Deliberately carries no ``credential_keys``: the credential **key names**
+    (``api_key``/``base_url``) are an implementation detail and must not be
+    sent to a client that can read the endpoint. Only ``has_credentials`` tells
+    an operator whether the provider is configured.
+    """
+
     id: str
     provider_kind: str
     provider_code: str
     label: str
     display_name_internal: str | None
     has_credentials: bool
-    credential_keys: list[str]
     defaults: dict
     is_active: bool
     is_internal_only: bool

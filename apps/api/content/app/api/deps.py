@@ -4,10 +4,10 @@ import uuid
 from fastapi import Depends, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.application.domain_grant_service import content_access_granted
 from app.database import get_db
-from app.config import settings
 from app.models.user import User
-from app.security_roles import can_manage_content_accounts, content_access_enabled, is_super_admin
+from app.security_roles import can_manage_content_accounts, is_super_admin
 
 # Re-export for convenience
 DBSession = Annotated["AsyncSession", Depends(get_db)]
@@ -23,30 +23,8 @@ def pagination_params(
 PaginationDep = Annotated[dict[str, int], Depends(pagination_params)]
 
 
-def _global_admin_emails() -> set[str]:
-    return {
-        item.strip().lower()
-        for item in (settings.CONTENT_GLOBAL_ADMIN_EMAILS or "").split(",")
-        if item.strip()
-    }
-
-
 def is_global_admin_user(user: User | None) -> bool:
     return is_super_admin(user)
-
-
-async def promote_configured_super_admin(db: AsyncSession, user: User) -> User:
-    """Persist the existing deployment allowlist into the explicit role.
-
-    This is a one-way migration bridge, not a runtime `is_admin` fallback.
-    """
-    if user.content_role != "super_admin" and user.email.lower() in _global_admin_emails():
-        user.content_role = "super_admin"
-        user.content_enabled = True
-        user.is_admin = True  # compatibility mirror only
-        await db.commit()
-        await db.refresh(user)
-    return user
 
 
 async def require_admin_user(
@@ -69,7 +47,7 @@ async def require_admin_user(
     user = await db.get(User, user_id)
     if not user or not user.is_active:
         raise HTTPException(status_code=401, detail="Admin sign-in required")
-    if not content_access_enabled(user):
+    if not await content_access_granted(db, user):
         raise HTTPException(status_code=403, detail="Content access is not enabled")
     if not can_manage_content_accounts(user):
         raise HTTPException(status_code=403, detail="Admin privileges required")
@@ -91,7 +69,6 @@ async def require_global_admin_user(
     db: AsyncSession = Depends(get_db),
 ) -> User:
     user = await require_admin_user(request, db)
-    user = await promote_configured_super_admin(db, user)
     if not is_global_admin_user(user):
         raise HTTPException(status_code=403, detail="Global admin privileges required")
     return user

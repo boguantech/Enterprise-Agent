@@ -259,7 +259,19 @@ async def _startup_recovery() -> None:
         # 3. Re-queue assets stuck in pending/processing from a previous run
         async with async_session_factory() as session:
             result = await session.execute(
-                select(Asset.id).where(Asset.parse_status.in_(["pending", "processing"]))
+                select(Asset.id).where(
+                    Asset.parse_status.in_(["pending", "processing"]),
+                    # DAM references need the referencing actor to read their
+                    # source, so they are re-queued by that actor's next
+                    # parse request instead of an actor-less startup pass.
+                    #
+                    # `is_distinct_from`, not `is_not`: `is_not` renders `IS NOT
+                    # $1`, which Postgres rejects for a value comparison (it only
+                    # accepts IS [NOT] NULL/TRUE/FALSE/UNKNOWN). The syntax error
+                    # aborted this whole recovery step on every boot, so stuck
+                    # assets were never re-queued.
+                    Asset.source_domain.is_distinct_from("dam"),
+                )
             )
             stuck_ids = [row[0] for row in result]
 
@@ -412,7 +424,10 @@ ADMIN_WRITE_METHODS: frozenset[str] = frozenset({"POST", "PUT", "PATCH", "DELETE
 # may expose a few harmless utility endpoints before the operator signs in, but
 # tenant data APIs must still require authentication.
 OPEN_ACCESS_ALLOWLIST: tuple[tuple[str, str], ...] = (
-    ("GET", "/api/v1/ai/status"),
+    # ``GET /api/v1/ai/status`` was here until
+    # ``close-content-unwired-surface-gaps`` removed the route itself
+    # (no caller in any surface); keeping the entry would advertise a
+    # path that no longer exists. The other probes below stay.
     ("POST", "/api/v1/ai/extract-text"),
     ("POST", "/api/v1/ai/infer-offer-knowledge"),
     ("POST", "/api/v1/ai/infer-offer-knowledge-stream"),
@@ -452,6 +467,23 @@ def _open_access_allowed(method: str, path: str) -> bool:
     return any(method == m and _path_matches_prefix(path, p) for m, p in OPEN_ACCESS_ALLOWLIST)
 
 
+def _required_domain(path: str) -> str | None:
+    """Which domain a protected path belongs to, or None when domain-neutral.
+
+    ``/api/v1/auth/*`` is the session surface: an identity must be able to read
+    its own session and sign out even when no domain is sold to it, so it carries
+    no domain gate at all. ``/api/v1/dam-proxy/*`` is the DAM domain surface served
+    by Content, so it gates on DAM access — gating it on Content access would lock
+    a DAM-only identity (``content_role='none'``) out of its own domain. Everything
+    else under ``/api/`` is the Content domain.
+    """
+    if path.startswith("/api/v1/auth/"):
+        return None
+    if path.startswith("/api/v1/dam-proxy/"):
+        return "dam"
+    return "content"
+
+
 @_fastapi_app.middleware("http")
 async def auth_middleware(request: Request, call_next):
     path = request.url.path
@@ -481,6 +513,7 @@ async def auth_middleware(request: Request, call_next):
         "/api/v1/feishu-bot/events",
         "/api/v1/publish/callback",
         "/api/v1/integrations/dam/events",
+        "/api/v1/integrations/dam/visual-tags",
         "/health",
     }
     service_projection_path = (
@@ -515,22 +548,26 @@ async def auth_middleware(request: Request, call_next):
             # out behind a dead cookie they can't easily clear.
             pass
         else:
+            from app.application.domain_grant_service import domain_access_granted
             from app.database import async_session_factory
             from app.models.user import User
-            from app.security_roles import content_access_enabled
             from uuid import UUID
 
+            domain = _required_domain(path)
             try:
                 async with async_session_factory() as session:
                     user = await session.get(User, UUID(str(payload["user_id"])))
+                    granted = domain is None or await domain_access_granted(session, user, domain)
             except Exception:
                 user = None
+                granted = False
             if user is None or not user.is_active:
                 response = JSONResponse({"detail": "Not authenticated"}, status_code=401)
                 response.delete_cookie("od_access_token", path="/")
                 return response
-            if not content_access_enabled(user):
-                return JSONResponse({"detail": "Content access is not enabled"}, status_code=403)
+            if not granted:
+                detail = "DAM access is not enabled" if domain == "dam" else "Content access is not enabled"
+                return JSONResponse({"detail": detail}, status_code=403)
             request.state.user_id = payload["user_id"]
             return await call_next(request)
 
@@ -543,16 +580,19 @@ async def auth_middleware(request: Request, call_next):
         # 2a. Try JWT decode first (content user access_token)
         try:
             payload = decode_token(raw_token)
+            from app.application.domain_grant_service import domain_access_granted
             from app.database import async_session_factory
             from app.models.user import User
-            from app.security_roles import content_access_enabled
             from uuid import UUID
 
+            domain = _required_domain(path)
             async with async_session_factory() as session:
                 user = await session.get(User, UUID(str(payload["user_id"])))
-            if user and user.is_active and content_access_enabled(user):
-                request.state.user_id = payload["user_id"]
-                return await call_next(request)
+                if user and user.is_active and (
+                    domain is None or await domain_access_granted(session, user, domain)
+                ):
+                    request.state.user_id = payload["user_id"]
+                    return await call_next(request)
         except Exception:
             pass
 

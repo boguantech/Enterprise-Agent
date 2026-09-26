@@ -142,12 +142,18 @@ async def enqueue_task(
     return task
 
 
-async def enqueue_asset_parse(db: AsyncSession, asset_id: uuid.UUID) -> TaskRun:
+async def enqueue_asset_parse(
+    db: AsyncSession,
+    asset_id: uuid.UUID,
+    *,
+    local_user_id: uuid.UUID | None = None,
+) -> TaskRun:
     return await enqueue_task(
         db,
         task_type="asset.parse",
         entity_type="asset",
         entity_id=asset_id,
+        params={"local_user_id": str(local_user_id)} if local_user_id is not None else None,
         unique_key=f"asset.parse:{asset_id}",
         max_attempts=2,
     )
@@ -433,7 +439,11 @@ async def _handle_asset_parse(session: AsyncSession, task: TaskRun) -> None:
     extractor = LocalMetadataExtractor()
     parser = LocalAssetParser(extractor)
     svc = AssetService(session, LocalStorageAdapter())
-    await svc.run_parse(task.entity_id, extractor, parser)
+    raw_actor = (task.params or {}).get("local_user_id")
+    local_user_id = uuid.UUID(str(raw_actor)) if raw_actor else None
+    await svc.run_parse(
+        task.entity_id, extractor, parser, local_user_id=local_user_id
+    )
 
 
 @register_task_handler("offer.infer_model")

@@ -1,10 +1,11 @@
 import uuid
 
-from fastapi import APIRouter, Depends, Query, HTTPException
+from fastapi import APIRouter, Depends, Query, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import PaginationDep
+from app.application.account_context_service import enforce_request_workspace_id
 from app.application.topic_plan_service import TopicPlanService
 from app.database import get_db
 from app.schemas.common import PaginatedResponse
@@ -20,30 +21,47 @@ class RatingRequest(BaseModel):
 @router.get("", response_model=PaginatedResponse[TopicPlanResponse])
 async def list_topic_plans(
     pagination: PaginationDep,
+    request: Request,
     offer_id: uuid.UUID | None = Query(None),
     strategy_unit_id: uuid.UUID | None = Query(None),
     db: AsyncSession = Depends(get_db),
 ):
+    # Non-admins are pinned to their own Workspace; global admins keep the
+    # existing all-Workspace semantics when no explicit header is supplied.
+    workspace_id = await enforce_request_workspace_id(db, request, None)
     svc = TopicPlanService(db)
-    items, total = await svc.list(offer_id=offer_id, strategy_unit_id=strategy_unit_id, **pagination)
+    items, total = await svc.list(
+        offer_id=offer_id,
+        strategy_unit_id=strategy_unit_id,
+        workspace_id=workspace_id,
+        **pagination,
+    )
     return PaginatedResponse(items=items, total=total, **pagination)
 
 
 @router.get("/{topic_id}", response_model=TopicPlanResponse)
-async def get_topic_plan(topic_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+async def get_topic_plan(
+    topic_id: uuid.UUID, request: Request, db: AsyncSession = Depends(get_db)
+):
     svc = TopicPlanService(db)
-    return await svc.get(topic_id)
+    plan = await svc.get(topic_id)
+    await enforce_request_workspace_id(db, request, plan.workspace_id)
+    return plan
 
 
 @router.patch("/{topic_id}/rating", response_model=TopicPlanResponse)
 async def rate_topic_plan(
     topic_id: uuid.UUID,
     body: RatingRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
 ):
     from app.application.creation_service import CreationService
     from app.infrastructure.topic_plan_repo import TopicPlanRepository
     from app.schemas.creation import CreationCreate
+
+    plan = await TopicPlanService(db).get(topic_id)
+    await enforce_request_workspace_id(db, request, plan.workspace_id)
 
     repo = TopicPlanRepository(db)
     plan = await repo.update_rating(topic_id, body.rating)
@@ -103,6 +121,10 @@ async def rate_topic_plan(
 
 
 @router.delete("/{topic_id}", status_code=204)
-async def delete_topic_plan(topic_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+async def delete_topic_plan(
+    topic_id: uuid.UUID, request: Request, db: AsyncSession = Depends(get_db)
+):
     svc = TopicPlanService(db)
+    plan = await svc.get(topic_id)
+    await enforce_request_workspace_id(db, request, plan.workspace_id)
     await svc.delete(topic_id)

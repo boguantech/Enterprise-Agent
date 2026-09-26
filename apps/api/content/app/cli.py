@@ -91,7 +91,6 @@ async def _import_dam_bindings(
     manifest_path: str,
     *,
     apply: bool,
-    expected_sha256: str | None,
     actor_user_id: uuid.UUID | None,
 ) -> int:
     try:
@@ -107,7 +106,6 @@ async def _import_dam_bindings(
                 session,
                 raw_manifest=raw_manifest,
                 apply=apply,
-                expected_sha256=expected_sha256,
                 actor=actor,
             )
         except DamBindingError as exc:
@@ -316,16 +314,12 @@ def main() -> int:
         "import-dam-bindings",
         help="Strictly validate or atomically apply a content-dam-bindings.v1 manifest.",
         description=(
-            "Defaults to dry-run. --apply additionally requires an out-of-band "
-            "SHA-256 and the UUID of an active configured global-admin account."
+            "Defaults to dry-run. --apply performs one-time ETL into the Content "
+            "binding projection and requires an active configured global-admin account."
         ),
     )
     dib.add_argument("--manifest", required=True, help="Path to the versioned JSON manifest.")
     dib.add_argument("--apply", action="store_true", help="Apply atomically after validation.")
-    dib.add_argument(
-        "--expected-sha256",
-        help="Out-of-band lowercase SHA-256 of the exact manifest bytes.",
-    )
     dib.add_argument(
         "--actor-user-id",
         type=uuid.UUID,
@@ -355,6 +349,21 @@ def main() -> int:
         help="Required authorized legacy memory_entries count; must be 1.",
     )
 
+    # Demo dataset (in-repo, idempotent).  See app/scripts/demo_seed.py and the
+    # D14-D32 decisions in docs/playbook/browser-click-acceptance-human.md.
+    demo = sub.add_parser(
+        "demo-seed",
+        help="Materialise or verify the idempotent demo dataset.",
+        description=(
+            "Deterministic demo data for walkthroughs: enterprise-scoped knowledge "
+            "covering every knowledge_type, offer-scoped selling points, and repair "
+            "of asset binaries that reference files missing from the uploads volume. "
+            "Safe to re-run; every row is keyed by uuid5 so a second run updates "
+            "instead of duplicating."
+        ),
+    )
+    demo.add_argument("command", choices=("build", "verify"))
+
     args = parser.parse_args()
     if args.cmd == "reset-password":
         return asyncio.run(_reset_password(args.email, args.new_password))
@@ -367,7 +376,6 @@ def main() -> int:
             _import_dam_bindings(
                 args.manifest,
                 apply=args.apply,
-                expected_sha256=args.expected_sha256,
                 actor_user_id=args.actor_user_id,
             )
         )
@@ -386,6 +394,16 @@ def main() -> int:
                 expected_legacy_memory_entries=args.expected_legacy_memory_entries,
             )
         )
+    if args.cmd == "demo-seed":
+        from app.scripts import demo_seed
+
+        if args.command == "build":
+            summary = asyncio.run(demo_seed.build())
+            print(json.dumps(summary, ensure_ascii=False, sort_keys=True))
+            return 0
+        report = asyncio.run(demo_seed.verify())
+        print(json.dumps(report, ensure_ascii=False, sort_keys=True))
+        return 0 if report.get("ok") else 1
     return 1
 
 

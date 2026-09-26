@@ -155,6 +155,11 @@ async def reference_dam_media(
         local_workspace_id=workspace_id,
         media_id=data.media_id,
     )
+    if asset.parse_status == "pending":
+        # Content tags DAM references with its own pipeline; a reference that
+        # has not produced tags yet (fresh, or previously failed) is queued
+        # here under the referencing actor's binding.
+        await enqueue_asset_parse(db, asset.id, local_user_id=user.id)
     await db.commit()
     await db.refresh(asset)
     return svc.project_asset(asset)
@@ -464,10 +469,11 @@ async def trigger_parse(
     storage = get_storage()
     svc = AssetService(db, storage)
     await ensure_asset_access(db, request, asset_id)
+    actor = await get_request_user(db, request)
     asset = await svc.prepare_parse(asset_id)
 
     await svc.create_processing_job(asset_id)
-    await enqueue_asset_parse(db, asset_id)
+    await enqueue_asset_parse(db, asset_id, local_user_id=actor.id if actor else None)
     await db.commit()
     await db.refresh(asset)
     return svc.project_asset(asset)

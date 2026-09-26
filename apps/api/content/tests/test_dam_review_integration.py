@@ -63,6 +63,50 @@ async def review_db():
         await engine.dispose()
 
 
+@pytest.mark.asyncio
+async def test_browser_script_proxy_uses_confirmed_real_projection_without_fallback(review_db, monkeypatch):
+    from types import SimpleNamespace
+    from fastapi import HTTPException
+    from app.api import dam_proxy
+
+    async with review_db() as session:
+        workspace, user, creation = await _seed_bound_submission(session)
+        binding = SimpleNamespace(local_workspace_id=workspace.id)
+
+        async def bound(_db, _request):
+            return binding
+
+        monkeypatch.setattr(dam_proxy, "_binding", bound)
+        compat = PublishingJob(
+            workspace_id=workspace.id, creation_id=creation.id,
+            approval_status="confirmed", status="confirmed",
+            payload_snapshot={"content_type": "article", "review_mode": "dam_compatibility_bypass"},
+        )
+        session.add(compat)
+        await session.flush()
+        response = await dam_proxy.list_published_scripts(None, session, 1, 20)
+        assert response["data"] == []
+        assert response["total"] == 0
+        with pytest.raises(HTTPException) as error:
+            await dam_proxy.get_published_script(compat.id, None, session)
+        assert error.value.status_code == 404
+
+        real = PublishingJob(
+            workspace_id=workspace.id, creation_id=creation.id,
+            approval_status="confirmed", status="confirmed", confirmed_at=datetime.now(timezone.utc),
+            snapshot_hash="a" * 64,
+            payload_snapshot={"content_type": "script", "review_mode": "dam_real", "title": "Confirmed script"},
+        )
+        session.add(real)
+        await session.flush()
+        response = await dam_proxy.list_published_scripts(None, session, 1, 20)
+        assert response["total"] == 1
+        assert response["data"][0]["workspace_id"] == str(workspace.dam_workspace_id)
+        assert response["data"][0]["snapshot_hash"] == real.snapshot_hash
+        detail = await dam_proxy.get_published_script(real.id, None, session)
+        assert detail["data"] == response["data"][0]
+
+
 def _enable_real(monkeypatch) -> None:
     monkeypatch.setattr(settings, "DAM_INTEGRATION_MODE", "real")
     monkeypatch.setattr(settings, "DAM_API_BASE", "https://dam.example.test")
@@ -70,6 +114,13 @@ def _enable_real(monkeypatch) -> None:
     monkeypatch.setattr(settings, "DAM_HMAC_CURRENT_SECRET", "current-secret")
     monkeypatch.setattr(settings, "DAM_HMAC_PREVIOUS_KEY_ID", "previous")
     monkeypatch.setattr(settings, "DAM_HMAC_PREVIOUS_SECRET", "previous-secret")
+    # The inbound verifier has its own directional rotation set.  Keep the
+    # fixture explicit so callback and C-03/C-04 tests exercise the same
+    # current/previous contract as production.
+    monkeypatch.setattr(settings, "DAM_SERVICE_HMAC_CURRENT_KEY_ID", "current")
+    monkeypatch.setattr(settings, "DAM_SERVICE_HMAC_CURRENT_SECRET", "current-secret")
+    monkeypatch.setattr(settings, "DAM_SERVICE_HMAC_PREVIOUS_KEY_ID", "previous")
+    monkeypatch.setattr(settings, "DAM_SERVICE_HMAC_PREVIOUS_SECRET", "previous-secret")
     monkeypatch.setattr(settings, "CONTENT_API_EMBEDDED_WORKER", False)
     monkeypatch.setattr(settings, "DAM_CONTRACT_PROBE_VERIFIED", True)
     monkeypatch.setattr(

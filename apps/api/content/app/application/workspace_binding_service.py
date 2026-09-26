@@ -31,7 +31,7 @@ class WorkspaceSplitCandidate:
     user_id: uuid.UUID
     email: str
     is_admin: bool
-    content_enabled: bool
+    content_role: str
     workspace_id: uuid.UUID | None
     created_at_sort_key: str
 
@@ -92,7 +92,7 @@ def plan_single_account_workspace_splits(
         # a workspace_admin and content_user deliberately collaborate in the
         # same Workspace.  This migration bridge is only for non-Content
         # legacy accounts that still require a single-account workspace.
-        if user.content_enabled:
+        if user.content_role != "none":
             continue
         grouped.setdefault(user.workspace_id, []).append(user)
 
@@ -254,7 +254,7 @@ async def ensure_single_account_workspaces(
             user_id=user.id,
             email=user.email,
             is_admin=user.is_admin,
-            content_enabled=user.content_enabled,
+            content_role=user.content_role,
             workspace_id=user.workspace_id,
             created_at_sort_key=user.created_at.isoformat() if user.created_at else "",
         )

@@ -11,6 +11,15 @@ docker/.env.*
 
 uploads/
 .pytest_cache/
+.venv/
+.cache/
+.local/
+.mypy_cache/
+.ruff_cache/
+profiles/
+executor-artifacts/
+*.db
+*.sqlite3
 .pytest*/
 .specstory/
 .claude/

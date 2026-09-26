@@ -66,7 +66,12 @@ class CreationRepository:
             count_base = count_base.where(search_clause)
 
         total = (await self.session.execute(count_base)).scalar_one()
-        stmt = base.offset(offset).limit(limit).order_by(Creation.created_at.desc())
+        # Tiebreaker required: `created_at` collides for rows written in one
+        # batch, and Postgres may then order tied rows arbitrarily, making the
+        # same OFFSET/LIMIT request return different rows across calls.
+        stmt = base.offset(offset).limit(limit).order_by(
+            Creation.created_at.desc(), Creation.id.desc()
+        )
         result = await self.session.execute(stmt)
         return list(result.scalars().all()), total
 

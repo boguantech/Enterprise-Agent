@@ -26,7 +26,12 @@ def test_contract_fixture_freezes_all_content_and_dam_operations() -> None:
     fixture = _fixture()
 
     assert fixture["contract_version"] == "dam-content.v1"
-    assert set(fixture["consumer_operations"]) == {f"D-{index:02d}" for index in range(1, 9)}
+    assert set(fixture["consumer_operations"]) == {
+        *(f"D-{index:02d}" for index in range(1, 9)),
+        "UPLOAD-CREATE",
+        "UPLOAD-GET",
+        "UPLOAD-CONFIRM",
+    }
     assert set(fixture["provider_operations"]) == {f"C-{index:02d}" for index in range(1, 5)}
     assert fixture["provider_operations"]["C-01"] == {
         "method": "POST",

@@ -40,6 +40,7 @@ from app.models.assistant_message import AssistantMessage
 from app.models.strategy_simulation import StrategySimulationReview, StrategyLearningWeight
 from app.models.prediction_snapshot import PredictionSnapshot, PublishingPredictionSnapshot
 from app.models.provider_workspace_authorization import ProviderWorkspaceAuthorization
+from app.models.workspace_domain_grant import WorkspaceDomainGrant
 
 __all__ = [
     "Base",
@@ -89,4 +90,5 @@ __all__ = [
     "PredictionSnapshot",
     "PublishingPredictionSnapshot",
     "ProviderWorkspaceAuthorization",
+    "WorkspaceDomainGrant",
 ]

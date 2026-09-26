@@ -157,7 +157,7 @@ async def _candidate_confirmation_authority(
     # grant takeover access, while real User rows always expose both fields.
     if (
         getattr(actor, "is_active", False)
-        and getattr(actor, "content_enabled", False)
+        and getattr(actor, "content_role", "none") != "none"
         and getattr(actor, "content_role", None) == "workspace_admin"
         and getattr(actor, "workspace_id", None) == job.workspace_id
     ):

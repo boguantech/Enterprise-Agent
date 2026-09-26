@@ -52,15 +52,13 @@ router = APIRouter(prefix="/ai", tags=["ai"])
 _KOL_SEED_PATH = Path("data/seed/kols.json")
 
 
-@router.get("/status")
-async def ai_status(db: AsyncSession = Depends(get_db)):
-    """Check whether a real LLM is configured and ready."""
-    adapter = await get_ai_adapter(db, scene_key="knowledge")
-    ready = not isinstance(adapter, StubAIAdapter)
-    info = {}
-    if isinstance(adapter, OpenAICompatibleAdapter):
-        info = {"provider": adapter.provider, "model": adapter.model}
-    return {"ready": ready, **info}
+# ``GET /api/v1/ai/status`` was removed by
+# ``close-content-unwired-surface-gaps``: no caller in any surface (the
+# ``/settings/llm`` scene probe and ``/health`` cover the same ground).
+#
+# NOTE: ``OPEN_ACCESS_ALLOWLIST`` in ``app/main.py`` carried a matching
+# ``("GET", "/api/v1/ai/status")`` entry; that entry is removed too, so a
+# fresh no-token deployment no longer advertises the path.
 
 
 def _build_offer_data(body: InferOfferKnowledgeRequest) -> dict:
@@ -888,23 +886,14 @@ async def extract_text(
     return ExtractTextResponse(text=text, source=source, filename=filename)
 
 
-@apps_router.post("/script-writer", response_model=ScriptWriterBatchResponse, status_code=201)
-@router.post("/script-writer", response_model=ScriptWriterBatchResponse, status_code=201)
-@apps_router.post("/script-writer/generate", response_model=ScriptWriterBatchResponse, status_code=201)
-@router.post("/script-writer/generate", response_model=ScriptWriterBatchResponse, status_code=201)
-async def script_writer_generate(
-    data: ScriptWriterBatchRequest,
-    request: Request,
-    db: AsyncSession = Depends(get_db),
-):
-    await ensure_offer_access(db, request, data.offer_id)
-    if not data.save_creation:
-        raise HTTPException(status_code=400, detail="A2 batch generation requires save_creation=true")
-    svc = ScriptService(db)
-    try:
-        return await svc.generate_versions(data)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+# The non-streaming batch twins were removed by
+# ``close-content-unwired-surface-gaps``: each was registered under BOTH
+# prefixes (``/apps/script-writer`` and ``/ai/script-writer`` via the
+# ``apps_router`` + ``router`` double decorator) and no surface (frontend,
+# MCP, CLI, tests) called either the non-streaming or the ``/ai`` variant.
+# The streaming twin below stays and is the single remaining batch path.
+# ``ScriptWriterBatchRequest`` / ``ScriptWriterBatchResponse`` /
+# ``ScriptService`` are still used by it, so their imports stay.
 
 
 @apps_router.post("/script-writer/generate-multi/stream")

@@ -58,10 +58,11 @@ def _compile_jsonb_as_json(_type, _compiler, **_kwargs):
 
 
 def _actor(role: str, *, enabled: bool = True):
+    # ``content_enabled`` was folded into ``content_role``: an account that is
+    # not opened for Content is exactly a ``none`` role.
     return SimpleNamespace(
         is_active=True,
-        content_enabled=enabled,
-        content_role=role,
+        content_role=role if enabled else "none",
     )
 
 

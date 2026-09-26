@@ -3,6 +3,22 @@
   "content_api_prefix": "/api/v1",
   "dam_api_prefix": "/api/v1/dam/{workspace_id}",
   "consumer_operations": {
+    "UPLOAD-CREATE": {
+      "method": "POST",
+      "path": "/api/v1/dam/{workspace_id}/upload-tasks",
+      "write": true
+    },
+    "UPLOAD-GET": {
+      "method": "GET",
+      "path": "/api/v1/dam/{workspace_id}/upload-tasks/{task_id}",
+      "write": false,
+      "required_query": ["actor_id"]
+    },
+    "UPLOAD-CONFIRM": {
+      "method": "POST",
+      "path": "/api/v1/dam/{workspace_id}/upload-tasks/{task_id}/confirm",
+      "write": true
+    },
     "D-01": {
       "method": "POST",
       "path": "/api/v1/dam/{workspace_id}/review-tasks",
@@ -11,37 +27,44 @@
     "D-02": {
       "method": "GET",
       "path": "/api/v1/dam/{workspace_id}/review-tasks/{task_id}",
-      "write": false
+      "write": false,
+      "required_query": ["actor_id"]
     },
     "D-03": {
       "method": "GET",
       "path": "/api/v1/dam/{workspace_id}/media",
-      "write": false
+      "write": false,
+      "required_query": ["actor_id"]
     },
     "D-04": {
       "method": "GET",
       "path": "/api/v1/dam/{workspace_id}/media/{media_id}",
-      "write": false
+      "write": false,
+      "required_query": ["actor_id"]
     },
     "D-05": {
       "method": "GET",
       "path": "/api/v1/dam/{workspace_id}/media/{media_id}/download",
-      "write": false
+      "write": false,
+      "required_query": ["actor_id"]
     },
     "D-06": {
       "method": "GET",
       "path": "/api/v1/dam/{workspace_id}/videos",
-      "write": false
+      "write": false,
+      "required_query": ["actor_id"]
     },
     "D-07": {
       "method": "GET",
       "path": "/api/v1/dam/{workspace_id}/videos/{video_id}",
-      "write": false
+      "write": false,
+      "required_query": ["actor_id"]
     },
     "D-08": {
       "method": "GET",
       "path": "/api/v1/dam/{workspace_id}/videos/{video_id}/download",
-      "write": false
+      "write": false,
+      "required_query": ["actor_id"]
     }
   },
   "provider_operations": {
@@ -58,7 +81,8 @@
     "C-03": {
       "method": "GET",
       "path": "/api/v1/publish/jobs/{publishing_job_id}",
-      "write": false
+      "write": false,
+      "required_query": ["actor_id"]
     },
     "C-04": {
       "method": "GET",

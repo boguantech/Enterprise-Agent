@@ -2,7 +2,7 @@ import logging
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,6 +21,7 @@ from app.infrastructure.strategy_unit_link_repo import (
 from app.infrastructure.strategy_unit_repo import StrategyUnitRepository
 from app.apps.kb_qa_styles import STYLE_TEMPLATES
 from app.application.kb_qa_service import KBQAService
+from app.application.account_context_service import ensure_offer_access
 from app.schemas.app import (
     AppDefinitionResponse,
     KBQAAskRequest,
@@ -87,11 +88,13 @@ async def list_llm_options(
 
 @router.get("/topic-studio/context-preview", response_model=TopicStudioContextPreview)
 async def topic_studio_context_preview(
+    request: Request,
     offer_id: uuid.UUID = Query(...),
     strategy_unit_id: uuid.UUID | None = Query(None),
     surface: Literal["topic", "script", "image"] = Query("topic"),
     db: AsyncSession = Depends(get_db),
 ):
+    await ensure_offer_access(db, request, offer_id)
     offer_repo = OfferRepository(db)
     offer = await offer_repo.get_by_id(offer_id)
     if not offer:
@@ -172,6 +175,7 @@ async def topic_studio_context_preview(
 @router.post("/topic-studio/run/stream")
 async def topic_studio_run_stream(
     data: TopicStudioRunRequest,
+    request_context: Request,
     db: AsyncSession = Depends(get_db),
 ):
     """SSE variant of topic-studio/run. Emits ``hotspot``, ``plan``,
@@ -179,9 +183,13 @@ async def topic_studio_run_stream(
     persisted before being streamed, so what the user sees in the
     grid is always real DB rows (page refresh shows them in history).
 
-    The non-streaming endpoint stays available for MCP / programmatic
-    callers that prefer a single JSON response.
+    This is the only exposed topic-studio generation route: the legacy
+    non-streaming twin ``POST /apps/topic-studio/run`` was removed by
+    ``close-content-unwired-surface-gaps`` (no caller in any surface).
+    Programmatic callers use the app-runtime action
+    ``topic_studio.generate`` instead.
     """
+    await ensure_offer_access(db, request_context, data.offer_id)
     svc = TopicPlanService(db)
     request = TopicPlanGenerateRequest(
         offer_id=data.offer_id,
@@ -199,46 +207,6 @@ async def topic_studio_run_stream(
         svc.generate_stream(request),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-    )
-
-
-@router.post("/topic-studio/run", response_model=TopicPlanGenerateResponse, status_code=201)
-async def topic_studio_run(
-    data: TopicStudioRunRequest,
-    db: AsyncSession = Depends(get_db),
-):
-    svc = TopicPlanService(db)
-    request = TopicPlanGenerateRequest(
-        offer_id=data.offer_id,
-        strategy_unit_id=data.strategy_unit_id,
-        count=data.count,
-        language=data.language,
-        channel=data.channel,
-        config_id=data.config_id,
-        model_override=data.model_override,
-        instruction=data.instruction,
-        external_context_text=data.external_context_text,
-        external_context_url=data.external_context_url,
-    )
-    try:
-        plans, thinking, hotspot = await svc.generate(request)
-    except Exception as e:
-        # Extract readable message from upstream LLM errors (e.g. httpx, openai)
-        detail = str(e)
-        resp = getattr(e, "response", None)
-        if resp is not None:
-            try:
-                body = resp.json()
-                detail = body.get("message") or body.get("error") or body.get("detail") or detail
-            except Exception:
-                pass
-        raise HTTPException(status_code=400, detail=detail) from e
-    return TopicPlanGenerateResponse(
-        offer_id=data.offer_id,
-        count=len(plans),
-        plans=plans,
-        thinking=thinking,
-        hotspot=hotspot,
     )
 
 
@@ -260,8 +228,10 @@ async def kb_qa_styles(lang: str = Query("zh", pattern="^(zh|en)$")):
 @router.post("/kb-qa/ask", response_model=KBQAAskResponse)
 async def kb_qa_ask(
     data: KBQAAskRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
 ):
+    await ensure_offer_access(db, request, data.offer_id)
     svc = KBQAService(db)
     return await svc.ask(data)
 
@@ -269,8 +239,10 @@ async def kb_qa_ask(
 @router.post("/kb-qa/ask/stream")
 async def kb_qa_ask_stream(
     data: KBQAAskRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
 ):
+    await ensure_offer_access(db, request, data.offer_id)
     svc = KBQAService(db)
     return StreamingResponse(
         svc.ask_stream(data),
@@ -376,43 +348,26 @@ async def script_writer_list_goals(lang: str = Query("zh", pattern="^(zh|en)$"))
 
 
 # ── Asset Tagging — closed-vocabulary enums ──────────────────
-
-
-@router.get("/asset-tagging/content-forms")
-async def asset_tagging_list_content_forms(lang: str = Query("zh", pattern="^(zh|en)$")):
-    from app.application.content_forms import list_content_forms
-    return [
-        {
-            "id": cf.id,
-            "name": cf.localized_name(lang),
-            "emoji": cf.emoji,
-            "description": cf.localized_description(lang),
-        }
-        for cf in list_content_forms()
-    ]
-
-
-@router.get("/asset-tagging/campaign-types")
-async def asset_tagging_list_campaign_types(lang: str = Query("zh", pattern="^(zh|en)$")):
-    from app.application.campaign_types import list_campaign_types
-    return [
-        {
-            "id": ct.id,
-            "name": ct.localized_name(lang),
-            "emoji": ct.emoji,
-            "description": ct.localized_description(lang),
-        }
-        for ct in list_campaign_types()
-    ]
+#
+# The HTTP routes ``GET /apps/asset-tagging/content-forms`` and
+# ``GET /apps/asset-tagging/campaign-types`` were removed by
+# ``close-content-unwired-surface-gaps`` (zero callers in any surface).
+# The vocabularies themselves are NOT dead: keep
+# ``app.application.content_forms.list_content_forms`` and
+# ``app.application.campaign_types.list_campaign_types`` — they are
+# imported directly by ``app/adapters/prompt_builder.py`` (asset-tagging
+# prompt construction) and by MCP ``get_app_config("asset_tagging")``.
 
 
 @router.post("/script-writer/suggest-topic")
 async def script_writer_suggest_topic(
     data: dict,
+    request: Request,
     db: AsyncSession = Depends(get_db),
 ):
     from app.application.script_writer_service import ScriptWriterService
 
+    await ensure_offer_access(db, request, uuid.UUID(str(data["offer_id"])))
     svc = ScriptWriterService(db)
     try:
         topic = await svc.suggest_topic(
@@ -436,10 +391,12 @@ async def script_writer_suggest_topic(
 @router.post("/script-writer/generate/stream")
 async def script_writer_generate_stream(
     data: ScriptWriterRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
 ):
     from app.application.script_writer_service import ScriptWriterService
 
+    await ensure_offer_access(db, request, data.offer_id)
     svc = ScriptWriterService(db)
     return StreamingResponse(
         svc.generate_stream(data),

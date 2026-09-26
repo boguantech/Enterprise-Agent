@@ -7,6 +7,8 @@ import logging
 import os
 import uuid
 from datetime import datetime, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
@@ -55,25 +57,35 @@ def _dam_media_source_projection(projection: dict) -> dict:
         "etag": str(projection["etag"]),
         "availability": str(projection["availability"]),
         "source_deleted": projection["availability"] == "deleted",
-        "source_tags_snapshot": list(projection.get("tags") or []),
-        "custom_tags_snapshot": list(projection.get("custom_tags") or []),
         "updated_at": projection.get("updated_at"),
     }
 
 
-def _initial_dam_tags(projection: dict) -> dict[str, list[str]]:
-    tags: dict[str, list[str]] = {}
-    for item in projection.get("tags") or []:
-        if not isinstance(item, dict):
-            continue
-        category = str(item.get("dimension_name") or "source").strip() or "source"
-        value = str(item.get("value") or "").strip()
-        if value and value not in tags.setdefault(category, []):
-            tags[category].append(value)
-    custom = [str(item).strip() for item in projection.get("custom_tags") or [] if str(item).strip()]
-    if custom:
-        tags["custom"] = list(dict.fromkeys(custom))
-    return tags
+async def _stream_source_to_file(url: str, dest: Path) -> None:
+    """Fetch a short-lived source URL into ``dest`` within the proxy size bound."""
+    import httpx
+
+    from app.config import settings
+
+    async with httpx.AsyncClient(timeout=60.0, follow_redirects=False) as client:
+        async with client.stream("GET", url) as remote:
+            if remote.status_code != 200:
+                raise DamContractError(
+                    "SOURCE_FILE_UNRETRIEVABLE",
+                    "Source file could not be retrieved",
+                    502,
+                )
+            written = 0
+            with dest.open("wb") as handle:
+                async for chunk in remote.aiter_bytes():
+                    written += len(chunk)
+                    if written > settings.DAM_PROXY_MAX_BYTES:
+                        raise DamContractError(
+                            "SOURCE_FILE_TOO_LARGE",
+                            "Source file exceeds the parse size limit",
+                            413,
+                        )
+                    handle.write(chunk)
 
 
 def _auto_tag_semaphore() -> asyncio.Semaphore:
@@ -218,9 +230,9 @@ class AssetService:
             storage_uri=None,
             preview_uri=None,
             metadata_json={"source": source},
-            parse_status="done",
+            parse_status="pending",
             status="ready",
-            tags_json=_initial_dam_tags(media.model_dump(mode="json")),
+            tags_json=None,
             source_domain="dam",
             source_resource_id=str(media.id),
         )
@@ -283,6 +295,7 @@ class AssetService:
         access = await get_dam_contract_client().get_media_download(
             binding=binding,
             media_id=uuid.UUID(asset.source_resource_id),
+            audience="service",
         )
         if (
             access.resource_id != uuid.UUID(asset.source_resource_id)
@@ -335,8 +348,6 @@ class AssetService:
                 "updated_at": data.get("occurred_at"),
             }
         )
-        if "source_tags_snapshot" in data:
-            source["source_tags_snapshot"] = data["source_tags_snapshot"]
         metadata = dict(asset.metadata_json or {})
         metadata["source"] = source
         asset.metadata_json = metadata
@@ -556,6 +567,8 @@ class AssetService:
         asset_id: uuid.UUID,
         extractor: MetadataExtractor,
         parser: AssetParser,
+        *,
+        local_user_id: uuid.UUID | None = None,
     ) -> Asset:
         """Execute metadata extraction + slice generation for an asset."""
         asset = await self.get(asset_id)
@@ -576,13 +589,37 @@ class AssetService:
         # forces a rollback. Without this, the DB reverts to the old
         # preview_uri but the newly-written file sits on disk forever.
         new_preview_uri: str | None = None
+        # DAM references keep no local bytes: their source is fetched into a
+        # transient directory for this run only and removed in ``finally``.
+        dam_source_dir: TemporaryDirectory | None = None
 
         try:
-            file_path = self.storage.get_absolute_path(asset.storage_uri)
+            if asset.source_domain == "dam":
+                if local_user_id is None:
+                    raise ConflictError(
+                        "Referencing actor is required to read the DAM source"
+                    )
+                dam_source_dir = TemporaryDirectory(prefix="dam_source_")
+                access = await self.get_dam_media_access(
+                    asset, local_user_id=local_user_id
+                )
+                file_path = str(
+                    Path(dam_source_dir.name)
+                    / f"{asset.id}{Path(asset.file_name or '').suffix or '.bin'}"
+                )
+                await _stream_source_to_file(access.url, Path(file_path))
+            else:
+                file_path = self.storage.get_absolute_path(asset.storage_uri)
             mime = asset.mime_type or ""
 
-            # Step 1: extract metadata
+            # Step 1: extract metadata. For a DAM reference the source
+            # provenance block is the asset's identity/version/availability
+            # fact (short-lived access and lifecycle reconciliation read it),
+            # so it is preserved rather than replaced by the extracted fields.
+            dam_source = _asset_source(asset) if asset.source_domain == "dam" else None
             metadata = await extractor.extract(file_path, mime)
+            if dam_source is not None:
+                metadata = {**(metadata or {}), "source": dam_source}
             await self.repo.update(asset, metadata_json=metadata)
 
             # Step 2: generate thumbnail.
@@ -612,9 +649,11 @@ class AssetService:
             # and we'd be pointing at a file we already deleted.
             old_preview_uri = asset.preview_uri
             pending_old_preview_to_delete: str | None = None
-            if mime.startswith("video/"):
+            # DAM references must not copy the source bytes into Content
+            # storage, so a derived preview is never persisted for them.
+            if asset.source_domain != "dam" and mime.startswith("video/"):
                 new_preview_uri = await self._generate_video_thumbnail(asset, file_path)
-            elif mime.startswith("image/"):
+            elif asset.source_domain != "dam" and mime.startswith("image/"):
                 new_preview_uri = await self._generate_image_thumbnail(asset, file_path)
             if new_preview_uri:
                 await self.repo.update(asset, preview_uri=new_preview_uri)
@@ -644,7 +683,11 @@ class AssetService:
                 )
                 await self.session.commit()
                 await asyncio.wait_for(
-                    self._auto_tag(asset, metadata),
+                    self._auto_tag(
+                        asset,
+                        metadata,
+                        image_path=file_path if asset.source_domain == "dam" else None,
+                    ),
                     timeout=AUTO_TAG_TIMEOUT_SECONDS,
                 )
 
@@ -703,8 +746,17 @@ class AssetService:
                 processing_job.error_msg = str(e)[:2000]
                 await self.session.commit()
             raise
+        finally:
+            if dam_source_dir is not None:
+                dam_source_dir.cleanup()
 
-    async def _auto_tag(self, asset: Asset, metadata: dict) -> None:
+    async def _auto_tag(
+        self,
+        asset: Asset,
+        metadata: dict,
+        *,
+        image_path: str | None = None,
+    ) -> None:
         """Use AI (vision LLM preferred) to generate structured tags from asset."""
         from app.adapters.ai import get_ai_adapter, StubAIAdapter
 
@@ -787,11 +839,11 @@ class AssetService:
         # storage_uri for image assets restores prior tagging quality.
         # Videos still use preview_uri because they have no other still
         # frame the model can analyze without expensive sampling.
-        image_path = None
-        if asset.asset_type == "image" and asset.storage_uri:
-            image_path = self.storage.get_absolute_path(asset.storage_uri)
-        elif asset.preview_uri:
-            image_path = self.storage.get_absolute_path(asset.preview_uri)
+        if image_path is None:
+            if asset.asset_type == "image" and asset.storage_uri:
+                image_path = self.storage.get_absolute_path(asset.storage_uri)
+            elif asset.preview_uri:
+                image_path = self.storage.get_absolute_path(asset.preview_uri)
 
         # 4. Call AI
         tag_input = {

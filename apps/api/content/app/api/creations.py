@@ -54,7 +54,14 @@ def _prediction_status_from(creation: Creation, task: TaskRun | None) -> tuple[s
             return "pending", None
         if status in {"running", "processing"}:
             return "running", None
-        return "completed", None
+        if status in {"done", "completed"}:
+            return "completed", None
+        # Legacy/provider-specific projection values must remain observable
+        # without breaking collection serialization. Treat them as a failed
+        # projection and preserve the value only in a safe error message.
+        if status:
+            return "failed", f"prediction_status:{status}"
+        return "failed", "prediction_status:unknown"
     if task is None:
         if getattr(creation, "source_app", None) in {"manual", "content_studio"}:
             return "not_started", None
@@ -76,6 +83,14 @@ def _serialize_creation(
 ) -> CreationResponse:
     structured = _structured_dict(creation.structured_content)
     prediction_status, prediction_error = _prediction_status_from(creation, task)
+    prediction_projection = structured.get("oransim_prediction")
+    if isinstance(prediction_projection, dict) and prediction_projection:
+        prediction_projection = dict(prediction_projection)
+        raw_status = str(prediction_projection.get("status") or "").lower()
+        if raw_status and raw_status not in {"done", "completed", "failed", "error"}:
+            prediction_projection["status"] = "failed"
+            prediction_projection.setdefault("failure_source", "legacy_projection")
+            prediction_projection.setdefault("persona_failure_reason", f"prediction_status:{raw_status}")
     return CreationResponse.model_validate(
         {
             "id": creation.id,
@@ -97,7 +112,7 @@ def _serialize_creation(
             "batch_id": structured.get("batch_id"),
             "review_batch_id": creation.review_batch_id,
             "creative_direction": structured.get("creative_direction"),
-            "oransim_prediction": structured.get("oransim_prediction"),
+            "oransim_prediction": prediction_projection,
             "prediction_status": prediction_status,
             "prediction_error": prediction_error,
         }
@@ -220,7 +235,9 @@ async def list_creations(
             review_clause = Creation.review_batch_id == review_batch_id
             stmt = stmt.where(review_clause)
             count_stmt = count_stmt.where(review_clause)
-        stmt = stmt.order_by(Creation.created_at.asc())
+        # ``created_at`` ties for creations written in the same batch, which made
+        # OFFSET/LIMIT paging non-deterministic; ``id`` is the tiebreaker.
+        stmt = stmt.order_by(Creation.created_at.asc(), Creation.id.asc())
         total = (await db.execute(count_stmt)).scalar_one()
         offset = (pagination["page"] - 1) * pagination["page_size"]
         items = (

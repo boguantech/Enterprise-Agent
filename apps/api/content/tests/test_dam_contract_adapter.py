@@ -35,6 +35,7 @@ from app.schemas.dam_integration import (
     DamReviewSnapshot,
     DamReviewSnapshotPayload,
     DamReviewTaskCreate,
+    DamUploadTaskCreate,
     VerifiedDamRequest,
 )
 
@@ -441,8 +442,14 @@ async def test_d01_through_d08_use_only_the_frozen_paths_and_strict_envelopes() 
         ("GET", f"/api/v1/dam/{workspace_id}/videos/{video_id}"),
         ("GET", f"/api/v1/dam/{workspace_id}/videos/{video_id}/download"),
     ]
-    assert calls[2][2] == "page=1&page_size=20"
-    assert calls[5][2] == "page=1&page_size=20"
+    assert calls[2][2] == f"page=1&page_size=20&actor_id={binding.dam_actor_id}"
+    assert calls[3][2] == f"actor_id={binding.dam_actor_id}"
+    # D-05 carries a signed audience selector: the presigned URL is bound to
+    # the storage endpoint the caller can actually reach (browser vs service).
+    assert calls[4][2] == f"actor_id={binding.dam_actor_id}&audience=browser"
+    assert calls[5][2] == f"page=1&page_size=20&actor_id={binding.dam_actor_id}"
+    assert calls[6][2] == f"actor_id={binding.dam_actor_id}"
+    assert calls[7][2] == f"actor_id={binding.dam_actor_id}"
 
 
 @pytest.mark.asyncio
@@ -491,6 +498,94 @@ async def test_client_uses_exact_d04_path_and_rejects_unknown_response_fields() 
                 media_id=media_id,
             )
     assert invalid.value.code == "CONTRACT_RESPONSE_INVALID"
+
+
+@pytest.mark.asyncio
+async def test_upload_policy_confirm_client_uses_signed_proxy_contract() -> None:
+    workspace_id = uuid4()
+    task_id = uuid4()
+    resource_id = uuid4()
+    binding = _binding(workspace_id)
+    calls: list[tuple[str, str, str | None]] = []
+    created = {
+        "task_id": str(task_id),
+        "status": "pending",
+        "storage_key": "dam/asset.bin",
+        "expire_at": "2026-07-30T00:10:00Z",
+        "upload_url": "https://storage.example.test/bucket",
+        "fields": {
+            "key": "dam/asset.bin",
+            "x-amz-algorithm": "AWS4-HMAC-SHA256",
+        },
+    }
+    detail = {
+        "id": str(task_id),
+        "status": "confirmed",
+        "storage_key": "dam/asset.bin",
+        "original_filename": "asset.bin",
+        "expected_size": 12,
+        "created_at": "2026-07-30T00:00:00Z",
+        "expire_at": "2026-07-30T00:10:00Z",
+        "relative_path": "asset.bin",
+        "media_file_id": str(resource_id),
+        "error_message": "",
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append((request.method, request.url.path, request.headers.get("idempotency-key")))
+        if request.method == "POST" and request.url.path.endswith("/upload-tasks"):
+            return httpx.Response(201, json={"data": created, "meta": _meta()})
+        if request.method == "GET" and request.url.path.endswith(f"/upload-tasks/{task_id}"):
+            return httpx.Response(200, json={"data": detail, "meta": _meta()})
+        if request.method == "POST" and request.url.path.endswith(f"/upload-tasks/{task_id}/confirm"):
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "detail": "ok",
+                        "resource_type": "media",
+                        "resource_id": str(resource_id),
+                    },
+                    "meta": _meta(),
+                },
+            )
+        raise AssertionError(f"unexpected request: {request.method} {request.url.path}")
+
+    request = DamUploadTaskCreate(
+        filename="asset.bin",
+        file_size=12,
+        content_type="application/octet-stream",
+        resource_type="media",
+    )
+    signer = DamHmacSigner(current_key_id="current", current_secret="secret")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        client = DamContractClient(base_url="https://dam.example", signer=signer, http_client=http)
+        policy = await client.create_upload_task(
+            binding=binding,
+            request=request,
+            idempotency_key=f"upload:{task_id}",
+        )
+        uploaded = await client.get_upload_task(binding=binding, task_id=task_id)
+        confirmed = await client.confirm_upload_task(
+            binding=binding,
+            task_id=task_id,
+            idempotency_key=f"upload-confirm:{task_id}",
+        )
+
+    assert policy.task_id == task_id
+    assert policy.upload_url == "https://storage.example.test/bucket"
+    assert policy.fields["key"] == "dam/asset.bin"
+    assert uploaded.media_file_id == resource_id
+    assert confirmed.resource_id == resource_id
+    assert calls == [
+        ("POST", f"/api/v1/dam/{workspace_id}/upload-tasks", f"upload:{task_id}"),
+        ("GET", f"/api/v1/dam/{workspace_id}/upload-tasks/{task_id}", None),
+        (
+            "POST",
+            f"/api/v1/dam/{workspace_id}/upload-tasks/{task_id}/confirm",
+            f"upload-confirm:{task_id}",
+        ),
+    ]
 
 
 @pytest.mark.asyncio
@@ -676,3 +771,130 @@ def test_compose_uses_only_the_canonical_dam_contract_probe_name() -> None:
     assert "DAM_CONTRACT_PROBE_VERIFIED" in env_example
     assert "DAM_CONTRACT_PROBE_OK" not in compose
     assert "DAM_CONTRACT_PROBE_OK" not in env_example
+
+
+@pytest.mark.asyncio
+async def test_folder_archive_client_uses_the_two_d05_paths_and_terminal_states() -> None:
+    """D-05.folders-* create + poll: exact paths, signed actor, terminal readback."""
+    workspace_id = uuid4()
+    binding = _binding(workspace_id)
+    task_id = uuid4()
+    calls: list[tuple[str, str, str]] = []
+    created = {
+        "mode": "async",
+        "url": None,
+        "task_id": str(task_id),
+        "status": "pending",
+        "filename": "photos.zip",
+        "total_files": 3,
+        "total_size": 4096,
+        "expires_in": None,
+    }
+    done = {
+        "id": str(task_id),
+        "status": "done",
+        "folder_name": "photos",
+        "total_files": 3,
+        "total_size": 4096,
+        "filename": "photos.zip",
+        "download_url": "https://objects.example.test/folder.zip",
+        "expires_in": 86399,
+        "error_message": "",
+        "created_at": "2026-07-30T00:00:00Z",
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append((request.method, request.url.path, request.url.query.decode()))
+        if request.url.path.endswith("/media/folders/download-link"):
+            return httpx.Response(200, json={"data": created, "meta": _meta()})
+        if request.url.path.endswith(f"/media/folders/download-tasks/{task_id}"):
+            return httpx.Response(200, json={"data": done, "meta": _meta()})
+        raise AssertionError(f"unexpected request path: {request.url.path}")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        client = DamContractClient(
+            base_url="https://dam.example",
+            signer=DamHmacSigner(current_key_id="current", current_secret="secret"),
+            http_client=http,
+        )
+        link = await client.create_folder_download(binding=binding, folder_name="photos")
+        task = await client.get_folder_download(binding=binding, task_id=task_id)
+
+    assert link.mode == "async"
+    assert link.task_id == task_id
+    assert link.url is None
+    assert task.status == "done"
+    assert task.download_url == "https://objects.example.test/folder.zip"
+    assert task.expires_in == 86399
+    assert [(method, path) for method, path, _query in calls] == [
+        ("GET", f"/api/v1/dam/{workspace_id}/media/folders/download-link"),
+        ("GET", f"/api/v1/dam/{workspace_id}/media/folders/download-tasks/{task_id}"),
+    ]
+    # ``actor_id`` is inside the signed canonical query, so a caller cannot swap
+    # the actor after signing; ``folder_name`` is signed too.
+    assert calls[0][2] == f"actor_id={binding.dam_actor_id}&folder_name=photos"
+    assert calls[1][2] == f"actor_id={binding.dam_actor_id}"
+
+
+@pytest.mark.asyncio
+async def test_folder_archive_poll_refuses_a_response_without_a_terminal_url() -> None:
+    """A ``done`` task without ``download_url`` must not be accepted as success."""
+    workspace_id = uuid4()
+    task_id = uuid4()
+    done_without_url = {
+        "id": str(task_id),
+        "status": "done",
+        "folder_name": "photos",
+        "total_files": 1,
+        "total_size": 10,
+        "filename": "photos.zip",
+        "download_url": None,
+        "expires_in": None,
+        "error_message": "",
+        "created_at": "2026-07-30T00:00:00Z",
+    }
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"data": done_without_url, "meta": _meta()})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        client = DamContractClient(
+            base_url="https://dam.example",
+            signer=DamHmacSigner(current_key_id="current", current_secret="secret"),
+            http_client=http,
+        )
+        task = await client.get_folder_download(binding=_binding(workspace_id), task_id=task_id)
+    assert task.status == "done"
+    assert task.download_url is None
+
+
+@pytest.mark.asyncio
+async def test_folder_archive_task_rejects_unknown_status_values() -> None:
+    workspace_id = uuid4()
+    task_id = uuid4()
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "data": {
+                    "id": str(task_id),
+                    "status": "pretend_done",
+                    "folder_name": "photos",
+                    "total_files": 1,
+                    "total_size": 10,
+                    "created_at": "2026-07-30T00:00:00Z",
+                },
+                "meta": _meta(),
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        client = DamContractClient(
+            base_url="https://dam.example",
+            signer=DamHmacSigner(current_key_id="current", current_secret="secret"),
+            http_client=http,
+        )
+        with pytest.raises(DamContractError) as invalid:
+            await client.get_folder_download(binding=_binding(workspace_id), task_id=task_id)
+    assert invalid.value.code == "CONTRACT_RESPONSE_INVALID"

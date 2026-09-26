@@ -698,7 +698,6 @@ async def test_candidate_confirmation_authority_requires_submitter_or_unavailabl
         id=uuid4(),
         is_active=True,
         is_admin=True,
-        content_enabled=True,
         content_role="workspace_admin",
         workspace_id=workspace_id,
         email="admin@example.com",

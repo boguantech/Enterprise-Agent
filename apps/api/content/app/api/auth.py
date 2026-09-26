@@ -6,8 +6,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_db, is_global_admin_user, promote_configured_super_admin
+from app.api.deps import get_db, is_global_admin_user
 from app.application import auth_service
+from app.application.domain_grant_service import content_access_granted
 from app.config import settings
 from app.libs.jwt_utils import create_access_token, create_reset_token, decode_token, _pwh_snapshot
 from app.libs.url_utils import get_public_base_url
@@ -111,7 +112,7 @@ async def setup(body: SetupRequest, response: Response, db: AsyncSession = Depen
         email=user.email,
         is_active=user.is_active,
         content_role=user.content_role,
-        content_enabled=user.content_enabled,
+        content_access_enabled=await content_access_granted(db, user),
         is_admin=can_manage_content_accounts(user),
         is_global_admin=is_global_admin_user(user),
         workspace_id=str(user.workspace_id) if user.workspace_id else None,
@@ -128,7 +129,6 @@ async def signin(body: SignInRequest, request: Request, response: Response, db: 
         user = await auth_service.authenticate(db, str(body.email), body.password)
     except ValueError as e:
         raise HTTPException(401, str(e))
-    user = await promote_configured_super_admin(db, user)
     token = create_access_token(
         str(user.id),
         user.email,
@@ -142,7 +142,7 @@ async def signin(body: SignInRequest, request: Request, response: Response, db: 
         email=user.email,
         is_active=user.is_active,
         content_role=user.content_role,
-        content_enabled=user.content_enabled,
+        content_access_enabled=await content_access_granted(db, user),
         is_admin=can_manage_content_accounts(user),
         is_global_admin=is_global_admin_user(user),
         workspace_id=str(user.workspace_id) if user.workspace_id else None,
@@ -165,7 +165,7 @@ async def me(request: Request, db: AsyncSession = Depends(get_db)):
     if not uid:
         raise HTTPException(401, "Not authenticated")
     if uid == SENTINEL_API_TOKEN:
-        return MeResponse(id=None, email=None, is_active=True, content_enabled=False)
+        return MeResponse(id=None, email=None, is_active=True, content_role="none")
     if uid == SENTINEL_NO_AUTH:
         # Open-access mode (no MCP tokens minted, no JWT cookie). Treat
         # as NOT authenticated for the purposes of /me — the frontend
@@ -187,15 +187,17 @@ async def me(request: Request, db: AsyncSession = Depends(get_db)):
     user = result.scalar_one_or_none()
     if not user:
         raise HTTPException(401, "User not found")
-    if not user.content_enabled:
-        raise HTTPException(403, "Content access is not enabled")
-    user = await promote_configured_super_admin(db, user)
+    # Domain-neutral session read: an identity whose Content domain is not sold
+    # (``content_role='none'`` or a Workspace without an enabled Content grant)
+    # must still be able to read its own session so it can use the domains that
+    # ARE sold. Content authorization is reported via ``content_access_enabled``
+    # and enforced by the domain gate on the Content endpoints, not here.
     return MeResponse(
         id=str(user.id),
         email=user.email,
         is_active=user.is_active,
         content_role=user.content_role,
-        content_enabled=user.content_enabled,
+        content_access_enabled=await content_access_granted(db, user),
         is_admin=can_manage_content_accounts(user),
         is_global_admin=is_global_admin_user(user),
         workspace_id=str(user.workspace_id) if user.workspace_id else None,

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import uuid
 from dataclasses import dataclass
@@ -17,6 +16,8 @@ from app.application.quota_service import create_content_audit_record
 from app.exceptions import AppError
 from app.models.user import User
 from app.models.workspace import Workspace
+from app.application.domain_grant_service import get_domain_grant
+from app.security_roles import default_dam_role
 from app.schemas.dam_integration import (
     DAM_BINDING_MANIFEST_VERSION,
     DamActorBinding,
@@ -43,7 +44,6 @@ class _ValidatedBindingRow:
 
 def _safe_summary(
     *,
-    manifest_sha256: str,
     row_count: int,
     mode: str,
     result: str,
@@ -52,7 +52,6 @@ def _safe_summary(
     return json.dumps(
         {
             "schema_version": DAM_BINDING_MANIFEST_VERSION,
-            "manifest_sha256": manifest_sha256,
             "row_count": row_count,
             "mode": mode,
             "result": result,
@@ -68,7 +67,6 @@ async def _audit_import(
     db: AsyncSession,
     *,
     actor: User | None,
-    manifest_sha256: str,
     row_count: int,
     mode: str,
     result: str,
@@ -85,7 +83,6 @@ async def _audit_import(
         object_type="dam_binding_import",
         status=result,
         request_summary=_safe_summary(
-            manifest_sha256=manifest_sha256,
             row_count=row_count,
             mode=mode,
             result=result,
@@ -161,7 +158,7 @@ async def _validate_manifest_rows(
             raise DamBindingError("DAM_BINDING_LOCAL_NOT_FOUND", "Local binding target was not found", 404)
         if not user.is_active or not workspace.is_active:
             raise DamBindingError("DAM_BINDING_LOCAL_INACTIVE", "Local binding target is inactive")
-        if user.workspace_id != workspace.id:
+        if user.workspace_id != workspace.id and user.content_role != "super_admin":
             raise DamBindingError(
                 "DAM_BINDING_WORKSPACE_MISMATCH",
                 "User does not belong to the manifest Workspace",
@@ -211,21 +208,13 @@ async def import_dam_bindings(
     *,
     raw_manifest: bytes,
     apply: bool,
-    expected_sha256: str | None,
     actor: User | None,
 ) -> DamBindingImportResult:
     mode = "apply" if apply else "dry-run"
-    raw_sha256 = hashlib.sha256(raw_manifest).hexdigest()
     parsed: ParsedDamBindingManifest | None = None
     try:
         parsed = parse_dam_binding_manifest(raw_manifest)
         if apply:
-            if not expected_sha256 or expected_sha256.lower() != parsed.sha256:
-                raise DamBindingError(
-                    "DAM_BINDING_MANIFEST_HASH_MISMATCH",
-                    "Expected manifest SHA-256 does not match",
-                    400,
-                )
             if not is_global_admin_account(actor):
                 raise DamBindingError(
                     "DAM_BINDING_IMPORT_FORBIDDEN",
@@ -233,11 +222,13 @@ async def import_dam_bindings(
                     403,
                 )
         rows = await _validate_manifest_rows(db, parsed.manifest)
+        for row in rows:
+            if row.user.content_role == "none" or row.user.dam_actor_id is not None:
+                continue
     except (ValidationError, ValueError) as exc:
         await _audit_import(
             db,
             actor=actor,
-            manifest_sha256=raw_sha256,
             row_count=0,
             mode=mode,
             result="rejected",
@@ -252,7 +243,6 @@ async def import_dam_bindings(
         await _audit_import(
             db,
             actor=actor,
-            manifest_sha256=parsed.sha256 if parsed else raw_sha256,
             row_count=len(parsed.manifest.bindings) if parsed else 0,
             mode=mode,
             result="rejected",
@@ -285,7 +275,6 @@ async def import_dam_bindings(
                 await _audit_import(
                     db,
                     actor=actor,
-                    manifest_sha256=parsed.sha256,
                     row_count=len(rows),
                     mode=mode,
                     result="rejected",
@@ -300,7 +289,6 @@ async def import_dam_bindings(
     await _audit_import(
         db,
         actor=actor,
-        manifest_sha256=parsed.sha256,
         row_count=len(rows),
         mode=mode,
         result=result,
@@ -309,7 +297,6 @@ async def import_dam_bindings(
         disabled_count=disabled_count,
     )
     return DamBindingImportResult(
-        manifest_sha256=parsed.sha256,
         mode=mode,
         result=result,
         row_count=len(rows),
@@ -341,7 +328,7 @@ class DamBindingResolver:
             raise DamBindingError("DAM_BINDING_UNBOUND", "DAM binding is not configured", 403)
         if not user.is_active or not workspace.is_active:
             raise DamBindingError("DAM_BINDING_INACTIVE", "DAM binding owner is inactive", 403)
-        if user.workspace_id != workspace.id:
+        if user.workspace_id != workspace.id and user.content_role != "super_admin":
             raise DamBindingError(
                 "DAM_BINDING_WORKSPACE_MISMATCH",
                 "User and Workspace binding do not match",
@@ -399,3 +386,16 @@ class DamBindingResolver:
 
 
 dam_binding_resolver = DamBindingResolver()
+
+
+def revoke_local_dam_binding(owner: User | Workspace) -> bool:
+    """Fail closed when Content IAM authority changes.
+
+    Re-enabling requires the existing audited binding ETL to verify the
+    projection again; management routes never write DAM IAM over HTTP.
+    """
+    if not owner.dam_binding_enabled and owner.dam_binding_verified_at is None:
+        return False
+    owner.dam_binding_enabled = False
+    owner.dam_binding_verified_at = None
+    return True

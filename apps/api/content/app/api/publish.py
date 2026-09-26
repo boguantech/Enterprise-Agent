@@ -436,6 +436,7 @@ async def list_publish_jobs(
     status_bucket: str | None = Query(None),
     q: str | None = Query(None),
     source_platform_id: str | None = Query(None),
+    platform: str | None = Query(None),
     content_type: str | None = Query(None),
     approval_status: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
@@ -507,6 +508,8 @@ async def list_publish_jobs(
         status_bucket=status_bucket,
         q=q,
         source_platform_id=source_platform_id,
+        platform=platform,
+        content_type=content_type,
         page=pagination["page"],
         page_size=pagination["page_size"],
     )
@@ -861,7 +864,12 @@ async def list_publishing_jobs_for_dam(
         PublishingJob.approval_status == "confirmed",
     )
 
-    query = query.order_by(PublishingJob.created_at.desc())
+    # ``created_at`` alone is not a total order: jobs created within the same
+    # batch share a timestamp, and Postgres is then free to return tied rows in
+    # any physical order -- so the same page-2 URL could yield different rows on
+    # successive calls (observed: 6 identical requests returned 2 distinct rows).
+    # ``id`` is the tiebreaker that makes OFFSET/LIMIT paging deterministic.
+    query = query.order_by(PublishingJob.created_at.desc(), PublishingJob.id.desc())
 
     count_query = select(PublishingJob).where(
         PublishingJob.workspace_id == workspace_id,

@@ -19,10 +19,64 @@ from app.schemas.dam_integration import (
     DamLifecycleEventRequest,
     DamLifecycleEventResponse,
     DamResponseMeta,
+    DamVisualTagRequest,
+    DamVisualTagData,
+    DamSingleResponse,
 )
 
 
 router = APIRouter(prefix="/integrations/dam", tags=["dam-integrations"])
+
+
+@router.post("/visual-tags", response_model=DamSingleResponse[DamVisualTagData])
+async def execute_dam_visual_tags(data: DamVisualTagRequest, request: Request, db: AsyncSession = Depends(get_db)):
+    from app.models.user import User
+    from app.application.dam_identity_service import dam_binding_resolver
+    from app.application.setting_service import resolve_asset_vision_config
+    from app.adapters.ai import OpenAICompatibleAdapter, _fix_docker_url
+    import asyncio
+
+    verified = DamHmacSigner.inbound_from_settings().verify(
+        headers=request.headers, method=request.method, path=request.url.path,
+        query_items=list(request.query_params.multi_items()), raw_body=await request.body(),
+    )
+    await DamInboundReceiptService().reserve_nonce(db, verified=verified)
+    workspace = await _resolve_dam_workspace(db, data.workspace_id)
+    user = (await db.execute(select(User).where(User.dam_actor_id == data.actor_id))).scalar_one_or_none()
+    if user is None or user.content_role == "none":
+        raise HTTPException(403, "ACTOR_NOT_AUTHORIZED")
+    await dam_binding_resolver.resolve(db, local_user_id=user.id, local_workspace_id=workspace.id,
+                                      observed_dam_actor_id=data.actor_id, observed_dam_workspace_id=data.workspace_id)
+    config = await resolve_asset_vision_config(db, workspace.id)
+    await db.commit()  # Release the authorization/nonce transaction before provider I/O.
+    adapter = OpenAICompatibleAdapter(api_key=config.api_key, base_url=_fix_docker_url(config.base_url),
+                                     model=config.model_name, provider=config.provider, config_id=str(config.id))
+    try:
+        async with asyncio.timeout(90):
+            result = await adapter.extract_asset_tags({"asset_type": "image"}, image_path=data.image)
+        tags = result.get("subject")
+        if not isinstance(tags, list) or any(not isinstance(tag, str) or not tag.strip() for tag in tags):
+            raise ValueError("invalid visual tags")
+        output = DamVisualTagData(tags=list(dict.fromkeys(tag.strip() for tag in tags))[:10], config_id=config.id)
+    except Exception as exc:
+        raise HTTPException(503, "VISION_EXECUTION_FAILED") from exc
+    finally:
+        await adapter.client.close()
+    # Return the response MODEL, never a pre-``model_dump(mode="json")`` dict.
+    # ``DamSingleResponse``/``DamResponseMeta`` inherit ``DamContractModel``
+    # (``strict=True``), so FastAPI re-validates the return value against the
+    # declared response model. A json-dumped meta carries ``request_id`` /
+    # ``correlation_id`` as *strings*, which fail strict ``UUID`` validation and
+    # turn every successful vision call into a ResponseValidationError -> HTTP
+    # 500 (recorded DAM-side as ``CONTENT_VISION_HTTP_500``).
+    return DamSingleResponse[DamVisualTagData](
+        data=output,
+        meta=DamResponseMeta(
+            request_id=uuid.uuid4(),
+            correlation_id=verified.correlation_id,
+            contract_version="dam-content.v1",
+        ),
+    )
 
 
 async def _resolve_dam_workspace(

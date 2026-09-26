@@ -1,9 +1,6 @@
 from __future__ import annotations
 
 import logging
-import uuid
-from datetime import datetime
-from app.adapters.dam_iam_client import DamIAMClient
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,28 +8,45 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.libs.password import hash_password, validate_password, verify_password
 from app.models.workspace import Workspace
 from app.models.user import User
+from app.application.dam_projection_service import resolve_dam_role, sync_dam_projection
+from app.application.domain_grant_service import get_domain_grant, upsert_domain_grant
 
 logger = logging.getLogger(__name__)
 
 
+async def _sync_user_to_dam(
+    db: AsyncSession, user: User, *, dam_role: str | None = None, dam_access: bool = True
+) -> None:
+    """Project the identity into the DAM schema when the workspace sells DAM.
 
-async def _sync_user_to_dam(user: User) -> None:
+    Content owns the projection, so it is written synchronously here rather than
+    through the DAM IAM write route (which answers 409) or an offline ETL.
+
+    ``dam_access=False`` is the ``access='content'`` boundary: the identity holds
+    a Content role but was never granted the DAM domain, so it must produce no
+    DAM rows at all.  Without this the default ``content_role -> dam_role``
+    mapping would project a pure-Content account into ``dam.users`` and
+    ``dam.workspace_members``, and the pure-Content boundary would only be
+    expressible by the Golden Seed's email special case.
+    """
+    if not dam_access:
+        return
     if not user.workspace_id:
         return
-    try:
-        data = await DamIAMClient().create_actor(
-            content_user_id=user.id,
-            email=user.email,
-            workspace_id=user.workspace_id,
-            content_role=user.content_role,
-        )
-        actor_id = data.get("actor_id")
-        if actor_id:
-            user.dam_actor_id = uuid.UUID(str(actor_id))
-            user.dam_binding_enabled = True
-            user.dam_binding_verified_at = datetime.utcnow()
-    except Exception as exc:
-        logger.warning("DAM IAM sync failed", extra={"user_id": str(user.id), "error": str(exc)})
+    workspace = await db.get(Workspace, user.workspace_id)
+    if workspace is None:
+        return
+    grant = await get_domain_grant(db, workspace.id, "dam")
+    if grant is None or not grant.enabled:
+        return
+    resolved = resolve_dam_role(
+        user.content_role, explicit=dam_role, role_overrides=grant.role_overrides
+    )
+    if resolved is None:
+        return
+    await sync_dam_projection(db, user=user, workspace=workspace, dam_role=resolved)
+
+
 async def needs_setup(db: AsyncSession) -> bool:
     result = await db.execute(select(func.count()).select_from(User))
     return result.scalar() == 0
@@ -49,12 +63,21 @@ async def create_admin(db: AsyncSession, email: str, password: str) -> User:
         hashed_password=hash_password(password),
         is_admin=True,
         content_role="super_admin",
-        content_enabled=True,
         workspace_id=workspace.id,
     )
     db.add(user)
     await db.flush()
-    await _sync_user_to_dam(user)
+    # An empty installation has no seeded grants, and every Content surface --
+    # including `/admin/workspaces/{id}/domain-grants`, the only route that can
+    # sell a domain -- fails closed for a Workspace that does not sell Content
+    # (`domain_grant_service.content_access_granted`). Without this row the first
+    # administrator could never open the console that sells it, so first-run
+    # setup sells Content for the Workspace it creates. DAM stays unsold: binding
+    # it requires a verified projection and remains a separate step.
+    await upsert_domain_grant(
+        db, workspace_id=workspace.id, domain="content", enabled=True, actor_id=user.id
+    )
+    await _sync_user_to_dam(db, user)
     await db.commit()
     await db.refresh(user)
     return user
@@ -68,7 +91,8 @@ async def create_managed_account(
     workspace_id,
     quota_policy_id=None,
     content_role: str = "content_user",
-    content_enabled: bool = True,
+    dam_role: str | None = None,
+    dam_access: bool = True,
 ) -> User:
     if not validate_password(password):
         raise ValueError("Password must be at least 8 characters and contain both letters and numbers")
@@ -83,13 +107,12 @@ async def create_managed_account(
         hashed_password=hash_password(password),
         is_admin=content_role in {"super_admin", "workspace_admin"},
         content_role=content_role,
-        content_enabled=content_enabled,
         workspace_id=workspace.id,
         quota_policy_id=quota_policy_id,
     )
     db.add(user)
     await db.flush()
-    await _sync_user_to_dam(user)
+    await _sync_user_to_dam(db, user, dam_role=dam_role, dam_access=dam_access)
     await db.commit()
     await db.refresh(user)
     return user
@@ -102,8 +125,9 @@ async def authenticate(db: AsyncSession, email: str, password: str) -> User:
         raise ValueError("Incorrect email or password")
     if not user.is_active:
         raise ValueError("Account has been deactivated")
-    if not user.content_enabled:
-        raise ValueError("Content access is not enabled")
+    # Authentication is domain-neutral: a pure-DAM identity signs in through the
+    # very same entry point.  Content authorization is enforced by the domain
+    # gate on each request, not by refusing to mint the session.
     if user.workspace_id:
         workspace = await db.get(Workspace, user.workspace_id)
         if not workspace or not workspace.is_active:

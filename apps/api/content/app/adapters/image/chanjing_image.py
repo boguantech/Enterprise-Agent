@@ -39,7 +39,7 @@ def register() -> None:
         lambda credentials, model: ChanjingImageProvider(
             app_id=credentials.get("app_id", ""),
             secret_key=credentials.get("secret_key", ""),
-            model=model or credentials.get("model") or "doubao-seedream-4.5",
+            model=model or credentials.get("model") or "",
         ),
     )
 
@@ -92,11 +92,19 @@ class ChanjingImageProvider:
 
     provider_name = "chanjing_image"
 
-    def __init__(self, app_id: str, secret_key: str, model: str = "doubao-seedream-4.5"):
+    def __init__(self, app_id: str, secret_key: str, model: str):
         if not app_id or not secret_key:
             raise AppError(
                 "PROVIDER_NOT_CONFIGURED",
                 "Chanjing image generation requires app_id + secret_key",
+                400,
+            )
+        # The model id belongs to the deployment's provider config; no version
+        # is pinned in code and an unconfigured provider fails explicitly.
+        if not str(model or "").strip():
+            raise AppError(
+                "PROVIDER_NOT_CONFIGURED",
+                "Chanjing image generation requires a configured model",
                 400,
             )
         # Reuse the existing video adapter for HMAC signing, error

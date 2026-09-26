@@ -16,6 +16,7 @@ from app.application.setting_service import (
     get_media_capability_configs,
     get_scene_configs,
     list_llm_configs,
+    load_llm_model_catalog_policy,
     update_llm_config,
     update_media_capability_configs,
     update_scene_configs,
@@ -193,20 +194,31 @@ async def create_llm(
 
 @router.post("/llm/fetch-models", response_model=LLMFetchModelsResponse)
 async def fetch_llm_models_endpoint(
-    data: LLMFetchModelsRequest, _admin=Depends(require_global_admin_user)
+    data: LLMFetchModelsRequest,
+    _admin=Depends(require_global_admin_user),
+    db: AsyncSession = Depends(get_db),
 ):
     models, recommended = await fetch_llm_models(
-        data.api_key, data.base_url, data.provider
+        data.api_key,
+        data.base_url,
+        data.provider,
+        policy=await load_llm_model_catalog_policy(db),
     )
     return LLMFetchModelsResponse(models=models, recommended=recommended)
 
 
 @router.post("/llm/validate")
 async def validate_llm(
-    data: LLMValidateRequest, _admin=Depends(require_global_admin_user)
+    data: LLMValidateRequest,
+    _admin=Depends(require_global_admin_user),
+    db: AsyncSession = Depends(get_db),
 ):
     await validate_llm_connection(
-        data.api_key, data.base_url, data.model_name, data.provider
+        data.api_key,
+        data.base_url,
+        data.model_name,
+        data.provider,
+        policy=await load_llm_model_catalog_policy(db),
     )
     return {"ok": True}
 

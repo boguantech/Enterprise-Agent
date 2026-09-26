@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
@@ -26,6 +27,7 @@ from app.schemas.admin import (
     UsageEventResponse,
 )
 from app.schemas.common import PaginatedResponse
+from app.schemas.workspace import DomainGrantResponse, DomainGrantUpdate
 from app.schemas.provider_access import (
     ProviderAuthorizationCreate,
     ProviderAuthorizationResponse,
@@ -166,6 +168,46 @@ async def deactivate_account(
     return await admin_service.deactivate_account(db, account_id, actor)
 
 
+@router.get(
+    "/workspaces/{workspace_id}/domain-grants",
+    response_model=list[DomainGrantResponse],
+)
+async def list_domain_grants(
+    workspace_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    _admin=Depends(require_global_admin_user),
+):
+    return await admin_service.list_domain_grants(db, workspace_id)
+
+
+@router.put(
+    "/workspaces/{workspace_id}/domain-grants/{domain}",
+    response_model=DomainGrantResponse,
+)
+async def set_domain_grant(
+    workspace_id: uuid.UUID,
+    domain: Literal["content", "dam"],
+    data: DomainGrantUpdate,
+    db: AsyncSession = Depends(get_db),
+    actor=Depends(require_global_admin_user),
+):
+    """Sell or withdraw one domain for a Workspace.
+
+    Required for the DOMAIN-05 contract: a Workspace that does not sell a domain
+    must fail closed for every account in it, including its administrator -- but
+    before this route existed there was no product path to change the switch, so
+    the boundary could not be exercised or recovered.
+    """
+    return await admin_service.set_domain_grant(
+        db,
+        workspace_id=workspace_id,
+        domain=domain,
+        enabled=data.enabled,
+        role_overrides=data.role_overrides,
+        actor=actor,
+    )
+
+
 @router.post("/providers", response_model=ProviderConfigAdminResponse, status_code=201)
 async def create_provider(data: ProviderConfigAdminCreate, db: AsyncSession = Depends(get_db), _admin=Depends(require_global_admin_user)):
     return await admin_service.create_provider_config(db, data)
@@ -230,12 +272,13 @@ async def update_quota_policy(
 async def list_usage(
     pagination: PaginationDep,
     account_id: uuid.UUID | None = Query(None),
+    workspace_id: uuid.UUID | None = Query(None),
     capability: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
     _admin=Depends(require_global_admin_user),
 ):
     items, total = await admin_service.list_usage_events(
-        db, account_id=account_id, capability=capability, **pagination
+        db, account_id=account_id, workspace_id=workspace_id, capability=capability, **pagination
     )
     return PaginatedResponse(items=items, total=total, **pagination)
 
@@ -244,11 +287,12 @@ async def list_usage(
 async def list_content_audit(
     pagination: PaginationDep,
     account_id: uuid.UUID | None = Query(None),
+    workspace_id: uuid.UUID | None = Query(None),
     capability: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
     _admin=Depends(require_global_admin_user),
 ):
     items, total = await admin_service.list_content_audit_records(
-        db, account_id=account_id, capability=capability, **pagination
+        db, account_id=account_id, workspace_id=workspace_id, capability=capability, **pagination
     )
     return PaginatedResponse(items=items, total=total, **pagination)

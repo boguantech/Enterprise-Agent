@@ -559,7 +559,6 @@ async def test_candidate_confirmation_requires_submitter_or_admin_takeover(monke
         id=uuid4(),
         is_active=True,
         is_admin=True,
-        content_enabled=True,
         content_role="workspace_admin",
         workspace_id=workspace_id,
         email="workspace-admin@example.test",

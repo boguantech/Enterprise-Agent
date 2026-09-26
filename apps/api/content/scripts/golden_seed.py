@@ -11,10 +11,12 @@ import argparse
 import asyncio
 import copy
 import json
+import datetime as dt
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 from uuid import UUID
+from uuid import uuid5, NAMESPACE_URL
 
 from sqlalchemy import delete, func, inspect, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,6 +29,8 @@ from app.application.provider_access_service import (
     MEDIA_PROVIDER_KIND,
     assert_provider_authorized,
 )
+from app.application.dam_identity_service import import_dam_bindings
+from app.application.dam_projection_service import resolve_dam_role
 from app.application.setting_service import validate_llm_connection
 from app.database import async_session_factory
 from app.libs.password import hash_password, validate_password
@@ -73,16 +77,23 @@ from app.models.usage_event import UsageEvent
 from app.models.user import User
 from app.models.video_generation_job import VideoGenerationJob
 from app.models.workspace import Workspace
+from app.models.workspace_domain_grant import WorkspaceDomainGrant
 from app.models.workspace_feishu_config import WorkspaceFeishuConfig
 from app.models.workspace_kol_relation import WorkspaceKOLRelation
 
 
 PRIVATE_SECRETS_PATH = Path("/golden-secrets/providers.env")
 GOLDEN_MARKER_KEY = "content.golden_seed.v1"
-CODEX_LABEL = "Golden Seed · Codex APIs"
+TEXT_PROVIDER_LABEL = "Golden Seed · Text/Vision Provider"
 IMAGE_PROVIDER_LABEL = "Golden Seed · Image Provider"
 IMAGE_PRESET_NAME = "Golden Seed · Image Provider"
-SYSTEM_TEXT_SCENES = ("knowledge", "brandkit_extract", "oransim_prediction", "assistant")
+GOLDEN_SCENE_BINDINGS = (
+    ("knowledge", "text_llm"),
+    ("brandkit_extract", "text_llm"),
+    ("oransim_prediction", "text_llm"),
+    ("assistant", "text_llm"),
+    ("asset_tagging", "vision_llm"),
+)
 
 
 class GoldenSeedError(RuntimeError):
@@ -94,11 +105,66 @@ def _is_historical_task_run(row: Any) -> bool:
     return row.entity_type != "system"
 
 
+# ``TaskRun.entity_type`` -> the model it points at, for the reference-integrity
+# check in ``verify``. Types absent from this map are REPORTED but not fatal:
+# making them fatal would break the gate for a reason that is not a defect --
+# exactly the failure this check was rewritten to stop (see decision 13).
+# Adding a type here only *widens* the check; omitting one merely leaves it
+# unchecked, which is why an unknown type must be visible in the report.
+TASK_RUN_ENTITY_MODELS: dict[str, Any] = {
+    "asset": Asset,
+    "brandkit": BrandKit,
+    "creation": Creation,
+    "image_generation_job": ImageGenerationJob,
+    "offer": Offer,
+    "platform_account": PlatformAccount,
+    "publish_job": PublishingJob,
+}
+
+
+async def _orphan_task_runs(db: AsyncSession) -> tuple[list[TaskRun], list[str]]:
+    """Return (orphaned TaskRuns, entity_types this check could not resolve).
+
+    The Golden Seed cares about *stranded operational history* -- rows left
+    behind when a purge removed their business row (the real defect behind
+    ISSUE-20260919-006) -- not about the mere presence of TaskRuns. Asserting
+    "zero non-system TaskRuns" cannot survive the state acceptance requires:
+    the D14-D32 dataset is explicitly post-hoc (D19), D27 generates prediction
+    snapshots by calling Oransim for real, and D32 drives the review chain --
+    both enqueue a TaskRun by construction. A gate that only passes before the
+    demo dataset exists cannot gate a run that needs it, so this tests that
+    every TaskRun still has a referent.
+
+    An unknown ``entity_type`` is returned as unresolved rather than raised: the
+    check can only be *widened*, and a missing entry means "not verified", not
+    "wrong". Raising would make the gate fail whenever a new task-backed entity
+    is introduced, which is a false alarm, not a defect.
+    """
+    rows = [row for row in await _rows(db, TaskRun) if _is_historical_task_run(row)]
+    by_type: dict[str, set[Any]] = {}
+    for row in rows:
+        by_type.setdefault(row.entity_type or "", set()).add(row.entity_id)
+    unresolved = sorted(set(by_type) - set(TASK_RUN_ENTITY_MODELS))
+    orphans: list[TaskRun] = []
+    for entity_type, model in TASK_RUN_ENTITY_MODELS.items():
+        wanted = by_type.get(entity_type)
+        if not wanted:
+            continue
+        live = set(await _ids(db, model, model.id, model.id.in_(wanted)))
+        orphans.extend(
+            row
+            for row in rows
+            if row.entity_type == entity_type and row.entity_id not in live
+        )
+    return orphans, unresolved
+
+
 @dataclass(frozen=True)
 class GoldenSecrets:
-    codex_api_key: str = field(repr=False)
-    codex_base_url: str
-    codex_model: str
+    text_provider: str
+    text_api_key: str = field(repr=False)
+    text_base_url: str
+    text_model: str
     image_provider: str
     image_api_key: str = field(repr=False)
     image_base_url: str
@@ -124,9 +190,10 @@ def _read_private_env(path: Path) -> dict[str, str]:
 def load_private_secrets(path: Path = PRIVATE_SECRETS_PATH) -> GoldenSecrets:
     values = _read_private_env(path)
     required = (
-        "GOLDEN_SEED_CODEX_API_KEY",
-        "GOLDEN_SEED_CODEX_BASE_URL",
-        "GOLDEN_SEED_CODEX_MODEL",
+        "GOLDEN_SEED_TEXT_PROVIDER",
+        "GOLDEN_SEED_TEXT_API_KEY",
+        "GOLDEN_SEED_TEXT_BASE_URL",
+        "GOLDEN_SEED_TEXT_MODEL",
         "GOLDEN_SEED_IMAGE_PROVIDER",
         "GOLDEN_SEED_IMAGE_API_KEY",
         "GOLDEN_SEED_IMAGE_BASE_URL",
@@ -135,9 +202,10 @@ def load_private_secrets(path: Path = PRIVATE_SECRETS_PATH) -> GoldenSecrets:
     if any(not values.get(key) for key in required):
         raise GoldenSeedError("Golden Seed Provider 私有配置不完整")
     return GoldenSecrets(
-        codex_api_key=values["GOLDEN_SEED_CODEX_API_KEY"],
-        codex_base_url=values["GOLDEN_SEED_CODEX_BASE_URL"],
-        codex_model=values["GOLDEN_SEED_CODEX_MODEL"],
+        text_provider=values["GOLDEN_SEED_TEXT_PROVIDER"],
+        text_api_key=values["GOLDEN_SEED_TEXT_API_KEY"],
+        text_base_url=values["GOLDEN_SEED_TEXT_BASE_URL"],
+        text_model=values["GOLDEN_SEED_TEXT_MODEL"],
         image_provider=values["GOLDEN_SEED_IMAGE_PROVIDER"],
         image_api_key=values["GOLDEN_SEED_IMAGE_API_KEY"],
         image_base_url=values["GOLDEN_SEED_IMAGE_BASE_URL"],
@@ -215,16 +283,49 @@ async def _table_exists(db: AsyncSession, model: type) -> bool:
     return bool((await db.execute(text("SELECT to_regclass(:table_name)"), {"table_name": table_name})).scalar_one())
 
 
+# The D27/D32 chain driver (``demo_chain``) is the one demo author that writes
+# to a single Workspace only: it targets the non-test clone, because
+# ``prediction_service`` refuses Persona in test Workspaces. Its rows are
+# therefore legitimately absent from the source graph and must not read as a
+# clone-fidelity defect (D19 makes the demo seeds post-hoc).
+#
+# ``demo_seed`` is deliberately NOT excluded: it writes the same graph to both
+# Workspaces, so counting it keeps this check non-vacuous. Excluding it would
+# leave ``creations`` and ``publishing_jobs`` comparing 0 == 0 and silently stop
+# testing anything.
+DEMO_ASYMMETRIC_AUTHOR = "demo_chain"
+
+
 async def _workspace_score(db: AsyncSession, workspace_id: UUID) -> dict[str, int]:
     offers = await _count(db, Offer, Offer.workspace_id == workspace_id)
-    creations = await _count(db, Creation, Creation.workspace_id == workspace_id)
+    creations = await _count(
+        db,
+        Creation,
+        Creation.workspace_id == workspace_id,
+        Creation.source_app != DEMO_ASYMMETRIC_AUTHOR,
+    )
     brandkits = await _count(db, BrandKit, BrandKit.scope_id == workspace_id)
     knowledge = await _count(db, KnowledgeItem, KnowledgeItem.scope_id == workspace_id)
     strategy = await _count(db, StrategyUnit, StrategyUnit.workspace_id == workspace_id)
     reviews = await _count(
         db, StrategySimulationReview, StrategySimulationReview.workspace_id == workspace_id
     )
-    publishing = await _count(db, PublishingJob, PublishingJob.workspace_id == workspace_id)
+    # ``PublishingJob`` carries no author marker, so identify the demo ones
+    # through the Creation they belong to (the D32 chain's confirmed script
+    # submission is exactly such a job, and it exists in one Workspace only).
+    demo_creation_ids = await _ids(
+        db,
+        Creation,
+        Creation.id,
+        Creation.workspace_id == workspace_id,
+        Creation.source_app == DEMO_ASYMMETRIC_AUTHOR,
+    )
+    publishing = await _count(
+        db,
+        PublishingJob,
+        PublishingJob.workspace_id == workspace_id,
+        PublishingJob.creation_id.notin_(demo_creation_ids) if demo_creation_ids else True,
+    )
     accounts = await _count(db, PlatformAccount, PlatformAccount.workspace_id == workspace_id)
     score = offers + creations + brandkits + knowledge + strategy + reviews + publishing + accounts
     return {
@@ -680,7 +781,6 @@ async def _replace_users(db: AsyncSession, workspaces: list[Workspace], password
             email="golden.super-admin@golden.internal",
             hashed_password=hash_password(password),
             is_active=True,
-            content_enabled=True,
             content_role="super_admin",
             is_admin=True,
             workspace_id=source.id,
@@ -689,7 +789,6 @@ async def _replace_users(db: AsyncSession, workspaces: list[Workspace], password
             email="golden.source-admin@golden.internal",
             hashed_password=hash_password(password),
             is_active=True,
-            content_enabled=True,
             content_role="workspace_admin",
             is_admin=True,
             workspace_id=source.id,
@@ -698,7 +797,6 @@ async def _replace_users(db: AsyncSession, workspaces: list[Workspace], password
             email="golden.source-user@golden.internal",
             hashed_password=hash_password(password),
             is_active=True,
-            content_enabled=True,
             content_role="content_user",
             is_admin=False,
             workspace_id=source.id,
@@ -707,7 +805,6 @@ async def _replace_users(db: AsyncSession, workspaces: list[Workspace], password
             email="golden.clone-admin@golden.internal",
             hashed_password=hash_password(password),
             is_active=True,
-            content_enabled=True,
             content_role="workspace_admin",
             is_admin=True,
             workspace_id=clone.id,
@@ -716,11 +813,12 @@ async def _replace_users(db: AsyncSession, workspaces: list[Workspace], password
             email="golden.clone-user@golden.internal",
             hashed_password=hash_password(password),
             is_active=True,
-            content_enabled=True,
             content_role="content_user",
             is_admin=False,
             workspace_id=clone.id,
         ),
+        User(email="golden.content-only@golden.internal", hashed_password=hash_password(password), is_active=True, content_role="content_user", is_admin=False, workspace_id=source.id),
+        User(email="golden.dam-only@golden.internal", hashed_password=hash_password(password), is_active=True, content_role="none", is_admin=False, workspace_id=clone.id),
     ]
     db.add_all(users)
     await db.flush()
@@ -772,19 +870,23 @@ async def _upsert_golden_providers(
     actor: User,
     secrets: GoldenSecrets,
 ) -> tuple[LLMConfig, MediaProviderConfig]:
-    codex = (
-        await db.execute(select(LLMConfig).where(LLMConfig.label == CODEX_LABEL))
+    text_provider = (
+        await db.execute(select(LLMConfig).where(LLMConfig.label == TEXT_PROVIDER_LABEL))
     ).scalar_one_or_none()
-    if codex is None:
-        codex = LLMConfig(label=CODEX_LABEL, provider="openai")
-        db.add(codex)
-    codex.api_key = encrypt_secret(secrets.codex_api_key)
-    codex.base_url = secrets.codex_base_url
-    codex.model_name = secrets.codex_model
-    codex.is_active = True
-    codex.is_approved = True
-    codex.secret_version = "enc:v1"
-    codex.secret_redacted = True
+    if text_provider is None:
+        text_provider = LLMConfig(
+            label=TEXT_PROVIDER_LABEL,
+            provider=secrets.text_provider,
+        )
+        db.add(text_provider)
+    text_provider.provider = secrets.text_provider
+    text_provider.api_key = encrypt_secret(secrets.text_api_key)
+    text_provider.base_url = secrets.text_base_url
+    text_provider.model_name = secrets.text_model
+    text_provider.is_active = True
+    text_provider.is_approved = True
+    text_provider.secret_version = "enc:v1"
+    text_provider.secret_redacted = True
 
     image_provider = (
         await db.execute(select(MediaProviderConfig).where(MediaProviderConfig.label == IMAGE_PROVIDER_LABEL))
@@ -806,12 +908,12 @@ async def _upsert_golden_providers(
     image_provider.secret_redacted = True
     await db.flush()
 
-    for scene_key in SYSTEM_TEXT_SCENES:
+    for scene_key, model_type in GOLDEN_SCENE_BINDINGS:
         scene = (
             await db.execute(
                 select(ModelSceneConfig).where(
                     ModelSceneConfig.scene_key == scene_key,
-                    ModelSceneConfig.model_type == "text_llm",
+                    ModelSceneConfig.model_type == model_type,
                 )
             )
         ).scalar_one_or_none()
@@ -819,14 +921,14 @@ async def _upsert_golden_providers(
             db.add(
                 ModelSceneConfig(
                     scene_key=scene_key,
-                    model_type="text_llm",
-                    config_id=codex.id,
-                    model_name=secrets.codex_model,
+                    model_type=model_type,
+                    config_id=text_provider.id,
+                    model_name=secrets.text_model,
                 )
             )
         else:
-            scene.config_id = codex.id
-            scene.model_name = secrets.codex_model
+            scene.config_id = text_provider.id
+            scene.model_name = secrets.text_model
 
     image_default = await db.get(MediaCapabilityDefault, "image_gen")
     if image_default is None:
@@ -871,9 +973,9 @@ async def _upsert_golden_providers(
         await _upsert_provider_authorization(
             db,
             provider_kind=LLM_PROVIDER_KIND,
-            provider_config_id=codex.id,
+            provider_config_id=text_provider.id,
             workspace_id=workspace.id,
-            capability_scope=["text_llm"],
+            capability_scope=["text_llm", "vision_llm"],
             actor_id=actor.id,
         )
         await _upsert_provider_authorization(
@@ -885,7 +987,7 @@ async def _upsert_golden_providers(
             actor_id=actor.id,
         )
     await db.flush()
-    return codex, image_provider
+    return text_provider, image_provider
 
 
 async def _store_marker(db: AsyncSession, source: Workspace, clone: Workspace) -> None:
@@ -901,6 +1003,211 @@ async def _store_marker(db: AsyncSession, source: Workspace, clone: Workspace) -
         db.add(SystemSetting(key=GOLDEN_MARKER_KEY, value=value))
     else:
         row.value = value
+
+
+async def _seed_dam_projection(
+    db: AsyncSession,
+    *,
+    source: Workspace,
+    clone: Workspace,
+    users: list[User],
+) -> dict[str, Any]:
+    """Create deterministic DAM capability projections for Golden Seed.
+
+    The rows live in the DAM schema of the same PostgreSQL instance and are
+    intentionally written through the existing Golden Seed transaction. They
+    are real IAM projection facts used by the signed proxy flow, not an HTTP
+    stub or a browser fixture. OSS objects are not created here.
+    """
+    workspaces = [source, clone]
+    # The curated graph may come from a previous acceptance run with a
+    # different remote projection. Clear that old binding before the strict
+    # manifest apply; the import service still rejects all partial/conflicting
+    # rows after this explicit reset point.
+    for workspace in workspaces:
+        workspace.dam_workspace_id = None
+        workspace.dam_binding_enabled = False
+        workspace.dam_binding_verified_at = None
+    await db.flush()
+    for user in users:
+        user.dam_actor_id = None
+        user.dam_binding_enabled = False
+        user.dam_binding_verified_at = None
+    await db.flush()
+    dam_workspace_ids = {
+        workspace.id: uuid5(NAMESPACE_URL, f"golden-dam-workspace:{workspace.id}")
+        for workspace in workspaces
+    }
+    # Both Golden Workspaces sell both domains.  The DAM mapping for
+    # ``workspace_admin`` is overridden per Workspace so the five Content
+    # identities end up with five *distinct* DAM roles: the default function
+    # collapses ``super_admin`` and ``workspace_admin`` onto ``dam_admin``.
+    dam_role_overrides: dict[UUID, dict[str, str]] = {
+        source.id: {"workspace_admin": "dam_operator"},
+        clone.id: {"workspace_admin": "dam_editor", "content_user": "dam_copywriter"},
+    }
+    # ``content_role='none'`` cannot be derived from the default function, so the
+    # pure-DAM identity names its role explicitly -- exactly the shape a
+    # ``access='dam'`` account has in the product.
+    explicit_dam_roles = {"golden.dam-only@golden.internal": "dam_admin"}
+    # The pure-Content identity is the ``access='content'`` boundary: it must
+    # never receive a DAM projection.
+    content_only_emails = {"golden.content-only@golden.internal"}
+
+    def _dam_role_for(user: User, workspace_id: UUID) -> str | None:
+        if user.email in content_only_emails:
+            return None
+        return resolve_dam_role(
+            user.content_role,
+            explicit=explicit_dam_roles.get(user.email),
+            role_overrides=dam_role_overrides.get(workspace_id, {}),
+        )
+
+    await db.execute(delete(WorkspaceDomainGrant))
+    for workspace in workspaces:
+        db.add(
+            WorkspaceDomainGrant(
+                workspace_id=workspace.id, domain="content", enabled=True, role_overrides={}
+            )
+        )
+        db.add(
+            WorkspaceDomainGrant(
+                workspace_id=workspace.id,
+                domain="dam",
+                enabled=True,
+                role_overrides=dam_role_overrides.get(workspace.id, {}),
+            )
+        )
+    await db.flush()
+    actor_ids = {
+        user.id: uuid5(NAMESPACE_URL, f"golden-dam-actor:{user.id}") for user in users
+    }
+    verified_at = dt.datetime(2026, 9, 6, 0, 0, tzinfo=dt.timezone.utc)
+
+    for workspace in workspaces:
+        dam_workspace_id = dam_workspace_ids[workspace.id]
+        await db.execute(
+            text(
+                """
+                INSERT INTO dam.workspaces (id, name, content_enabled, status)
+                VALUES (:id, :name, true, 'active')
+                ON CONFLICT (id) DO UPDATE
+                SET name = EXCLUDED.name, content_enabled = true, status = 'active'
+                """
+            ),
+            {"id": dam_workspace_id, "name": f"{workspace.name} · DAM"},
+        )
+
+    for user in users:
+        if _dam_role_for(user, user.workspace_id) is None:
+            continue
+        actor_id = actor_ids[user.id]
+        await db.execute(
+            text(
+                """
+                INSERT INTO dam.users (id, email, display_name, is_super_admin, status)
+                VALUES (:id, :email, :display_name, :is_super_admin, 'active')
+                ON CONFLICT (id) DO UPDATE
+                SET email = EXCLUDED.email, display_name = EXCLUDED.display_name,
+                    is_super_admin = EXCLUDED.is_super_admin, status = 'active'
+                """
+            ),
+            {
+                "id": actor_id,
+                "email": user.email,
+                "display_name": user.email.split("@", 1)[0],
+                "is_super_admin": user.content_role == "super_admin",
+            },
+        )
+
+    for user in users:
+        target_workspaces = workspaces if user.content_role == "super_admin" else [
+            workspace for workspace in workspaces if workspace.id == user.workspace_id
+        ]
+        for workspace in target_workspaces:
+            dam_role = _dam_role_for(user, workspace.id)
+            if dam_role is None:
+                continue
+            await db.execute(
+                text(
+                    """
+                    INSERT INTO dam.workspace_members
+                        (id, user_id, workspace_id, dam_role, content_role)
+                    VALUES (:id, :user_id, :workspace_id, :dam_role, 'none')
+                    ON CONFLICT (user_id, workspace_id) DO UPDATE
+                    SET dam_role = EXCLUDED.dam_role, content_role = 'none'
+                    """
+                ),
+                {
+                    "id": uuid5(
+                        NAMESPACE_URL,
+                        f"golden-dam-membership:{actor_ids[user.id]}:{dam_workspace_ids[workspace.id]}",
+                    ),
+                    "user_id": actor_ids[user.id],
+                    "workspace_id": dam_workspace_ids[workspace.id],
+                    "dam_role": dam_role,
+                },
+            )
+
+    manifest_rows: list[dict[str, Any]] = []
+    for user in users:
+        if user.email == "golden.content-only@golden.internal":
+            continue
+        if user.content_role == "super_admin":
+            # The same global actor can switch explicitly between Workspaces;
+            # one source binding is sufficient and avoids duplicate remote
+            # Actor identity in the strict manifest.
+            target_workspace = source
+        else:
+            target_workspace = next(
+                workspace for workspace in workspaces if workspace.id == user.workspace_id
+            )
+        manifest_rows.append(
+            {
+                "local_user_id": str(user.id),
+                "local_workspace_id": str(target_workspace.id),
+                "dam_actor_id": str(actor_ids[user.id]),
+                "dam_workspace_id": str(dam_workspace_ids[target_workspace.id]),
+                "enabled": True,
+                "verified_at": verified_at.isoformat().replace("+00:00", "Z"),
+            }
+        )
+    raw_manifest = json.dumps(
+        {
+            "schema_version": "content-dam-bindings.v1",
+            "generated_at": verified_at.isoformat().replace("+00:00", "Z"),
+            "bindings": manifest_rows,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    actor = next(user for user in users if user.content_role == "super_admin")
+    result = await import_dam_bindings(
+        db,
+        raw_manifest=raw_manifest,
+        apply=True,
+        actor=actor,
+    )
+    return {"rows": result.row_count, "result": result.result}
+
+
+async def _reset_dam_acceptance_graph(db: AsyncSession) -> None:
+    """Clear only DAM acceptance projection/business rows before reseeding.
+
+    Golden Seed is an explicit destructive reset of the local acceptance
+    database. Deleting child rows first keeps the existing DAM foreign-key
+    graph valid and prevents stale runtime actors from widening authorization.
+    """
+    await db.execute(
+        text(
+            "TRUNCATE TABLE dam.integration_outbox, dam.request_receipts, "
+            "dam.media_script_relations, dam.media_tags, dam.review_tasks, "
+            "dam.finished_videos, dam.upload_tasks, dam.media_files, "
+            "dam.tag_options, dam.tag_dimensions, dam.dam_proposals, "
+            "dam.workspace_members, dam.users, dam.workspaces CASCADE"
+        )
+    )
+    await db.flush()
 
 
 async def curate(secrets: GoldenSecrets, *, apply: bool) -> dict[str, Any]:
@@ -925,11 +1232,18 @@ async def curate(secrets: GoldenSecrets, *, apply: bool) -> dict[str, Any]:
             await db.execute(delete(McpToken))
             await _reset_provider_plane(db)
             actor = await _replace_users(db, [source, clone], secrets.account_password)
+            users = await _rows(db, User, User.is_active.is_(True))
+            await _reset_dam_acceptance_graph(db)
+            dam_projection = await _seed_dam_projection(
+                db, source=source, clone=clone, users=users
+            )
             await _upsert_golden_providers(
                 db, workspaces=[source, clone], actor=actor, secrets=secrets
             )
             await _store_marker(db, source, clone)
-        return await verify(db)
+        result = await verify(db)
+        result["dam_projection"] = dam_projection
+        return result
 
 
 async def provision(secrets: GoldenSecrets) -> dict[str, Any]:
@@ -943,7 +1257,7 @@ async def provision(secrets: GoldenSecrets) -> dict[str, Any]:
                     select(User).where(
                         User.content_role == "super_admin",
                         User.is_active.is_(True),
-                        User.content_enabled.is_(True),
+                        User.content_role != "none",
                     )
                 )
             ).scalar_one_or_none()
@@ -958,41 +1272,99 @@ async def provision(secrets: GoldenSecrets) -> dict[str, Any]:
 async def verify(db: AsyncSession) -> dict[str, Any]:
     workspaces = await _rows(db, Workspace)
     users = await _rows(db, User)
-    if len(workspaces) != 2 or len(users) != 5:
+    if len(workspaces) != 2 or len(users) != 7:
         raise GoldenSeedError(
             f"Golden Seed 租户或用户数量不符合验收模型（workspaces={len(workspaces)}, users={len(users)}）"
         )
     if any(not workspace.is_active for workspace in workspaces):
         raise GoldenSeedError("Golden Seed 不得保留停用的废弃 Workspace")
-    if any(not user.is_active or not user.content_enabled for user in users):
+    if any(not user.is_active for user in users):
         raise GoldenSeedError("Golden Seed 不得保留停用的废弃验收用户")
     roles = [user.content_role for user in users]
-    if roles.count("super_admin") != 1 or roles.count("workspace_admin") != 2 or roles.count("content_user") != 2:
+    if roles.count("super_admin") != 1 or roles.count("workspace_admin") != 2 or roles.count("content_user") != 3 or roles.count("none") != 1:
         raise GoldenSeedError("Golden Seed 角色矩阵不符合验收模型")
+    # The two pure-domain identities are deliberate boundaries, not members of the
+    # cross-domain graph, so the per-Workspace "exactly one" rule must ignore them.
+    boundary_emails = {"golden.content-only@golden.internal", "golden.dam-only@golden.internal"}
     for workspace in workspaces:
         if sum(user.workspace_id == workspace.id and user.content_role == "workspace_admin" for user in users) != 1:
             raise GoldenSeedError("Golden Seed Workspace 管理员关系不完整")
-        if sum(user.workspace_id == workspace.id and user.content_role == "content_user" for user in users) != 1:
+        if sum(
+            user.workspace_id == workspace.id
+            and user.content_role == "content_user"
+            and user.email not in boundary_emails
+            for user in users
+        ) != 1:
             raise GoldenSeedError("Golden Seed 内容用户关系不完整")
+    dam_users = await db.execute(text("SELECT count(*) FROM dam.users"))
+    dam_count = int(dam_users.scalar_one())
+    if dam_count != 6:
+        raise GoldenSeedError(f"DAM projection 用户数量不符合验收模型（users={dam_count}）")
+    pending = await db.execute(text("SELECT count(*) FROM dam.workspace_members WHERE dam_role = 'dam_pending'"))
+    if int(pending.scalar_one()) != 0:
+        raise GoldenSeedError("Golden Seed 不得保留 dam_pending 业务成员")
+    # Pure-domain boundaries: exactly one of each, and mutually exclusive.
+    content_only = next((u for u in users if u.email == "golden.content-only@golden.internal"), None)
+    dam_only = next((u for u in users if u.email == "golden.dam-only@golden.internal"), None)
+    if content_only is None or dam_only is None:
+        raise GoldenSeedError("Golden Seed 缺少纯 Content 或纯 DAM 边界身份")
+    if content_only.content_role == "none":
+        raise GoldenSeedError("Golden Seed 纯 Content 身份必须持有 Content 角色")
+    if dam_only.content_role != "none":
+        raise GoldenSeedError("Golden Seed 纯 DAM 身份必须未开通 Content 域")
+    for boundary, must_exist, label in (
+        (content_only, False, "纯 Content 身份"),
+        (dam_only, True, "纯 DAM 身份"),
+    ):
+        exists = int(
+            (
+                await db.execute(
+                    text("SELECT count(*) FROM dam.users WHERE email = :email"),
+                    {"email": boundary.email},
+                )
+            ).scalar_one()
+        ) > 0
+        if exists is not must_exist:
+            expectation = "必须" if must_exist else "不得"
+            raise GoldenSeedError(f"Golden Seed {label}在 DAM 侧的投影{expectation}存在")
     historical_task_runs = await _count(db, TaskRun, TaskRun.entity_type != "system")
     system_task_runs = await _count(db, TaskRun, TaskRun.entity_type == "system")
-    if historical_task_runs:
-        raise GoldenSeedError("Golden Seed 不得保留历史 TaskRun")
-    codex = (
-        await db.execute(select(LLMConfig).where(LLMConfig.label == CODEX_LABEL))
+    orphans, unresolved_task_run_types = await _orphan_task_runs(db)
+    if orphans:
+        sample = ", ".join(f"{row.entity_type}/{row.entity_id}" for row in orphans[:3])
+        raise GoldenSeedError(
+            f"Golden Seed 不得保留孤儿 TaskRun（{len(orphans)} 条：{sample}）"
+        )
+    stalled_task_runs = await _count(
+        db,
+        TaskRun,
+        TaskRun.entity_type != "system",
+        TaskRun.status.in_(("pending", "running")),
+    )
+    if stalled_task_runs:
+        raise GoldenSeedError(f"Golden Seed 不得保留未终态的 TaskRun（{stalled_task_runs} 条）")
+    text_provider = (
+        await db.execute(select(LLMConfig).where(LLMConfig.label == TEXT_PROVIDER_LABEL))
     ).scalar_one_or_none()
     image_provider = (
         await db.execute(select(MediaProviderConfig).where(MediaProviderConfig.label == IMAGE_PROVIDER_LABEL))
     ).scalar_one_or_none()
-    if not codex or not image_provider or not codex.api_key or not image_provider.credentials:
+    if not text_provider or not image_provider or not text_provider.api_key or not image_provider.credentials:
         raise GoldenSeedError("Golden Seed Provider 未完整配置")
     for workspace in workspaces:
         await assert_provider_authorized(
             db,
             provider_kind=LLM_PROVIDER_KIND,
-            provider_config_id=codex.id,
+            provider_config_id=text_provider.id,
             workspace_id=workspace.id,
             capability="text_llm",
+        )
+        await assert_provider_authorized(
+            db,
+            provider_kind=LLM_PROVIDER_KIND,
+            provider_config_id=text_provider.id,
+            workspace_id=workspace.id,
+            capability="vision_llm",
         )
         await assert_provider_authorized(
             db,
@@ -1029,9 +1401,15 @@ async def verify(db: AsyncSession) -> dict[str, Any]:
         "status": "ready",
         "workspaces": len(workspaces),
         "users": len(users),
+        "dam_users": dam_count,
         "task_runs": historical_task_runs,
+        "orphan_task_runs": 0,
+        "stalled_task_runs": 0,
+        # Entity types this check could not resolve. Non-empty is a prompt to add
+        # them to TASK_RUN_ENTITY_MODELS, NOT a gate failure -- see the docstring.
+        "unresolved_task_run_types": unresolved_task_run_types,
         "system_task_runs": system_task_runs,
-        "providers": {"codex": True, "image": True},
+        "providers": {"text": True, "vision": True, "image": True},
         "source_business_counts": counts,
         "clone_business_counts": clone_counts,
     }
@@ -1039,10 +1417,10 @@ async def verify(db: AsyncSession) -> dict[str, Any]:
 
 async def verify_network(secrets: GoldenSecrets) -> dict[str, str]:
     await validate_llm_connection(
-        secrets.codex_api_key,
-        secrets.codex_base_url,
-        secrets.codex_model,
-        provider="openai",
+        secrets.text_api_key,
+        secrets.text_base_url,
+        secrets.text_model,
+        provider=secrets.text_provider,
     )
     provider = get_image_provider(
         secrets.image_provider,
@@ -1056,7 +1434,7 @@ async def verify_network(secrets: GoldenSecrets) -> dict[str, str]:
             quality="medium",
         )
     )
-    return {"codex": "passed", "image": "passed"}
+    return {"text": "passed", "image": "passed"}
 
 
 async def _run(args: argparse.Namespace) -> dict[str, Any]:

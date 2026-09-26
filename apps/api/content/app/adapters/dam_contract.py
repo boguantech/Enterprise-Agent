@@ -8,12 +8,12 @@ import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta, timezone
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar, cast
 from urllib.parse import quote
 
 import httpx
 import rfc8785
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,6 +27,7 @@ from app.exceptions import AppError
 from app.models.inbound_dam_receipt import InboundDamReceipt
 from app.schemas.dam_integration import (
     DamActorBinding,
+    DamContractModel,
     DamErrorResponse,
     DamFinishedVideoProjection,
     DamListResponse,
@@ -34,13 +35,72 @@ from app.schemas.dam_integration import (
     DamReviewTaskCreate,
     DamReviewTaskProjection,
     DamShortLivedAccess,
+    DamFolderProjection,
+    DamMediaAiTagProjection,
+    DamTagDimensionProjection,
+    DamTagOptionProjection,
     DamSingleResponse,
     VerifiedDamRequest,
+    DamUploadTaskCreate,
+    DamUploadTaskCreateProjection,
+    DamUploadTaskDetailProjection,
+    DamUploadTaskConfirmProjection,
 )
 
 
 logger = logging.getLogger(__name__)
 ResponseT = TypeVar("ResponseT", bound=BaseModel)
+
+
+class DamFolderDownloadLink(DamContractModel):
+    """D-05.folders-download acknowledgement (``media/folders/download-link``).
+
+    DAM acknowledges with the task handle only; the archive itself is built
+    asynchronously by ``dam-folder-worker`` and read back through
+    :class:`DamFolderDownloadTaskProjection`. ``mode`` is always ``async``
+    because DAM has no synchronous ZIP provider for any folder size.
+    """
+
+    mode: Literal["async"]
+    url: str | None = Field(default=None, pattern=r"^https?://")
+    task_id: uuid.UUID
+    status: str = Field(min_length=1, max_length=32)
+    filename: str = ""
+    total_files: int = Field(ge=0)
+    total_size: int = Field(ge=0)
+    expires_in: int | None = Field(default=None, ge=0)
+
+
+class DamFolderDownloadTaskProjection(DamContractModel):
+    """D-05.folders-download-task projection (``media/folders/download-tasks/{id}``).
+
+    ``download_url`` / ``expires_in`` only appear on the terminal ``done``
+    state; ``error_message`` is only populated on ``failed``.
+    """
+
+    id: uuid.UUID
+    status: Literal["pending", "running", "done", "failed", "expired"]
+    folder_name: str
+    total_files: int = Field(ge=0)
+    total_size: int = Field(ge=0)
+    filename: str = ""
+    download_url: str | None = Field(default=None, pattern=r"^https?://")
+    expires_in: int | None = Field(default=None, ge=0)
+    error_message: str = ""
+    created_at: datetime
+
+
+class DamLocalSingleResponse(BaseModel):
+    data: dict[str, Any]
+    meta: dict[str, Any]
+
+
+class DamLocalListResponse(BaseModel):
+    data: list[dict[str, Any]]
+    total: int
+    page: int
+    page_size: int
+    meta: dict[str, Any]
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -646,7 +706,7 @@ class DamContractClient:
         path: str,
         query: Mapping[str, Any] | None,
         body: dict[str, Any] | None,
-        response_model: type[ResponseT],
+        response_model: type[ResponseT] | None,
         workspace_hash: str,
         idempotency_key: str | None = None,
     ) -> ResponseT:
@@ -752,6 +812,22 @@ class DamContractClient:
                 ),
             )
             raise mapped_error
+        if response_model is None:
+            if response.status_code != 204 or response.content:
+                raise DamContractError(
+                    "CONTRACT_RESPONSE_INVALID",
+                    "DAM no-content response violated the contract",
+                    502,
+                )
+            log_dam_security_event(
+                event_type="contract",
+                operation=operation,
+                workspace_hash=workspace_hash,
+                result="ok",
+                latency_ms=latency_ms,
+                level=logging.INFO,
+            )
+            return cast(ResponseT, None)
         try:
             parsed = response_model.model_validate_json(
                 response.content,
@@ -800,7 +876,10 @@ class DamContractClient:
             operation="D-01",
             method="POST",
             path=f"/api/v1/dam/{binding.dam_workspace_id}/review-tasks",
-            query=None,
+            # Keep the actor in both the typed body and canonical query while
+            # the deployed DAM image rolls forward; this closes the historical
+            # write/query dependency drift without adding a second client.
+            query={"actor_id": str(binding.dam_actor_id)},
             body=request.model_dump(mode="json"),
             response_model=DamSingleResponse[DamReviewTaskProjection],
             workspace_hash=_workspace_hash(binding.dam_workspace_id),
@@ -818,12 +897,76 @@ class DamContractClient:
             operation="D-02",
             method="GET",
             path=f"/api/v1/dam/{binding.dam_workspace_id}/review-tasks/{task_id}",
-            query=None,
+            query={"actor_id": str(binding.dam_actor_id)},
             body=None,
             response_model=DamSingleResponse[DamReviewTaskProjection],
             workspace_hash=_workspace_hash(binding.dam_workspace_id),
         )
         return response.data
+
+    async def list_review_tasks(
+        self,
+        *,
+        binding: DamActorBinding,
+        query: Mapping[str, Any],
+    ) -> DamListResponse[DamReviewTaskProjection]:
+        query = dict(query)
+        query["actor_id"] = str(binding.dam_actor_id)
+        return await self._request(
+            operation="D-02",
+            method="GET",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/review-tasks",
+            query=query,
+            body=None,
+            response_model=DamListResponse[DamReviewTaskProjection],
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+        )
+
+    async def review_task(
+        self,
+        *,
+        binding: DamActorBinding,
+        task_id: uuid.UUID,
+        action: str,
+        reject_reason: str = "",
+        review_comment: str = "",
+        actor_id: uuid.UUID | None = None,
+    ) -> DamReviewTaskProjection:
+        body: dict[str, Any] = {"action": action, "reject_reason": reject_reason, "review_comment": review_comment}
+        if actor_id is not None:
+            body["actor_id"] = str(actor_id)
+        response = await self._request(
+            operation="D-02.review", method="POST",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/review-tasks/{task_id}/review",
+            query=None, body=body,
+            response_model=DamSingleResponse[DamReviewTaskProjection],
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+            idempotency_key=f"dam-review:{task_id}:{action}:{binding.dam_actor_id}",
+        )
+        return response.data
+
+    async def list_local_scripts(self, *, binding: DamActorBinding, query: Mapping[str, Any]):
+        query = dict(query); query["actor_id"] = str(binding.dam_actor_id)
+        return await self._request(operation="DAM.local-script.list", method="GET",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/scripts/local", query=query, body=None,
+            response_model=DamLocalListResponse, workspace_hash=_workspace_hash(binding.dam_workspace_id))
+
+    async def create_local_script(self, *, binding: DamActorBinding, body: dict[str, Any], idempotency_key: str):
+        body = {**body, "actor_id": str(binding.dam_actor_id)}
+        return await self._request(operation="DAM.local-script.create", method="POST",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/scripts/local", query={"actor_id": str(binding.dam_actor_id)}, body=body,
+            response_model=DamLocalSingleResponse, workspace_hash=_workspace_hash(binding.dam_workspace_id), idempotency_key=idempotency_key)
+
+    async def patch_local_script(self, *, binding: DamActorBinding, script_id: uuid.UUID, body: dict[str, Any], idempotency_key: str):
+        body = {**body, "actor_id": str(binding.dam_actor_id)}
+        return await self._request(operation="DAM.local-script.patch", method="PATCH",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/scripts/local/{script_id}", query={"actor_id": str(binding.dam_actor_id)}, body=body,
+            response_model=DamLocalSingleResponse, workspace_hash=_workspace_hash(binding.dam_workspace_id), idempotency_key=idempotency_key)
+
+    async def delete_local_script(self, *, binding: DamActorBinding, script_id: uuid.UUID, idempotency_key: str):
+        return await self._request(operation="DAM.local-script.delete", method="DELETE",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/scripts/local/{script_id}", query={"actor_id": str(binding.dam_actor_id)}, body=None,
+            response_model=DamLocalSingleResponse, workspace_hash=_workspace_hash(binding.dam_workspace_id), idempotency_key=idempotency_key)
 
     async def list_media(
         self,
@@ -831,6 +974,8 @@ class DamContractClient:
         binding: DamActorBinding,
         query: Mapping[str, Any],
     ) -> DamListResponse[DamMediaProjection]:
+        query = dict(query)
+        query["actor_id"] = str(binding.dam_actor_id)
         return await self._request(
             operation="D-03",
             method="GET",
@@ -851,7 +996,7 @@ class DamContractClient:
             operation="D-04",
             method="GET",
             path=f"/api/v1/dam/{binding.dam_workspace_id}/media/{media_id}",
-            query=None,
+            query={"actor_id": str(binding.dam_actor_id)},
             body=None,
             response_model=DamSingleResponse[DamMediaProjection],
             workspace_hash=_workspace_hash(binding.dam_workspace_id),
@@ -863,17 +1008,39 @@ class DamContractClient:
         *,
         binding: DamActorBinding,
         media_id: uuid.UUID,
+        audience: str = "browser",
     ) -> DamShortLivedAccess:
+        # ``audience`` selects which storage endpoint DAM presigns against.
+        # Content fetches the bytes server-side, so the signature must target
+        # the container-internal endpoint that Content can actually reach.
         response = await self._request(
             operation="D-05",
             method="GET",
             path=f"/api/v1/dam/{binding.dam_workspace_id}/media/{media_id}/download",
-            query=None,
+            query={"actor_id": str(binding.dam_actor_id), "audience": audience},
             body=None,
             response_model=DamSingleResponse[DamShortLivedAccess],
             workspace_hash=_workspace_hash(binding.dam_workspace_id),
         )
         return response.data
+
+    async def delete_media(
+        self,
+        *,
+        binding: DamActorBinding,
+        media_id: uuid.UUID,
+        idempotency_key: str,
+    ) -> None:
+        await self._request(
+            operation="D-04.delete",
+            method="DELETE",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/media/{media_id}",
+            query={"actor_id": str(binding.dam_actor_id)},
+            body=None,
+            response_model=None,
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+            idempotency_key=idempotency_key,
+        )
 
     async def list_videos(
         self,
@@ -881,6 +1048,8 @@ class DamContractClient:
         binding: DamActorBinding,
         query: Mapping[str, Any],
     ) -> DamListResponse[DamFinishedVideoProjection]:
+        query = dict(query)
+        query["actor_id"] = str(binding.dam_actor_id)
         return await self._request(
             operation="D-06",
             method="GET",
@@ -901,7 +1070,7 @@ class DamContractClient:
             operation="D-07",
             method="GET",
             path=f"/api/v1/dam/{binding.dam_workspace_id}/videos/{video_id}",
-            query=None,
+            query={"actor_id": str(binding.dam_actor_id)},
             body=None,
             response_model=DamSingleResponse[DamFinishedVideoProjection],
             workspace_hash=_workspace_hash(binding.dam_workspace_id),
@@ -918,9 +1087,338 @@ class DamContractClient:
             operation="D-08",
             method="GET",
             path=f"/api/v1/dam/{binding.dam_workspace_id}/videos/{video_id}/download",
-            query=None,
+            query={"actor_id": str(binding.dam_actor_id)},
             body=None,
             response_model=DamSingleResponse[DamShortLivedAccess],
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+        )
+        return response.data
+
+    async def delete_video(
+        self,
+        *,
+        binding: DamActorBinding,
+        video_id: uuid.UUID,
+        idempotency_key: str,
+    ) -> None:
+        await self._request(
+            operation="D-07.delete",
+            method="DELETE",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/videos/{video_id}",
+            query={"actor_id": str(binding.dam_actor_id)},
+            body=None,
+            response_model=None,
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+            idempotency_key=idempotency_key,
+        )
+
+    async def create_folder_download(
+        self,
+        *,
+        binding: DamActorBinding,
+        folder_name: str,
+    ) -> DamFolderDownloadLink:
+        """D-05.folders-download: enqueue the archive task DAM's worker will build.
+
+        Any folder size takes this path; DAM has no synchronous ZIP provider.
+        The returned task carries ``status='pending'`` and the caller polls
+        :meth:`get_folder_download` until it reaches a terminal state.
+        """
+        response = await self._request(
+            operation="D-05.folders-download",
+            method="GET",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/media/folders/download-link",
+            query={"actor_id": str(binding.dam_actor_id), "folder_name": folder_name},
+            body=None,
+            response_model=DamSingleResponse[DamFolderDownloadLink],
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+        )
+        return response.data
+
+    async def get_folder_download(
+        self,
+        *,
+        binding: DamActorBinding,
+        task_id: uuid.UUID,
+    ) -> DamFolderDownloadTaskProjection:
+        """D-05.folders-download-task: poll one archive task to its terminal state.
+
+        ``done`` carries ``download_url`` + ``expires_in``; ``failed`` carries
+        ``error_message``. The task never returns a placeholder success.
+        """
+        response = await self._request(
+            operation="D-05.folders-download-task",
+            method="GET",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/media/folders/download-tasks/{task_id}",
+            query={"actor_id": str(binding.dam_actor_id)},
+            body=None,
+            response_model=DamSingleResponse[DamFolderDownloadTaskProjection],
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+        )
+        return response.data
+
+    async def list_folders(
+        self,
+        *,
+        binding: DamActorBinding,
+        query: Mapping[str, Any],
+    ) -> DamListResponse[DamFolderProjection]:
+        query = dict(query)
+        query["actor_id"] = str(binding.dam_actor_id)
+        return await self._request(
+            operation="D-03.folders", method="GET",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/media/folders",
+            query=query, body=None,
+            response_model=DamListResponse[DamFolderProjection],
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+        )
+
+    async def list_tag_dimensions(
+        self,
+        *,
+        binding: DamActorBinding,
+        query: Mapping[str, Any],
+    ) -> DamListResponse[DamTagDimensionProjection]:
+        query = dict(query)
+        query["actor_id"] = str(binding.dam_actor_id)
+        return await self._request(
+            operation="D-03.tags", method="GET",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/tag-dimensions",
+            query=query, body=None,
+            response_model=DamListResponse[DamTagDimensionProjection],
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+        )
+
+    async def link_media_scripts(
+        self, *, binding: DamActorBinding, media_id: uuid.UUID, script_ids: list[uuid.UUID]
+    ) -> list[uuid.UUID]:
+        body = {"script_submission_ids": [str(value) for value in script_ids], "actor_id": str(binding.dam_actor_id)}
+        response = await self._request(
+            operation="D-03.link", method="PATCH",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/media/{media_id}/scripts",
+            query=None, body=body,
+            response_model=DamSingleResponse[dict[str, Any]],
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+            idempotency_key=f"dam-media-link:{media_id}:{binding.dam_actor_id}",
+        )
+        return [uuid.UUID(str(value)) for value in (response.data.get("script_submission_ids") or [])]
+
+    async def patch_media_tags(
+        self,
+        *,
+        binding: DamActorBinding,
+        media_id: uuid.UUID,
+        tag_option_ids: list[uuid.UUID],
+        city: str,
+        idempotency_key: str,
+    ) -> DamMediaProjection:
+        body = {
+            "tag_option_ids": [str(value) for value in tag_option_ids],
+            "city": city,
+        }
+        response = await self._request(
+            operation="D-03.tags.write",
+            method="PATCH",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/media/{media_id}/tags",
+            query={"actor_id": str(binding.dam_actor_id)},
+            body=body,
+            response_model=DamSingleResponse[DamMediaProjection],
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+            idempotency_key=idempotency_key,
+        )
+        return response.data
+
+    async def get_media_ai_tags(
+        self, *, binding: DamActorBinding, media_id: uuid.UUID
+    ) -> DamMediaAiTagProjection:
+        response = await self._request(
+            operation="D-03.tags.ai",
+            method="GET",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/media/{media_id}/ai-tags",
+            query={"actor_id": str(binding.dam_actor_id)},
+            body=None,
+            response_model=DamSingleResponse[DamMediaAiTagProjection],
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+        )
+        return response.data
+
+    async def retry_media_ai_tags(
+        self,
+        *,
+        binding: DamActorBinding,
+        media_id: uuid.UUID,
+        idempotency_key: str,
+    ) -> DamMediaAiTagProjection:
+        response = await self._request(
+            operation="D-03.tags.ai.retry",
+            method="POST",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/media/{media_id}/ai-tags/retry",
+            query={"actor_id": str(binding.dam_actor_id)},
+            body=None,
+            response_model=DamSingleResponse[DamMediaAiTagProjection],
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+            idempotency_key=idempotency_key,
+        )
+        return response.data
+
+    async def create_tag_dimension(
+        self,
+        *,
+        binding: DamActorBinding,
+        body: dict[str, Any],
+        idempotency_key: str,
+    ) -> DamTagDimensionProjection:
+        response = await self._request(
+            operation="D-03.tags.dimension.create",
+            method="POST",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/tag-dimensions",
+            query={"actor_id": str(binding.dam_actor_id)},
+            body=body,
+            response_model=DamSingleResponse[DamTagDimensionProjection],
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+            idempotency_key=idempotency_key,
+        )
+        return response.data
+
+    async def patch_tag_dimension(
+        self,
+        *,
+        binding: DamActorBinding,
+        dimension_id: uuid.UUID,
+        body: dict[str, Any],
+        idempotency_key: str,
+    ) -> DamTagDimensionProjection:
+        response = await self._request(
+            operation="D-03.tags.dimension.patch",
+            method="PATCH",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/tag-dimensions/{dimension_id}",
+            query={"actor_id": str(binding.dam_actor_id)},
+            body=body,
+            response_model=DamSingleResponse[DamTagDimensionProjection],
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+            idempotency_key=idempotency_key,
+        )
+        return response.data
+
+    async def delete_tag_dimension(
+        self,
+        *,
+        binding: DamActorBinding,
+        dimension_id: uuid.UUID,
+        idempotency_key: str,
+    ) -> None:
+        await self._request(
+            operation="D-03.tags.dimension.delete",
+            method="DELETE",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/tag-dimensions/{dimension_id}",
+            query={"actor_id": str(binding.dam_actor_id)},
+            body=None,
+            response_model=None,
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+            idempotency_key=idempotency_key,
+        )
+
+    async def create_tag_option(
+        self,
+        *,
+        binding: DamActorBinding,
+        dimension_id: uuid.UUID,
+        body: dict[str, Any],
+        idempotency_key: str,
+    ) -> DamTagOptionProjection:
+        response = await self._request(
+            operation="D-03.tags.option.create",
+            method="POST",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/tag-dimensions/{dimension_id}/options",
+            query={"actor_id": str(binding.dam_actor_id)},
+            body=body,
+            response_model=DamSingleResponse[DamTagOptionProjection],
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+            idempotency_key=idempotency_key,
+        )
+        return response.data
+
+    async def patch_tag_option(
+        self,
+        *,
+        binding: DamActorBinding,
+        dimension_id: uuid.UUID,
+        option_id: uuid.UUID,
+        body: dict[str, Any],
+        idempotency_key: str,
+    ) -> DamTagOptionProjection:
+        response = await self._request(
+            operation="D-03.tags.option.patch",
+            method="PATCH",
+            path=(
+                f"/api/v1/dam/{binding.dam_workspace_id}/tag-dimensions/"
+                f"{dimension_id}/options/{option_id}"
+            ),
+            query={"actor_id": str(binding.dam_actor_id)},
+            body=body,
+            response_model=DamSingleResponse[DamTagOptionProjection],
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+            idempotency_key=idempotency_key,
+        )
+        return response.data
+
+    async def delete_tag_option(
+        self,
+        *,
+        binding: DamActorBinding,
+        dimension_id: uuid.UUID,
+        option_id: uuid.UUID,
+        idempotency_key: str,
+    ) -> None:
+        await self._request(
+            operation="D-03.tags.option.delete",
+            method="DELETE",
+            path=(
+                f"/api/v1/dam/{binding.dam_workspace_id}/tag-dimensions/"
+                f"{dimension_id}/options/{option_id}"
+            ),
+            query={"actor_id": str(binding.dam_actor_id)},
+            body=None,
+            response_model=None,
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+            idempotency_key=idempotency_key,
+        )
+
+    async def create_upload_task(
+        self, *, binding: DamActorBinding, request: DamUploadTaskCreate, idempotency_key: str
+    ) -> DamUploadTaskCreateProjection:
+        request = request.model_copy(update={"actor_id": binding.dam_actor_id})
+        response = await self._request(
+            operation="upload.create", method="POST",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/upload-tasks",
+            query=None, body=request.model_dump(mode="json"),
+            response_model=DamSingleResponse[DamUploadTaskCreateProjection],
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+            idempotency_key=idempotency_key,
+        )
+        return response.data
+
+    async def confirm_upload_task(
+        self, *, binding: DamActorBinding, task_id: uuid.UUID, idempotency_key: str
+    ) -> DamUploadTaskConfirmProjection:
+        response = await self._request(
+            operation="upload.confirm", method="POST",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/upload-tasks/{task_id}/confirm",
+            query={"actor_id": str(binding.dam_actor_id)}, body={},
+            response_model=DamSingleResponse[DamUploadTaskConfirmProjection],
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+            idempotency_key=idempotency_key,
+        )
+        return response.data
+
+    async def get_upload_task(
+        self, *, binding: DamActorBinding, task_id: uuid.UUID
+    ) -> DamUploadTaskDetailProjection:
+        response = await self._request(
+            operation="upload.get", method="GET",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/upload-tasks/{task_id}",
+            query={"actor_id": str(binding.dam_actor_id)}, body=None,
+            response_model=DamSingleResponse[DamUploadTaskDetailProjection],
             workspace_hash=_workspace_hash(binding.dam_workspace_id),
         )
         return response.data

@@ -25,6 +25,7 @@ class TopicPlanRepository:
         self,
         offer_id: uuid.UUID | None = None,
         strategy_unit_id: uuid.UUID | None = None,
+        workspace_id: uuid.UUID | None = None,
         language: str | None = None,
         offset: int = 0,
         limit: int = 20,
@@ -38,6 +39,9 @@ class TopicPlanRepository:
         if strategy_unit_id:
             base = base.where(TopicPlan.strategy_unit_id == strategy_unit_id)
             count_base = count_base.where(TopicPlan.strategy_unit_id == strategy_unit_id)
+        if workspace_id:
+            base = base.where(TopicPlan.workspace_id == workspace_id)
+            count_base = count_base.where(TopicPlan.workspace_id == workspace_id)
         if language:
             base = base.where(TopicPlan.language == language)
             count_base = count_base.where(TopicPlan.language == language)

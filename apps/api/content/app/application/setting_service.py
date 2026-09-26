@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import logging
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any, Mapping
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -872,6 +873,16 @@ async def get_active_llm_config(db: AsyncSession) -> LLMConfig | None:
     return result.scalar_one_or_none()
 
 
+async def resolve_asset_vision_config(db: AsyncSession, workspace_id: uuid.UUID) -> ResolvedLLMConfig:
+    """Resolve only the explicit scene and current Workspace grant."""
+    config = await get_llm_config_for_scene(db, "asset_tagging", "vision_llm")
+    if not config or not config.is_active or not config.is_approved or not config.model_name or not config.base_url:
+        raise HTTPException(422, "VISION_SCENE_UNAVAILABLE")
+    await assert_provider_authorized(db, provider_kind="llm", provider_config_id=config.id,
+                                     workspace_id=workspace_id, capability="vision_llm")
+    return config
+
+
 def _provider_unavailable(provider_config_id: object) -> HTTPException:
     return HTTPException(
         status_code=422,
@@ -1015,7 +1026,10 @@ async def get_endpoint_models(db: AsyncSession, config_id: str) -> list[str]:
 
     try:
         models, _rec = await fetch_llm_models(
-            decrypt_secret(cfg.api_key), cfg.base_url, cfg.provider
+            decrypt_secret(cfg.api_key),
+            cfg.base_url,
+            cfg.provider,
+            policy=await load_llm_model_catalog_policy(db),
         )
         _endpoint_models_cache[cache_key] = (models, now)
         return models
@@ -1034,101 +1048,141 @@ async def get_endpoint_models(db: AsyncSession, config_id: str) -> list[str]:
         ) from exc
 
 
-def _pick_recommended(model_ids: list[str], provider: str) -> str:
+# Provider model catalogues are operator data, never code: which models exist,
+# which one to recommend, and which families are not chat models all change
+# without this file changing. They live in ``system_settings`` under the keys
+# below (JSONB, no migration needed) and are loaded per request through
+# ``load_llm_model_catalog_policy``. With nothing configured the code holds no
+# opinion: no recommendation preference, no fallback catalogue, no filtering.
+SETTING_KEY_MODEL_RECOMMENDATION_RULES = "llm.model_recommendation_rules"
+SETTING_KEY_STATIC_MODEL_FALLBACKS = "llm.static_model_fallbacks"
+SETTING_KEY_NON_CHAT_MODEL_PREFIXES = "llm.non_chat_model_prefixes"
+SETTING_KEY_IMAGE_MODEL_PREFIXES = "llm.image_model_prefixes"
+
+# ``(match_kind, pattern)`` evaluated in order, first hit wins.
+_MATCH_KINDS = {"prefix", "contains", "exact"}
+
+
+@dataclass(frozen=True)
+class LlmModelCatalogPolicy:
+    """Operator-supplied model catalogue policy for one request."""
+
+    recommendation_rules: dict[str, tuple[tuple[str, str], ...]] = field(default_factory=dict)
+    static_fallbacks: dict[str, list[str]] = field(default_factory=dict)
+    non_chat_prefixes: tuple[str, ...] = ()
+    image_model_prefixes: tuple[str, ...] = ()
+
+
+EMPTY_MODEL_CATALOG_POLICY = LlmModelCatalogPolicy()
+
+
+def _clean_recommendation_rules(value: Any) -> dict[str, tuple[tuple[str, str], ...]]:
+    rules: dict[str, tuple[tuple[str, str], ...]] = {}
+    if not isinstance(value, dict):
+        return rules
+    for provider, entries in value.items():
+        if not isinstance(entries, list):
+            continue
+        cleaned = tuple(
+            (str(entry[0]), str(entry[1]))
+            for entry in entries
+            if isinstance(entry, (list, tuple))
+            and len(entry) == 2
+            and str(entry[0]) in _MATCH_KINDS
+            and str(entry[1])
+        )
+        if cleaned:
+            rules[str(provider)] = cleaned
+    return rules
+
+
+def _clean_static_fallbacks(value: Any) -> dict[str, list[str]]:
+    fallbacks: dict[str, list[str]] = {}
+    if not isinstance(value, dict):
+        return fallbacks
+    for provider, models in value.items():
+        if not isinstance(models, list):
+            continue
+        cleaned = [str(model) for model in models if str(model).strip()]
+        if cleaned:
+            fallbacks[str(provider)] = cleaned
+    return fallbacks
+
+
+def _clean_prefixes(value: Any) -> tuple[str, ...]:
+    if not isinstance(value, list):
+        return ()
+    return tuple(str(prefix) for prefix in value if str(prefix).strip())
+
+
+async def load_llm_model_catalog_policy(db: AsyncSession) -> LlmModelCatalogPolicy:
+    """Read the operator's model catalogue policy from ``system_settings``.
+
+    Model identifiers entered here are expected to come from the provider's own
+    model listing (the same list ``POST /settings/llm/fetch-models`` returns),
+    not from guesswork. Absent or malformed entries are ignored rather than
+    replaced with a built-in guess.
+    """
+    keys = (
+        SETTING_KEY_MODEL_RECOMMENDATION_RULES,
+        SETTING_KEY_STATIC_MODEL_FALLBACKS,
+        SETTING_KEY_NON_CHAT_MODEL_PREFIXES,
+        SETTING_KEY_IMAGE_MODEL_PREFIXES,
+    )
+    from app.models.system_setting import SystemSetting
+
+    rows = (
+        await db.execute(select(SystemSetting).where(SystemSetting.key.in_(keys)))
+    ).scalars().all()
+    by_key = {row.key: row.value for row in rows}
+
+    malformed: list[str] = []
+    for key in keys:
+        if key in by_key and not isinstance(by_key[key], (dict, list)):
+            malformed.append(key)
+    if malformed:
+        logger.warning("Ignoring model catalogue settings with unexpected shape: %s", ", ".join(malformed))
+
+    return LlmModelCatalogPolicy(
+        recommendation_rules=_clean_recommendation_rules(
+            by_key.get(SETTING_KEY_MODEL_RECOMMENDATION_RULES)
+        ),
+        static_fallbacks=_clean_static_fallbacks(
+            by_key.get(SETTING_KEY_STATIC_MODEL_FALLBACKS)
+        ),
+        non_chat_prefixes=_clean_prefixes(
+            by_key.get(SETTING_KEY_NON_CHAT_MODEL_PREFIXES)
+        ),
+        image_model_prefixes=_clean_prefixes(
+            by_key.get(SETTING_KEY_IMAGE_MODEL_PREFIXES)
+        ),
+    )
+
+
+def _matches_pattern(model_id: str, kind: str, pattern: str) -> bool:
+    if kind == "prefix":
+        return model_id.startswith(pattern)
+    if kind == "contains":
+        return pattern in model_id
+    return model_id == pattern
+
+
+def _pick_recommended(
+    model_ids: list[str],
+    provider: str,
+    rules: Mapping[str, tuple[tuple[str, str], ...]] | None = None,
+) -> str:
     if not model_ids:
         return ""
-    if provider == "openai":
-        preferred_prefixes = (
-            "gpt-5",
-            "gpt-4.1",
-            "gpt-4o",
-            "o3",
-            "o1",
-            "gpt-3.5-turbo",
-        )
-        for prefix in preferred_prefixes:
-            for m in model_ids:
-                if m.startswith(prefix):
-                    return m
-    elif provider == "anthropic":
-        for m in model_ids:
-            if "claude-opus" in m:
-                return m
-        for m in model_ids:
-            if "claude-sonnet" in m:
-                return m
-    elif provider == "gemini":
-        for preferred in ("gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.0-flash"):
-            for m in model_ids:
-                if m.startswith(preferred):
-                    return m
-    elif provider == "minimax":
-        for m in model_ids:
-            if m == "MiniMax-M2.7":
-                return m
-    elif provider == "deepseek":
-        for m in model_ids:
-            if m == "deepseek-chat":
-                return m
-    elif provider == "kimi":
-        for preferred in ("kimi-k2.6", "kimi-k2.5", "moonshot-v1-32k"):
-            if preferred in model_ids:
-                return preferred
-    elif provider == "grok":
-        for preferred in ("grok-4-latest", "grok-4-0709", "grok-3", "grok-3-mini"):
-            if preferred in model_ids:
-                return preferred
-    elif provider == "ollama":
-        for preferred in ("llama3.2:latest", "llama3:latest", "qwen2.5:latest", "mistral:latest"):
-            if preferred in model_ids:
-                return preferred
+    for kind, pattern in (rules or {}).get(provider, ()):
+        for model_id in model_ids:
+            if _matches_pattern(model_id, kind, pattern):
+                return model_id
     return model_ids[0]
 
 
-# MiniMax has no /models endpoint — always return this static list.
-# Anthropic is used only as a *fallback* when /models fails (common for
-# aggregator proxies that forward Anthropic-format requests but do not implement
-# the /models introspection endpoint).
-_STATIC_MODELS: dict[str, list[str]] = {
-    "minimax": [
-        "MiniMax-M2.7",
-        "MiniMax-M2.7-highspeed",
-        "MiniMax-M2.5",
-        "MiniMax-M2.5-highspeed",
-        "MiniMax-M2.1",
-        "MiniMax-M2.1-highspeed",
-        "MiniMax-M2",
-    ],
-    "anthropic": [
-        "claude-opus-4-6",
-        "claude-sonnet-4-6",
-        "claude-opus-4-5-20251101",
-        "claude-opus-4-1-20250805",
-        "claude-sonnet-4-5-20250929",
-        "claude-sonnet-4-20250514",
-        "claude-haiku-4-5-20251001",
-    ],
-}
-
-# Known non-chat model families — these always get filtered out from any
-# OpenAI-compatible /v1/models response (embeddings, audio, image-gen, etc.)
-# Kept as a block-list rather than a whitelist so that aggregator proxies can
-# expose Claude / Gemini / Qwen / DeepSeek / Llama / etc. under an OpenAI or
-# Anthropic-flavored endpoint without being silently hidden.
-_NON_CHAT_MODEL_PREFIXES: tuple[str, ...] = (
-    "text-embedding-",
-    "text-similarity-",
-    "text-search-",
-    "text-moderation-",
-    "whisper-",
-    "tts-",
-    "dall-e-",
-    "babbage-",
-    "davinci-",
-    "code-",
-    "omni-moderation-",
-)
-
+# Provider model catalogues live in ``system_settings`` (see
+# ``load_llm_model_catalog_policy``); nothing is shipped in code.
 
 def _normalize_model_token(model_name: str) -> str:
     import re
@@ -1146,9 +1200,16 @@ def _suggest_model_name(model_name: str, available_models: list[str]) -> str | N
     return None
 
 
-def _is_image_model_name(model_name: str) -> bool:
+def _is_image_model_name(model_name: str, prefixes: tuple[str, ...] = ()) -> bool:
+    """Whether a model id is a known image-generation model.
+
+    The families are operator-declared (``llm.image_model_prefixes``): a
+    deployment that serves image models under other names declares them, and
+    with nothing declared this returns False so the caller probes every model
+    instead of silently skipping one.
+    """
     low = (model_name or "").lower()
-    return low.startswith("gpt-image") or low.startswith("dall-e")
+    return any(low.startswith(prefix.lower()) for prefix in prefixes)
 
 
 def _openai_models_urls(base_url: str) -> list[str]:
@@ -1218,29 +1279,47 @@ async def _fetch_openai_compatible_model_ids(api_key: str, base_url: str) -> lis
     raise ValueError("No candidate /models URL could be constructed")
 
 
-async def fetch_llm_models(api_key: str, base_url: str, provider: str) -> tuple[list[str], str]:
+async def fetch_llm_models(
+    api_key: str,
+    base_url: str,
+    provider: str,
+    *,
+    policy: LlmModelCatalogPolicy | None = None,
+) -> tuple[list[str], str]:
     """Returns (model_ids, recommended_id). Raises HTTPException on failure.
 
     Design note: aggregator proxies (OneAPI / NewAPI / LiteLLM / enterprise
     OpenAI-compatible gateways) commonly serve Claude / Gemini / Qwen / DeepSeek
     / Llama under a single endpoint. We therefore do NOT hard-filter by model
-    family prefix — instead we remove known non-chat types (embedding / TTS /
-    whisper / image-gen) and return everything else. Users connected to real
-    OpenAI still get a clean chat-only list; users on aggregators see the full
-    catalogue.
+    family prefix — instead we remove the operator-declared non-chat families
+    (embedding / TTS / whisper / image-gen) and return everything else. Users
+    connected to real OpenAI still get a clean chat-only list; users on
+    aggregators see the full catalogue.
+
+    Catalogue policy (recommendation order, fallback lists, non-chat families)
+    comes from ``system_settings`` via ``load_llm_model_catalog_policy``. When
+    nothing is configured the code holds no opinion: no filtering, no invented
+    fallback list, and the provider's own first model as the recommendation.
     """
+    policy = policy or EMPTY_MODEL_CATALOG_POLICY
     _ensure_credential(api_key, provider)
     try:
-        # MiniMax has no introspection endpoint — always return static list.
+        # MiniMax has no introspection endpoint — the operator must declare the
+        # catalogue; this code never ships one.
         if provider == "minimax":
-            model_ids = _STATIC_MODELS["minimax"]
-            return model_ids, _pick_recommended(model_ids, provider)
+            model_ids = list(policy.static_fallbacks.get("minimax", []))
+            if not model_ids:
+                raise HTTPException(
+                    status_code=503,
+                    detail="MiniMax 模型目录未配置：请在系统设置中登记可用模型",
+                )
+            return model_ids, _pick_recommended(model_ids, provider, policy.recommendation_rules)
 
         if provider == "anthropic":
             import httpx
             # Try /models first so that aggregators returning their actual
-            # inventory are respected. Fall back to the static Claude list only
-            # if the endpoint is missing or unreachable.
+            # inventory are respected. Fall back to the operator-declared list
+            # only if the endpoint is missing or unreachable.
             try:
                 url = f"{base_url.rstrip('/')}/models"
                 async with httpx.AsyncClient() as client:
@@ -1255,7 +1334,12 @@ async def fetch_llm_models(api_key: str, base_url: str, provider: str) -> tuple[
                     if not model_ids:
                         raise ValueError("empty model list")
             except Exception:
-                model_ids = _STATIC_MODELS["anthropic"]
+                model_ids = list(policy.static_fallbacks.get("anthropic", []))
+                if not model_ids:
+                    raise HTTPException(
+                        status_code=503,
+                        detail="该 Anthropic 端点未提供模型列表，且未配置回退目录",
+                    )
         elif provider == "gemini":
             # Gemini's OpenAI-compatibility layer does not expose /models list.
             # Use Gemini's native /v1beta/models endpoint instead — reconstruct
@@ -1287,18 +1371,18 @@ async def fetch_llm_models(api_key: str, base_url: str, provider: str) -> tuple[
         else:
             model_ids = await _fetch_openai_compatible_model_ids(api_key, base_url)
 
-            # Block-list filter (not family whitelist) — see _NON_CHAT_MODEL_PREFIXES.
-            # Keeps real OpenAI dropdown clean while letting aggregator proxies
-            # expose their full chat-capable catalogue (GPT + Claude + Gemini + ...).
-            model_ids = [
-                m for m in model_ids
-                if not any(m.startswith(p) for p in _NON_CHAT_MODEL_PREFIXES)
-            ]
+            # Operator-declared non-chat families only; nothing is filtered
+            # unless the deployment says so.
+            if policy.non_chat_prefixes:
+                model_ids = [
+                    m for m in model_ids
+                    if not any(m.startswith(p) for p in policy.non_chat_prefixes)
+                ]
 
         if not model_ids:
             raise HTTPException(status_code=422, detail="No available models found")
 
-        recommended = _pick_recommended(model_ids, provider)
+        recommended = _pick_recommended(model_ids, provider, policy.recommendation_rules)
         return model_ids, recommended
     except HTTPException:
         raise
@@ -1309,7 +1393,14 @@ async def fetch_llm_models(api_key: str, base_url: str, provider: str) -> tuple[
         ) from e
 
 
-async def validate_llm_connection(api_key: str, base_url: str, model_name: str, provider: str = "custom") -> None:
+async def validate_llm_connection(
+    api_key: str,
+    base_url: str,
+    model_name: str,
+    provider: str = "custom",
+    *,
+    policy: LlmModelCatalogPolicy | None = None,
+) -> None:
     """Validates LLM connection. Raises HTTPException with detail on failure."""
     _ensure_credential(api_key, provider)
     try:
@@ -1336,7 +1427,7 @@ async def validate_llm_connection(api_key: str, base_url: str, model_name: str, 
                 if not data.get("content"):
                     raise HTTPException(status_code=400, detail="Empty response from API, please check the model name")
         else:
-            available_models, _ = await fetch_llm_models(api_key, base_url, provider)
+            available_models, _ = await fetch_llm_models(api_key, base_url, provider, policy=policy)
             if model_name not in available_models:
                 suggestion = _suggest_model_name(model_name, available_models)
                 if suggestion:
@@ -1348,7 +1439,9 @@ async def validate_llm_connection(api_key: str, base_url: str, model_name: str, 
                     status_code=400,
                     detail=f"Model '{model_name}' not found in /models list",
                 )
-            if _is_image_model_name(model_name):
+            if _is_image_model_name(
+                model_name, (policy or EMPTY_MODEL_CATALOG_POLICY).image_model_prefixes
+            ):
                 return
             from openai import AsyncOpenAI
             client = AsyncOpenAI(api_key=api_key, base_url=base_url)

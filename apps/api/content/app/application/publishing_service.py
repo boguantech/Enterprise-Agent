@@ -645,6 +645,8 @@ class PublishingService:
         status_bucket: str | None = None,
         q: str | None = None,
         source_platform_id: str | None = None,
+        platform: str | None = None,
+        content_type: str | None = None,
         page: int = 1,
         page_size: int = 50,
     ) -> tuple[list[PublishingJob], int]:
@@ -654,6 +656,8 @@ class PublishingService:
             status_bucket=status_bucket,
             q=q,
             source_platform_id=source_platform_id,
+            platform=platform,
+            content_type=content_type,
             offset=offset,
             limit=page_size,
         )

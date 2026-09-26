@@ -1,9 +1,26 @@
 import secrets
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings
 
 VERSION = "1.6.4"
+
+
+def normalize_async_database_url(value: str) -> str:
+    """Return a database URL with a driver compatible with async SQLAlchemy.
+
+    PostgreSQL's bare ``postgresql://`` URL resolves to the synchronous
+    psycopg2 driver.  The application owns an async engine, so normalize the
+    common bare/synchronous PostgreSQL forms at the configuration boundary.
+    Other schemes are preserved for SQLite tests and future adapters.
+    """
+    raw = str(value or "").strip()
+    if raw.startswith("postgres://"):
+        raw = "postgresql://" + raw[len("postgres://") :]
+    for prefix in ("postgresql://", "postgresql+psycopg2://"):
+        if raw.startswith(prefix):
+            return "postgresql+asyncpg://" + raw[len(prefix) :]
+    return raw
 
 # Browser cache-bust token. VERSION alone isn't enough — we don't bump it
 # for every frontend tweak, but we still need users to see the change on
@@ -19,6 +36,11 @@ class Settings(BaseSettings):
     """Application settings loaded from environment variables / .env file."""
 
     DATABASE_URL: str = "postgresql+asyncpg://openlucid:openlucid@localhost:5432/openlucid"
+
+    @field_validator("DATABASE_URL", mode="before")
+    @classmethod
+    def normalize_database_url(cls, value: str) -> str:
+        return normalize_async_database_url(value)
     STORAGE_BASE_PATH: str = "./uploads"
     APP_HOST: str = "0.0.0.0"
     APP_PORT: int = 8000

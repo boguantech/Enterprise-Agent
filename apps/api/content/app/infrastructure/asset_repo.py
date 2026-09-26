@@ -55,7 +55,12 @@ class AssetRepository:
             count_base = count_base.where(Asset.scope_id == scope_id)
 
         total = (await self.session.execute(count_base)).scalar_one()
-        stmt = base.offset(offset).limit(limit).order_by(Asset.created_at.desc())
+        # Tiebreaker required: `created_at` collides for rows written in one
+        # batch, so the same OFFSET/LIMIT request could otherwise return
+        # different rows across calls.
+        stmt = base.offset(offset).limit(limit).order_by(
+            Asset.created_at.desc(), Asset.id.desc()
+        )
         result = await self.session.execute(stmt)
         return list(result.scalars().all()), total
 
@@ -137,7 +142,12 @@ class AssetRepository:
                 count_base = count_base.where(cat_filter)
 
         total = (await self.session.execute(count_base)).scalar_one()
-        stmt = base.offset(offset).limit(limit).order_by(Asset.created_at.desc())
+        # Tiebreaker required: `created_at` collides for rows written in one
+        # batch, so the same OFFSET/LIMIT request could otherwise return
+        # different rows across calls.
+        stmt = base.offset(offset).limit(limit).order_by(
+            Asset.created_at.desc(), Asset.id.desc()
+        )
         result = await self.session.execute(stmt)
         return list(result.scalars().all()), total
 

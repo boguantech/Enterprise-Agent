@@ -1,13 +1,10 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db
-from app.application.channel_secrets import decrypt_secret_map
 from app.application.provider_access_service import assert_provider_authorized
-from app.application.account_context_service import get_request_user
-from app.application.capability_preset_service import resolve_capability_provider
 from app.application.quota_service import (
     create_content_audit_record,
     create_usage_event,
@@ -19,10 +16,17 @@ from app.adapters.tts.factory import get_tts_provider
 from app.exceptions import AppError
 from app.schemas.tts import TTSSynthesizeRequest, TTSSynthesizeResponse
 
-router = APIRouter(prefix="/tts", tags=["tts"])
 
-
-@router.post("/synthesize", response_model=TTSSynthesizeResponse)
+# ``POST /api/v1/tts/synthesize``'s HTTP registration was withdrawn by
+# ``close-content-unwired-surface-gaps`` (acceptance ``ORPHAN-03``): the route
+# had zero callers in any surface, while the sibling voice-suggestion capability
+# (``/brandkits/{kit_id}/voice-suggestion-jobs``) is the one really wired into
+# the product UI (``frontend/src/lib/api/brands.ts``). One implementation only.
+#
+# The application-layer implementation below STAYS, mirroring the
+# ``content-forms`` / ``campaign-types`` precedent: the capability is retained
+# in-process (importable, testable, callable by a future server-side surface)
+# even though no HTTP route exposes it. Re-exposing it is a one-line change.
 async def synthesize_tts(
     data: TTSSynthesizeRequest,
     request: Request,

@@ -334,6 +334,7 @@ async def test_asset_tagging_provider_failure_is_failed_not_empty_success():
         storage_uri="fixture.png",
         preview_uri=None,
         mime_type="image/png",
+        source_domain=None,
     )
     session = SimpleNamespace(
         commit=AsyncMock(),
@@ -508,3 +509,28 @@ async def test_asset_repository_applies_explicit_none_to_clear_ai_scores():
     assert asset.confidence is None
     assert asset.hook_score is None
     assert asset.reuse_score is None
+
+
+def test_tts_synthesize_route_stays_withdrawn_while_the_application_function_survives():
+    """``ORPHAN-03``: the TTS HTTP surface is gone, the capability is not.
+
+    ``close-content-unwired-surface-gaps`` removed the ``POST /tts/synthesize``
+    route because no surface called it, while the voice capability the product
+    UI really consumes is ``/brandkits/{kit_id}/voice-suggestion-jobs``. This
+    test freezes both halves of that decision so a future reader cannot mistake
+    the removed route for a regression, and cannot "restore" the capability by
+    deleting the application-layer function instead of re-registering a route.
+    """
+    from app.api import tts as tts_api
+    from app.main import _fastapi_app
+
+    paths = _fastapi_app.openapi()["paths"]
+    assert "/api/v1/tts/synthesize" not in paths
+    assert not [path for path in paths if path.startswith("/api/v1/tts")]
+
+    # The application-layer implementation is deliberately kept importable.
+    assert callable(tts_api.synthesize_tts)
+    assert tts_api.synthesize_tts.__name__ == "synthesize_tts"
+
+    # And the sibling capability that replaced it is still a real route.
+    assert "/api/v1/brandkits/{kit_id}/voice-suggestion-jobs" in paths

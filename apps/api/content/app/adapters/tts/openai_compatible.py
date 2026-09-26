@@ -25,7 +25,9 @@ class OpenAICompatibleTTSProvider:
     ):
         self.api_key = api_key or ""
         self.base_url = (base_url or "").rstrip("/")
-        self.model = model or "gpt-4o-mini-tts"
+        # The model id belongs to the deployment's provider config; nothing is
+        # defaulted in code, and an unconfigured provider fails explicitly.
+        self.model = (model or "").strip()
         self.voice = voice or "alloy"
         self.output_format = output_format or "mp3"
 
@@ -36,8 +38,12 @@ class OpenAICompatibleTTSProvider:
         return []
 
     async def synthesize_speech(self, text: str, *, voice_id: str | None = None) -> str:
-        if not self.api_key or not self.base_url:
-            raise AppError("TTS_NOT_CONFIGURED", "Custom TTS provider is not configured", 400)
+        if not self.api_key or not self.base_url or not self.model:
+            raise AppError(
+                "TTS_NOT_CONFIGURED",
+                "Custom TTS provider is not configured (api key, base url and model are required)",
+                400,
+            )
         url = f"{self.base_url}/audio/speech"
         payload = {
             "model": self.model,

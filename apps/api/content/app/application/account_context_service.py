@@ -13,7 +13,8 @@ from app.models.creation import Creation
 from app.models.knowledge_item import KnowledgeItem
 from app.models.offer import Offer
 from app.models.user import User
-from app.security_roles import content_access_enabled, is_super_admin, is_workspace_admin
+from app.application.domain_grant_service import content_access_granted, domain_access_granted
+from app.security_roles import is_super_admin, is_workspace_admin
 
 NON_USER_SENTINELS = frozenset({"api-token", "no-auth"})
 logger = logging.getLogger(__name__)
@@ -58,13 +59,16 @@ async def get_request_user(db: AsyncSession, request: Request) -> User | None:
     return user
 
 
-async def require_request_user(db: AsyncSession, request: Request) -> User:
+async def require_request_user(db: AsyncSession, request: Request, domain: str = "content") -> User:
     user = await get_request_user(db, request)
     if not user:
         from fastapi import HTTPException
         raise HTTPException(status_code=401, detail="Authenticated account required")
-    if not content_access_enabled(user):
-        raise HTTPException(status_code=403, detail="Content access is not enabled")
+    if not await domain_access_granted(db, user, domain):
+        raise HTTPException(
+            status_code=403,
+            detail="Content access is not enabled" if domain == "content" else "DAM access is not enabled",
+        )
     return user
 
 
@@ -72,7 +76,7 @@ async def list_accessible_workspace_ids(db: AsyncSession, request: Request) -> s
     user = await get_request_user(db, request)
     if not user:
         return set()
-    if not content_access_enabled(user):
+    if not await content_access_granted(db, user):
         raise HTTPException(status_code=403, detail="Content access is not enabled")
     if is_global_admin_account(user):
         return None
@@ -96,12 +100,16 @@ async def enforce_request_workspace_id(
     db: AsyncSession,
     request: Request,
     workspace_id: uuid.UUID | None,
+    domain: str = "content",
 ) -> uuid.UUID | None:
     user = await get_request_user(db, request)
     if not user:
         raise HTTPException(status_code=401, detail="Authenticated account required")
-    if not content_access_enabled(user):
-        raise HTTPException(status_code=403, detail="Content access is not enabled")
+    if not await domain_access_granted(db, user, domain):
+        raise HTTPException(
+            status_code=403,
+            detail="Content access is not enabled" if domain == "content" else "DAM access is not enabled",
+        )
     requested = _workspace_header(request) or workspace_id
     if is_global_admin_account(user):
         return requested
@@ -141,7 +149,7 @@ async def resolve_request_workspace_scope(
     user = await get_request_user(db, request)
     if not user:
         raise HTTPException(status_code=401, detail="Authenticated account required")
-    if not content_access_enabled(user):
+    if not await content_access_granted(db, user):
         raise HTTPException(status_code=403, detail="Content access is not enabled")
     requested = _workspace_header(request)
     if is_global_admin_account(user):
@@ -190,7 +198,7 @@ async def ensure_scope_access(
     )
     if not user:
         raise HTTPException(status_code=401, detail="Authenticated account required")
-    if not content_access_enabled(user):
+    if not await content_access_granted(db, user):
         raise HTTPException(status_code=403, detail="Content access is not enabled")
     if is_global_admin_account(user):
         return

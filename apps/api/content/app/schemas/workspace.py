@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -41,5 +41,25 @@ class WorkspaceResponse(BaseModel):
     is_active: bool
     created_at: datetime
     updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class DomainGrantUpdate(BaseModel):
+    """Sell or withdraw one domain for a Workspace.
+
+    ``role_overrides`` maps a Content role to the DAM role it resolves to in this
+    Workspace, so the operator can differentiate roles per Workspace.
+    """
+
+    enabled: bool
+    role_overrides: dict[str, str] | None = None
+
+
+class DomainGrantResponse(BaseModel):
+    workspace_id: uuid.UUID
+    domain: Literal["content", "dam"]
+    enabled: bool
+    role_overrides: dict[str, str]
 
     model_config = {"from_attributes": True}

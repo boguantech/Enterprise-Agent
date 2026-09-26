@@ -1,4 +1,17 @@
+# Test-only dependencies for ``apps/api/content``.
+#
+# Same gap as ``apps/api-dam``: the runtime image ships production dependencies
+# only, ``requirements.txt`` never declared pytest, and no venv in the repo could
+# import ``app`` (``.venv-dam`` lacks bcrypt and 12 other Content deps), so the
+# 554-test suite was unrunnable and every "Content tests pass" claim was
+# unreproducible. This file exists so the suite can actually be run:
+#
+#   python -m venv .venv-content
+#   .venv-content/Scripts/pip install -r apps/api/content/requirements.txt -r apps/api/content/requirements-test.txt
+#   cd apps/api/content && ../../../.venv-content/Scripts/python -m pytest tests -q
+#
+# Measured 2026-09-20: 554 passed, 8 skipped.
 -r requirements.txt
-pytest>=8.2,<9
-pytest-asyncio>=0.23,<1
-httpx>=0.27,<1
+
+pytest==8.3.4
+pytest-asyncio==0.24.0

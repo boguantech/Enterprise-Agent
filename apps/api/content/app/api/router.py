@@ -32,7 +32,6 @@ from app.api.publish import publishing_jobs_router, router as publish_router
 from app.api.platform_accounts import router as platform_accounts_router
 from app.api.publishing_executors import router as publishing_executors_router
 from app.api.reports import router as reports_router
-from app.api.tts import router as tts_router
 from app.api.memory import router as memory_router
 from app.api.assistant import router as assistant_router
 from app.api.strategy_simulations import router as strategy_simulations_router
@@ -72,8 +71,13 @@ api_router.include_router(publishing_jobs_router)
 api_router.include_router(platform_accounts_router)
 api_router.include_router(publishing_executors_router)
 api_router.include_router(reports_router)
-api_router.include_router(tts_router)
 api_router.include_router(memory_router)
+# ``/tts/synthesize`` is deliberately NOT registered: the route had no caller in
+# any surface (acceptance ``ORPHAN-03``, ``close-content-unwired-surface-gaps``)
+# while ``/brandkits/{kit_id}/voice-suggestion-jobs`` is the voice capability the
+# product UI actually consumes. The application-layer function in
+# ``app/api/tts.py`` stays importable (same treatment as ``content-forms`` /
+# ``campaign-types``) — only the HTTP exposure is withdrawn.
 api_router.include_router(assistant_router)
 api_router.include_router(strategy_simulations_router)
 api_router.include_router(dam_integrations_router)

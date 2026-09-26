@@ -379,11 +379,18 @@ class TopicPlanService:
         self,
         offer_id: uuid.UUID | None = None,
         strategy_unit_id: uuid.UUID | None = None,
+        workspace_id: uuid.UUID | None = None,
         page: int = 1,
         page_size: int = 20,
     ) -> tuple[list[TopicPlan], int]:
         offset = (page - 1) * page_size
-        return await self.repo.list(offer_id=offer_id, strategy_unit_id=strategy_unit_id, offset=offset, limit=page_size)
+        return await self.repo.list(
+            offer_id=offer_id,
+            strategy_unit_id=strategy_unit_id,
+            workspace_id=workspace_id,
+            offset=offset,
+            limit=page_size,
+        )
 
     async def delete(self, plan_id: uuid.UUID) -> None:
         ok = await self.repo.delete(plan_id)

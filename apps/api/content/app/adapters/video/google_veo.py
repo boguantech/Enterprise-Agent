@@ -271,20 +271,27 @@ class GoogleVeoProvider:
     async def generate_image(
         self,
         prompt: str,
-        model_code: str = "gemini-3-pro-image-preview",
+        model_code: str,
         ref_img_urls: list[str] | None = None,
         aspect_ratio: str = "9:16",
         image_size: str = "1K",
     ) -> list[str]:
         """Generate image(s) via Gemini Image API. Returns list of data URIs.
 
-        model_code: gemini-3-pro-image-preview | gemini-3.1-flash-image-preview |
-                   gemini-2.5-flash-image
+        model_code: the deployment-configured Gemini image model id. No model
+                   name is defaulted in code — an unconfigured caller must fail
+                   rather than silently pick a version.
         ref_img_urls: Optional reference images (up to 14) for image-to-image editing.
         Returns: list of "data:image/png;base64,..." URIs (caller can save or display).
         """
         if not self._api_key:
             raise AppError("GEMINI_NO_API_KEY", "Gemini image generation requires an API key", 401)
+        if not str(model_code or "").strip():
+            raise AppError(
+                "MODEL_NOT_CONFIGURED",
+                "Gemini image generation requires a configured model",
+                400,
+            )
 
         # Build contents: text + optional reference images
         parts: list[dict[str, Any]] = [{"text": prompt}]

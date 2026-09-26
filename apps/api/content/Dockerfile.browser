@@ -35,8 +35,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && test -n "$(find /opt/opencli-extension -type f -name manifest.json -print -quit)" \
     && rm -rf /var/lib/apt/lists/*
 
+ARG PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/
+ENV PIP_DEFAULT_TIMEOUT=120 \
+    PIP_RETRIES=10
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --retries 10 --timeout 120 --index-url "$PIP_INDEX_URL" -r requirements.txt
 
 COPY . .
 RUN mkdir -p /app/.opencli/clis/weixin

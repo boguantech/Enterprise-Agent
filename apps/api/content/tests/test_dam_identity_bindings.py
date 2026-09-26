@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import os
@@ -65,11 +64,10 @@ def _manifest(
     ).encode()
 
 
-def test_manifest_parser_is_strict_and_hashes_exact_bytes() -> None:
+def test_manifest_parser_is_strict_without_external_digest() -> None:
     raw = _manifest()
     parsed = parse_dam_binding_manifest(raw)
 
-    assert parsed.sha256 == hashlib.sha256(raw).hexdigest()
     assert parsed.manifest.generated_at.tzinfo is not None
     assert parsed.manifest.generated_at.utcoffset().total_seconds() == 0
 
@@ -131,7 +129,6 @@ async def _seed_identity(session, *, global_admin_email: str = "ops@example.test
         is_active=True,
         is_admin=True,
         content_role="super_admin",
-        content_enabled=True,
     )
     user = User(
         email="editor@example.test",
@@ -139,7 +136,6 @@ async def _seed_identity(session, *, global_admin_email: str = "ops@example.test
         is_active=True,
         is_admin=False,
         content_role="content_user",
-        content_enabled=True,
     )
     session.add_all([workspace, admin, user])
     await session.flush()
@@ -164,13 +160,10 @@ async def test_dry_run_and_apply_are_atomic_audited_and_idempotent(
             dam_actor_id=dam_actor_id,
             dam_workspace_id=dam_workspace_id,
         )
-        digest = hashlib.sha256(raw).hexdigest()
-
         dry_run = await import_dam_bindings(
             session,
             raw_manifest=raw,
             apply=False,
-            expected_sha256=None,
             actor=admin,
         )
         assert dry_run.result == "validated"
@@ -181,7 +174,6 @@ async def test_dry_run_and_apply_are_atomic_audited_and_idempotent(
             session,
             raw_manifest=raw,
             apply=True,
-            expected_sha256=digest,
             actor=admin,
         )
         assert applied.result == "applied"
@@ -190,9 +182,8 @@ async def test_dry_run_and_apply_are_atomic_audited_and_idempotent(
 
         replay = await import_dam_bindings(
             session,
-            raw_manifest=raw,
+            raw_manifest=json.dumps(json.loads(raw), indent=2).encode(),
             apply=True,
-            expected_sha256=digest,
             actor=admin,
         )
         assert replay.result == "idempotent"
@@ -218,26 +209,13 @@ async def test_dry_run_and_apply_are_atomic_audited_and_idempotent(
 
 
 @pytest.mark.asyncio
-async def test_hash_mismatch_and_partial_failure_write_no_bindings(
+async def test_partial_failure_write_no_bindings(
     identity_db,
     monkeypatch,
 ) -> None:
     monkeypatch.setattr(settings, "CONTENT_GLOBAL_ADMIN_EMAILS", "ops@example.test")
     async with identity_db() as session:
         admin, user, workspace = await _seed_identity(session)
-        raw = _manifest(user_id=user.id, workspace_id=workspace.id)
-
-        with pytest.raises(DamBindingError) as hash_error:
-            await import_dam_bindings(
-                session,
-                raw_manifest=raw,
-                apply=True,
-                expected_sha256="0" * 64,
-                actor=admin,
-            )
-        assert hash_error.value.code == "DAM_BINDING_MANIFEST_HASH_MISMATCH"
-        assert user.dam_actor_id is None
-
         bad_second_row = {
             "local_user_id": str(uuid4()),
             "local_workspace_id": str(uuid4()),
@@ -256,7 +234,6 @@ async def test_hash_mismatch_and_partial_failure_write_no_bindings(
                 session,
                 raw_manifest=two_rows,
                 apply=True,
-                expected_sha256=hashlib.sha256(two_rows).hexdigest(),
                 actor=admin,
             )
         assert missing_error.value.code == "DAM_BINDING_LOCAL_NOT_FOUND"
@@ -278,7 +255,6 @@ async def test_resolver_fails_closed_for_disabled_and_queued_then_revoked(
             session,
             raw_manifest=raw,
             apply=True,
-            expected_sha256=hashlib.sha256(raw).hexdigest(),
             actor=admin,
         )
         resolver = DamBindingResolver()
