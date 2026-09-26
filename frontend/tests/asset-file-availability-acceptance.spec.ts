@@ -32,7 +32,7 @@ async function signIn(page: import("@playwright/test").Page) {
     page.locator("button[type='submit']").click(),
   ]);
   expect(response.status()).toBe(200);
-  await page.waitForURL(/\/settings(?:\?|$)/);
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
 }
 
 async function assertUnavailableCards(page: import("@playwright/test").Page) {

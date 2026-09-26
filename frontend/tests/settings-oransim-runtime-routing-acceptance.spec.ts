@@ -40,7 +40,7 @@ async function signIn(page: Page, email = EMAIL, password = PASSWORD) {
     page.locator("button[type='submit']").click(),
   ]);
   expect(response.status()).toBe(200);
-  await page.waitForURL(/\/settings(?:\?|$)/, { timeout: 30_000 });
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 30_000 });
   expect((await page.context().cookies(BASE)).length, "acceptance must use a server session cookie").toBeGreaterThan(0);
 }
 

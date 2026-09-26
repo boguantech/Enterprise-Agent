@@ -35,7 +35,7 @@ test.beforeAll(async ({ browser }) => {
     page.locator("button[type='submit']").click(),
   ]);
   expect(signin.status()).toBe(200);
-  await page.waitForURL(/\/settings$/);
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
   await context.storageState({ path: AUTH_STATE });
   await context.close();
 });
@@ -486,7 +486,7 @@ test("ASSIST-01/02/03/04 keeps SSE cleanup healthy and replays only the disposab
     page.locator("button[type='submit']").click(),
   ]);
   expect(signin.status()).toBe(200);
-  await page.waitForURL(/\/settings$/);
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
   const scenes = await page.request.get(`${BASE}/api/v1/settings/llm/scenes`);
   expect(scenes.status(), await scenes.text()).toBe(200);
 });

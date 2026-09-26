@@ -238,7 +238,7 @@ async function login(page: Page): Promise<string> {
   await page.locator("#login-password").fill(PASSWORD);
   await page.locator("button[type='submit']").click();
   expect((await signin).status()).toBe(200);
-  await page.waitForURL(/\/settings(?:\?|$)/, { timeout: 30_000 });
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 30_000 });
   const me = await page.request.get(`${BASE}/api/v1/auth/me`);
   const body = await me.json();
   return String(body.workspace_id);

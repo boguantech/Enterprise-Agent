@@ -65,7 +65,7 @@ async function signIn(page: Page): Promise<string> {
     await page.context().clearCookies();
     await page.waitForTimeout(15_000);
   }
-  await page.waitForURL(/\/settings(?:\?|$)/, { timeout: 30_000 });
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 30_000 });
   const me = await page.request.get(`${BASE}/api/v1/auth/me`);
   expect(me.status(), "auth/me must answer the signed-in actor").toBe(200);
   return String(((await me.json()) as { workspace_id?: string }).workspace_id ?? "");

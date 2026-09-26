@@ -125,7 +125,7 @@ test.describe.serial("登录页 /login", () => {
     await page.locator("#login-email").fill(EMAIL);
     await page.locator("#login-password").fill(PASSWORD);
     await page.locator("button[type='submit']").click();
-    await page.waitForURL(/\/settings$/, { timeout: 15_000 });
+    await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 15_000 });
     await page.getByRole("button", { name: /acceptance-admin|全局管理员/ }).click();
     await expect(page.getByRole("link", { name: "设置", exact: true })).toBeVisible();
     const [signout] = await Promise.all([

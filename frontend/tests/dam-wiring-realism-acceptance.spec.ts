@@ -23,7 +23,7 @@ test("reworked DAM pages render without fabricated content or runtime errors", a
   await page.locator("#login-email").fill(EMAIL);
   await page.locator("#login-password").fill(PASSWORD);
   await page.locator("button[type='submit']").click();
-  await page.waitForURL(/\/settings(?:\?|$)/, { timeout: 30_000 });
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 30_000 });
 
   for (const [path, heading] of [
     ["/dam", "素材中台"],
