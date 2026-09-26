@@ -1,0 +1,50 @@
+# Normalise line endings in the repository.
+#
+# `core.autocrlf=true` is set on this machine, so without these rules a fresh
+# checkout materialises CRLF in the working tree. For shell scripts and
+# container config that is not cosmetic — it broke a deployment:
+#
+#   deploy/edge/init-certs.sh, committed CRLF, reached `/bin/sh` as
+#   `set -eu\r`, which `/bin/sh` rejects as `illegal option -`. The script
+#   exited 2 after writing the certificate, and `edge` depends on it through
+#   `service_completed_successfully`, so the TLS edge could never start.
+#
+# `text eol=lf` keeps the blob AND the checkout at LF on every platform.
+* text=auto
+
+# Shell and container-rendered config: must be LF in the working tree.
+*.sh text eol=lf
+*.bash text eol=lf
+*.template text eol=lf
+Dockerfile text eol=lf
+Dockerfile.* text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+.gitattributes text eol=lf
+.gitignore text eol=lf
+.editorconfig text eol=lf
+
+# Windows-only scripts keep CRLF for their own tooling.
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets are never converted.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.zip binary
+*.gz binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.dump binary
+
+# Generated lockfiles: leave bytes alone.
+pnpm-lock.yaml text eol=lf
+*.lock text eol=lf
