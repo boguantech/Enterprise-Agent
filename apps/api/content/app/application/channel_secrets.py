@@ -22,15 +22,35 @@ class ChannelSecretError(ValueError):
     """Raised when a channel endpoint cannot be safely decrypted."""
 
 
+def _fernet_material() -> str:
+    """Key material for at-rest channel/provider secrets.
+
+    Prefers the dedicated `CONTENT_CHANNEL_ENCRYPTION_KEY`. The `SECRET_KEY`
+    fallback exists only for deployments created before that setting existed and
+    is a trap: `SECRET_KEY` signs session cookies, so an operator rotating it for
+    security reasons would silently make every stored credential undecryptable —
+    surfacing as a 500 from `GET /api/v1/admin/providers`, not as a key error.
+    Set `CONTENT_CHANNEL_ENCRYPTION_KEY` and use
+    `scripts/rotate-channel-encryption.py` once; after that the two rotations are
+    independent.
+    """
+    dedicated = str(getattr(settings, "CONTENT_CHANNEL_ENCRYPTION_KEY", "") or "").strip()
+    if dedicated:
+        return dedicated
+    return str(getattr(settings, "SECRET_KEY", "") or "").strip()
+
+
 def _fernet() -> Fernet:
-    material = (
-        str(getattr(settings, "CONTENT_CHANNEL_ENCRYPTION_KEY", "") or "").strip()
-        or str(getattr(settings, "SECRET_KEY", "") or "").strip()
-    )
+    material = _fernet_material()
     if not material:
         raise ChannelSecretError("channel endpoint encryption is not configured")
     key = base64.urlsafe_b64encode(hashlib.sha256(material.encode("utf-8")).digest())
     return Fernet(key)
+
+
+def channel_secrets_use_dedicated_key() -> bool:
+    """False while the legacy SECRET_KEY fallback is still in use."""
+    return bool(str(getattr(settings, "CONTENT_CHANNEL_ENCRYPTION_KEY", "") or "").strip())
 
 
 def encrypt_channel_endpoint(value: str | None) -> str | None:

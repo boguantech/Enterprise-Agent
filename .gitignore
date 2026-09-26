@@ -82,6 +82,9 @@
 !/apps/api/content/scripts/disposable_manual_metrics_acceptance.py
 !/apps/api/content/scripts/run_assistant_content_tests.py
 !/apps/api/content/scripts/golden_seed.py
+# Re-encrypts provider credentials after a key change. Documented operational
+# path for the failure it exists to repair; must not be untracked.
+!/apps/api/content/scripts/rotate-channel-encryption.py
 !/scripts/
 /scripts/*
 !/scripts/migrate_openlucid_dev_to_content.py

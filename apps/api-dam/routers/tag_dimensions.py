@@ -6,6 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -119,7 +120,15 @@ async def delete_tag_dimension(workspace_id: uuid.UUID, dimension_id: uuid.UUID,
     if dimension is None:
         raise HTTPException(404, "Tag dimension not found")
     await db.delete(dimension)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        # Deleting the dimension cascades to its options, and an option that is
+        # still attached to a media file (`dam.media_tags`) blocks the cascade.
+        # Reported as 409 rather than the 500 the raw violation produced: the
+        # caller can resolve it by detaching the tag first.
+        await db.rollback()
+        raise HTTPException(409, "TAG_DIMENSION_IN_USE") from exc
 
 
 @router.post("/{dimension_id}/options", response_model=dict, status_code=201, dependencies=[Depends(require_content_hmac_actor("dam_editor"))])
@@ -163,4 +172,14 @@ async def delete_tag_option(workspace_id: uuid.UUID, dimension_id: uuid.UUID, op
     if option is None:
         raise HTTPException(404, "Tag option not found")
     await db.delete(option)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        # The option is still attached to at least one media file
+        # (`dam.media_tags.tag_option_id`). Without this the foreign-key
+        # violation reached the client as a 500, which reads as a server fault
+        # when it is in fact a conflict the caller can act on: detach the tag
+        # first. `dam.media_tags` has no ON DELETE behaviour, so this is the
+        # intended constraint, not a bug in the schema.
+        await db.rollback()
+        raise HTTPException(409, "TAG_OPTION_IN_USE") from exc

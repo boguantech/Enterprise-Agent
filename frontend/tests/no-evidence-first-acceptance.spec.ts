@@ -1407,8 +1407,15 @@ test.describe.serial("无证据 26 项首次验收", () => {
       // Refresh + DB readback: nothing named acceptance- may survive.
       const dimList = await page.request.get(`${BASE}/api/v1/dam-proxy/tag-dimensions?page=1&page_size=100`, { headers: damHeaders });
       const listText = dimList.ok() ? JSON.stringify(await dimList.json()) : "";
-      const dbDims = dbScalar(`SELECT count(*) FROM dam.tag_dimensions WHERE name LIKE 'acceptance-dim-%'`, REPO_ROOT);
-      const dbOpts = dbScalar(`SELECT count(*) FROM dam.tag_options WHERE value LIKE 'acceptance-opt-%'`, REPO_ROOT);
+      // Scoped to THIS card's fixture, not every `acceptance-%` row in the
+      // database. The unscoped form made the card depend on unrelated specs:
+      // `dam-media-tagging-acceptance.spec.ts` creates a matching dimension and
+      // its own cleanup legitimately cannot delete it (the option it attached is
+      // held by a `dam.media_tags` foreign key), so its leftover failed this
+      // card while nothing in this card was actually wrong. Each card owns its
+      // own fixture.
+      const dbDims = dbScalar(`SELECT count(*) FROM dam.tag_dimensions WHERE name LIKE '${dimName}'`, REPO_ROOT);
+      const dbOpts = dbScalar(`SELECT count(*) FROM dam.tag_options WHERE value LIKE '${optValue}'`, REPO_ROOT);
       const writes = seen.filter((s) => /^(POST|PATCH|DELETE)/.test(s));
       const writesOk = writes.length >= 4 && writes.every((s) => /-> (200|201|204)/.test(s));
       const clean = dbDims === "0" && dbOpts === "0" && !listText.includes(dimName);
