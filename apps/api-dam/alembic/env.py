@@ -1,8 +1,10 @@
 from logging.config import fileConfig
 from pathlib import Path
+import os
 
 from sqlalchemy import pool, create_engine
 from sqlalchemy.engine import Connection
+from sqlalchemy import text
 
 from alembic import context
 
@@ -13,13 +15,14 @@ config = context.config
 
 # 直接读 .env，utf-8-sig 兼容 BOM，避免 pydantic_settings/系统环境变量干扰
 _env_path = Path(__file__).resolve().parent.parent / ".env"
-_raw_url = None
-with open(_env_path, encoding="utf-8-sig") as _f:
-    for _line in _f:
-        _line = _line.strip()
-        if _line.startswith("DATABASE_URL="):
-            _raw_url = _line.split("=", 1)[1].strip("\"'")
-            break
+_raw_url = os.environ.get("DATABASE_URL")
+if not _raw_url:
+    with open(_env_path, encoding="utf-8-sig") as _f:
+        for _line in _f:
+            _line = _line.strip()
+            if _line.startswith("DATABASE_URL="):
+                _raw_url = _line.split("=", 1)[1].strip("\"'")
+                break
 if not _raw_url:
     raise RuntimeError(f"DATABASE_URL not found in {_env_path}")
 
@@ -65,6 +68,13 @@ def run_migrations_online() -> None:
         config.get_main_option("sqlalchemy.url"),
         poolclass=pool.NullPool,
     )
+    # Bootstrap only the version-table schema outside the migration
+    # transaction. Every revision then runs on a normal transactional
+    # connection, so a failed revision can roll back atomically.
+    with connectable.connect() as bootstrap:
+        bootstrap.execution_options(isolation_level="AUTOCOMMIT").execute(
+            text("CREATE SCHEMA IF NOT EXISTS dam")
+        )
     with connectable.connect() as connection:
         do_run_migrations(connection)
     connectable.dispose()
