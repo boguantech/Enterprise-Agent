@@ -23,6 +23,7 @@ import {
 import { SkeletonCustom } from "@/components/ui/skeleton-custom";
 import { Pager } from "@/components/ui/pager";
 import { authApi } from "@/lib/api/auth";
+import { useGeneralStore } from "@/lib/store";
 import { brandsApi } from "@/lib/api/brands";
 import { getApiErrorMessage } from "@/lib/api/http";
 import {
@@ -164,14 +165,14 @@ function OfferCard({
             )}
           </div>
           <div className="min-w-0 flex-1 pr-6">
-            <h3 className="font-semibold text-slate-800 text-[15px] truncate group-hover:text-blue-600 transition-colors">
+            <h3 className="font-semibold text-slate-800 text-[15px] truncate group-hover:text-blue-600 transition-colors" title={displayName}>
               {displayName}
             </h3>
             <span className="text-xs text-slate-400">{cfg.label}</span>
           </div>
         </div>
 
-        <p className="text-sm text-slate-500 line-clamp-2 mb-3 min-h-[40px]">
+        <p className="text-sm text-slate-500 line-clamp-2 mb-3 min-h-[40px]" title={displayDescription || undefined}>
           {displayDescription || "暂无描述"}
         </p>
 
@@ -260,6 +261,7 @@ function CreateWizardModal({
   const [working, setWorking] = useState<"extract" | "infer" | "create" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [createCommandId, setCreateCommandId] = useState<string | null>(null);
+  const [createdOfferId, setCreatedOfferId] = useState<string | null>(null);
   const [step, setStep] = useState<0 | 1 | 2>(0);
 
   if (!open) return null;
@@ -275,6 +277,7 @@ function CreateWizardModal({
     setSuggestions(null);
     setError(null);
     setCreateCommandId(null);
+    setCreatedOfferId(null);
     setStep(0);
     onClose();
   };
@@ -378,6 +381,12 @@ function CreateWizardModal({
     const commandId = createCommandId ?? crypto.randomUUID();
     if (!createCommandId) setCreateCommandId(commandId);
     try {
+      if (createdOfferId) {
+        await ensureOfferBrandKit(createdOfferId);
+        onCreated();
+        resetAndClose();
+        return;
+      }
       const items = offersApi.toKnowledgeItems(commandId, suggestions.suggestions);
       const result = await offersApi.createWithKnowledge({
         command_id: commandId,
@@ -396,11 +405,18 @@ function CreateWizardModal({
         },
         knowledge_items: items,
       });
-      await ensureOfferBrandKit(result.offer.id).catch(() => null);
+      setCreatedOfferId(result.offer.id);
+      onCreated();
+      try {
+        await ensureOfferBrandKit(result.offer.id);
+      } catch (error) {
+        setError(getApiErrorMessage(error, "品牌资料创建失败") + "；商品与知识库已保存，可重试补全品牌资料或关闭后进入商品查看。");
+        return;
+      }
       onCreated();
       resetAndClose();
     } catch (err) {
-      setError(getApiErrorMessage(err, "创建失败"));
+      setError(getApiErrorMessage(err, createdOfferId ? "商品已保存，品牌资料仍未完成，可重试补全。" : "创建失败"));
     } finally {
       setWorking(null);
     }
@@ -548,7 +564,7 @@ function CreateWizardModal({
               {extractedText ? (
                 <div className="rounded-lg border border-blue-100 bg-blue-50/60 p-3">
                   <div className="mb-1 text-xs font-medium text-blue-700">{sourceName || "已提取文本"}</div>
-                  <p className="line-clamp-4 whitespace-pre-wrap text-sm leading-6 text-slate-600">{extractedText}</p>
+                  <p className="line-clamp-4 whitespace-pre-wrap text-sm leading-6 text-slate-600" title={extractedText}>{extractedText}</p>
                 </div>
               ) : null}
             </div>
@@ -605,7 +621,7 @@ function CreateWizardModal({
                   <div><span className="text-slate-400">经营类型</span><div className="mt-1 font-medium text-slate-800">{offerTypeChoices.find((item) => item.value === offerType)?.label}</div></div>
                   <div><span className="text-slate-400">知识条目</span><div className="mt-1 font-medium text-slate-800">{selectedSuggestions.length} 条</div></div>
                 </div>
-                <p className="mt-4 line-clamp-3 text-sm leading-6 text-slate-600">{suggestions.description || combinedDescription}</p>
+                <p className="mt-4 line-clamp-3 text-sm leading-6 text-slate-600" title={suggestions.description || combinedDescription || undefined}>{suggestions.description || combinedDescription}</p>
               </section>
               <section className="rounded-xl border border-slate-200 p-5">
                 <h3 className="font-semibold text-slate-800">将写入知识库</h3>
@@ -613,7 +629,7 @@ function CreateWizardModal({
                   {selectedSuggestions.map((item, index) => (
                     <div key={`${item.knowledge_type}-${item.title}-${index}`} className="flex items-center gap-2 text-sm">
                       <span className="shrink-0 rounded bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">{knowledgeTypeLabel(item.knowledge_type)}</span>
-                      <span className="truncate text-slate-700">{item.title}</span>
+                      <span className="truncate text-slate-700" title={item.title}>{item.title}</span>
                     </div>
                   ))}
                 </div>
@@ -659,7 +675,7 @@ function CreateWizardModal({
                 className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
               >
                 {working === "create" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-                确认创建
+                {createdOfferId ? "重试补全品牌资料" : "确认创建"}
               </button>
             ) : null}
           </div>
@@ -694,7 +710,10 @@ export default function OffersPage() {
   const [offerPageNumber, setOfferPageNumber] = useState(1);
   const [clampedPageNeedingReadback, setClampedPageNeedingReadback] = useState<number | null>(null);
   const { data: me } = useSWR("auth-me", authApi.me);
-  const workspaceId = me?.workspace_id ?? null;
+  // Follow the Workspace selected in the sidebar switcher. Falling back to the
+  // identity's own Workspace keeps first paint working before the store hydrates.
+  const storeWorkspaceId = useGeneralStore((state) => state.currentWorkspace?.id ?? null);
+  const workspaceId = storeWorkspaceId ?? me?.workspace_id ?? null;
 
   const offersKey = workspaceId ? ["offers", workspaceId, offerPageNumber] : null;
   const scoresKey = workspaceId ? ["offer-scores", workspaceId] : null;

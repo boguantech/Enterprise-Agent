@@ -2,7 +2,7 @@ import axios, { AxiosInstance } from "axios";
 
 const isServer = typeof window === "undefined";
 
-function createApiInstance(baseURL: string, tokenKey: string, options?: { workspaceHeader?: boolean }): AxiosInstance {
+function createApiInstance(baseURL: string, _tokenKey: string, options?: { workspaceHeader?: boolean }): AxiosInstance {
   const instance: AxiosInstance = axios.create({
     baseURL,
     timeout: 15000,
@@ -12,10 +12,6 @@ function createApiInstance(baseURL: string, tokenKey: string, options?: { worksp
   instance.interceptors.request.use(
     (config) => {
       if (!isServer) {
-        const token = localStorage.getItem(tokenKey);
-        if (token && !token.startsWith("mock_")) {
-          config.headers.Authorization = `Bearer ${token}`;
-        }
         if (options?.workspaceHeader) {
           const workspaceId = localStorage.getItem("current_workspace_id");
           if (workspaceId) {
@@ -32,7 +28,6 @@ function createApiInstance(baseURL: string, tokenKey: string, options?: { worksp
     (response) => response,
     (error) => {
       if (error.response?.status === 401 && !isServer) {
-        localStorage.removeItem(tokenKey);
         if (window.location.pathname !== "/login") {
           window.location.href = "/login";
         }

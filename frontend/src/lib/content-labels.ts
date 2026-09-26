@@ -167,3 +167,97 @@ export function contentPerformanceSourceLabel(value?: string | null) {
   if (!value) return "未标注";
   return labels[value] ?? (/^[a-z][a-z0-9_-]*$/i.test(value) ? "其他来源" : value);
 }
+
+// ── Governance surface labels ────────────────────────────────────────────────
+//
+// The governance tabs (/admin/users → 治理) are read by non-technical
+// operators: no raw enum, path or business copy may reach the screen. Every
+// enum below has a Chinese label, and every lookup falls back to a stable
+// Chinese phrase rather than echoing the identifier.
+
+type LabelMap = Record<string, string>;
+
+export const CAPABILITY_LABELS: LabelMap = {
+  text_llm: "文本生成",
+  vision_llm: "视觉理解",
+  image_gen: "高清生图",
+  video_gen: "品牌短视频",
+  tts: "语音合成",
+  avatar_video: "数字人口播",
+  dam_integration: "素材库同步",
+};
+
+export const PROVIDER_KIND_LABELS: LabelMap = {
+  llm: "文本模型服务",
+  media: "媒体生成服务",
+  image: "图像生成服务",
+  video_gen: "视频生成服务",
+  tts: "语音合成服务",
+  avatar_video: "数字人服务",
+  text_llm: "文本生成服务",
+  vision_llm: "视觉理解服务",
+};
+
+export const OBJECT_TYPE_LABELS: LabelMap = {
+  image_generation_job: "图片生成任务",
+  video_generation_job: "视频生成任务",
+  tts_request: "语音合成任务",
+  dam_binding_import: "素材库账号同步",
+  asset: "素材",
+  video: "成片",
+  user: "账号",
+  workspace: "Workspace",
+};
+
+export const GOVERNANCE_STATUS_LABELS: LabelMap = {
+  created: "已创建",
+  validated: "已校验",
+  queued: "排队中",
+  pending: "等待中",
+  submitted: "已提交",
+  processing: "处理中",
+  running: "生成中",
+  applied: "已生效",
+  idempotent: "无变化",
+  completed: "已完成",
+  succeeded: "已完成",
+  failed: "失败",
+  canceled: "已取消",
+  cancelled: "已取消",
+  revoked: "已撤销",
+  skipped: "已跳过",
+};
+
+export const DAM_ROLE_LABELS: LabelMap = {
+  dam_admin: "素材库管理员",
+  dam_operator: "素材库运营",
+  dam_editor: "素材库编辑",
+  dam_copywriter: "素材库文案",
+  dam_downloader: "素材库下载者",
+};
+
+export function capabilityLabel(value?: string | null) {
+  if (!value) return "全部能力";
+  return CAPABILITY_LABELS[value] ?? "其他能力";
+}
+
+export function providerKindLabel(value?: string | null) {
+  if (!value) return "未标注服务类型";
+  return PROVIDER_KIND_LABELS[value] ?? "其他服务类型";
+}
+
+export function objectTypeLabel(value?: string | null) {
+  if (!value) return "未标注对象";
+  return OBJECT_TYPE_LABELS[value] ?? "其他对象";
+}
+
+export function governanceStatusLabel(value?: string | null) {
+  if (!value) return "未知状态";
+  return GOVERNANCE_STATUS_LABELS[value] ?? "其他状态";
+}
+
+export function damRoleLabel(value?: string | null) {
+  if (!value) return "未分配";
+  return DAM_ROLE_LABELS[value] ?? "素材库角色";
+}
+

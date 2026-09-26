@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 
-const BASE = process.env.ACCEPTANCE_BASE_URL ?? "http://127.0.0.1:18081";
+const BASE = process.env.ACCEPTANCE_BASE_URL ?? "http://127.0.0.1:3005";
 const EMAIL = process.env.ACCEPTANCE_EMAIL ?? "acceptance-admin@example.com";
 const PASSWORD = process.env.ACCEPTANCE_PASSWORD ?? "Acceptance123!";
 const OFFER_ID = "003bf9dc-3114-44fc-b01d-fec1e9153399";

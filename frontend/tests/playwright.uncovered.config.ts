@@ -7,7 +7,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   use: {
-    baseURL: process.env.ACCEPTANCE_BASE_URL ?? "http://127.0.0.1:18081",
+    baseURL: process.env.ACCEPTANCE_BASE_URL ?? "http://127.0.0.1:3005",
     headless: true,
     screenshot: "only-on-failure",
     trace: "retain-on-failure",

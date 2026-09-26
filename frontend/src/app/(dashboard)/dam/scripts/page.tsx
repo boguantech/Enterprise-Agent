@@ -1,19 +1,24 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Search, Plus, Eye, Edit3, Trash2, CheckCircle2, AlertCircle, FileText, Calendar, Link as LinkIcon } from "lucide-react";
-import { damService, DamScript } from "@/lib/api/dam";
+import { Search, Plus, Trash2, CheckCircle2, AlertCircle } from "lucide-react";
+import { damService, type DamScript } from "@/lib/api/dam";
+import { useGeneralStore } from "@/lib/store";
 
 interface ScriptItem {
   id: string;
   title: string;
-  shootingDate: string;
   reviewStatus: "review" | "approved" | "rejected";
-  shootingStatus: "pending" | "shooting" | "done" | "";
-  author: string;
-  tags: string[];
-  associatedMediaCount: number;
 }
+
+// Single source of truth for projecting a DAM script onto the UI row.
+// The local-script projection returns only id/title/status; anything the wire
+// does not carry is simply not rendered instead of being invented.
+const mapScript = (script: DamScript): ScriptItem => ({
+  id: script.id || "",
+  title: script.title,
+  reviewStatus: script.status === "approved" ? "approved" : script.status === "rejected" ? "rejected" : "review",
+});
 
 export default function ShootingScriptsPage() {
   const [scripts, setScripts] = useState<ScriptItem[]>([]);
@@ -22,24 +27,14 @@ export default function ShootingScriptsPage() {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [activeTab, setActiveTab] = useState<"all" | "review" | "approved" | "rejected">("all");
-  
-  // 筛选器
-  const [shootingFilter, setShootingFilter] = useState("all");
-  const [authorFilter, setAuthorFilter] = useState("all");
 
   // 新建脚本弹窗状态
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [newScript, setNewScript] = useState({
-    title: "",
-    author: "admin",
-    tags: "",
-    shootingStatus: "pending",
-  });
+  const [newScript, setNewScript] = useState({ title: "" });
 
   const [toast, setToast] = useState<string | null>(null);
 
-  // 从 localStorage 或 context 获取 workspace_id
-  const workspaceId = typeof window !== "undefined" ? localStorage.getItem("current_workspace_id") || "" : "";
+  const workspaceId = useGeneralStore((state) => state.currentWorkspace?.id || "");
 
   // 加载脚本数据
   useEffect(() => {
@@ -49,23 +44,10 @@ export default function ShootingScriptsPage() {
       try {
         setLoading(true);
         setError(null);
-        const response = await damService.getPublishedScripts({
-          workspace_id: workspaceId,
-          limit: 100,
-          offset: 0,
-        });
+        const response = await damService.listLocalScripts({ workspace_id: workspaceId, page: 1, page_size: 100 });
 
         // 转换后端数据到前端格式
-        const transformed: ScriptItem[] = response.data.map((script) => ({
-          id: script.id,
-          title: script.title,
-          shootingDate: script.metadata?.shooting_date || "",
-          reviewStatus: script.metadata?.review_status || "review",
-          shootingStatus: script.metadata?.shooting_status || "",
-          author: script.metadata?.author || script.created_by,
-          tags: script.metadata?.tags || [],
-          associatedMediaCount: script.metadata?.associated_media_count || 0,
-        }));
+        const transformed: ScriptItem[] = response.data.map(mapScript);
 
         setScripts(transformed);
       } catch (err) {
@@ -92,55 +74,29 @@ export default function ShootingScriptsPage() {
     setTimeout(() => setToast(null), 2500);
   };
 
-  const handleCreateScript = (e: React.FormEvent) => {
+  const reloadScripts = async () => {
+    const response = await damService.listLocalScripts({ workspace_id: workspaceId, page: 1, page_size: 100 });
+    setScripts(response.data.map(mapScript));
+  };
+
+  const handleCreateScript = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newScript.title.trim()) return;
-
-    const item: ScriptItem = {
-      id: `sc_${scripts.length + 1}`,
-      title: newScript.title,
-      shootingDate: newScript.shootingStatus === "shooting" ? "2026-05-28" : "",
-      reviewStatus: "review", // 默认提审状态
-      shootingStatus: newScript.shootingStatus as any,
-      author: newScript.author,
-      tags: newScript.tags ? newScript.tags.split(",") : [],
-      associatedMediaCount: 0,
-    };
-
-    setScripts([item, ...scripts]);
-    setShowCreateModal(false);
-    setNewScript({ title: "", author: "admin", tags: "", shootingStatus: "pending" });
-    triggerToast("新脚本已创建并提交审核！");
+    try { await damService.createLocalScript(workspaceId, { title: newScript.title.trim(), content: newScript.title.trim() }); setShowCreateModal(false); setNewScript({ title: "" }); await reloadScripts(); triggerToast("脚本已创建并进入审核。"); } catch { triggerToast("脚本创建失败，请重试。"); }
   };
 
-  const handleUpdateStatus = (id: string, current: string) => {
-    const nextStatus = current === "shooting" ? "done" : current === "done" ? "pending" : "shooting";
-    setScripts(
-      scripts.map((s) => (s.id === id ? { ...s, shootingStatus: nextStatus as any } : s))
-    );
-    triggerToast("拍摄状态已更新！");
+  const handleApprove = async (id: string) => {
+    try { const tasks = await damService.getReviewTasks({ workspace_id: workspaceId, target_type: "script", page: 1, page_size: 100 }); const task = tasks.data.find((item) => item.target_id === id); if (!task) throw new Error("review_task_missing"); await damService.approveReviewTask(workspaceId, task.id); await reloadScripts(); triggerToast("脚本已通过审核。"); } catch { triggerToast("审核未完成，请重试。"); }
   };
 
-  const handleApprove = (id: string) => {
-    setScripts(
-      scripts.map((s) => (s.id === id ? { ...s, reviewStatus: "approved", shootingStatus: "pending" } : s))
-    );
-    triggerToast("脚本审核已通过！已转入拍摄流。");
-  };
-
-  const handleDelete = (id: string) => {
-    if (confirm("确定要删除此脚本吗？")) {
-      setScripts(scripts.filter((s) => s.id !== id));
-      triggerToast("已删除脚本");
-    }
+  const handleDelete = async (id: string) => {
+    try { await damService.deleteLocalScript(workspaceId, id); await reloadScripts(); triggerToast("脚本已删除。"); } catch { triggerToast("删除失败，请重试。"); }
   };
 
   const filteredScripts = scripts.filter((s) => {
-    const matchesSearch = s.title.toLowerCase().includes(debouncedSearch.toLowerCase()) || s.tags.some(t => t.includes(debouncedSearch));
+    const matchesSearch = s.title.toLowerCase().includes(debouncedSearch.toLowerCase());
     const matchesTab = activeTab === "all" || s.reviewStatus === activeTab;
-    const matchesShooting = shootingFilter === "all" || s.shootingStatus === shootingFilter;
-    const matchesAuthor = authorFilter === "all" || s.author === authorFilter;
-    return matchesSearch && matchesTab && matchesShooting && matchesAuthor;
+    return matchesSearch && matchesTab;
   });
 
   const getStatusBadge = (status: string) => {
@@ -153,19 +109,6 @@ export default function ShootingScriptsPage() {
         return <span className="px-2 py-0.5 text-xs font-semibold bg-red-50 text-red-700 border border-red-100 rounded">已驳回</span>;
       default:
         return null;
-    }
-  };
-
-  const getShootingBadge = (status: string) => {
-    switch (status) {
-      case "shooting":
-        return <span className="px-2 py-0.5 text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100 rounded">拍摄中</span>;
-      case "done":
-        return <span className="px-2 py-0.5 text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200 rounded">拍摄完成</span>;
-      case "pending":
-        return <span className="px-2 py-0.5 text-xs font-semibold bg-slate-50 text-slate-500 border border-slate-100 rounded">待开始</span>;
-      default:
-        return <span className="text-slate-300">-</span>;
     }
   };
 
@@ -227,7 +170,7 @@ export default function ShootingScriptsPage() {
           ].map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id as any)}
+              onClick={() => setActiveTab(tab.id as "all" | "review" | "approved" | "rejected")}
               className={`pb-3 text-sm font-semibold transition-all relative cursor-pointer ${
                 activeTab === tab.id
                   ? "text-blue-600 border-b-2 border-blue-600"
@@ -244,30 +187,6 @@ export default function ShootingScriptsPage() {
           ))}
         </div>
 
-        {/* Dropdowns */}
-        <div className="flex flex-wrap items-center gap-3">
-          <select
-            value={shootingFilter}
-            onChange={(e) => setShootingFilter(e.target.value)}
-            className="px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-600 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-          >
-            <option value="all">按拍摄状态筛选</option>
-            <option value="pending">待开始</option>
-            <option value="shooting">拍摄中</option>
-            <option value="done">拍摄完成</option>
-          </select>
-
-          <select
-            value={authorFilter}
-            onChange={(e) => setAuthorFilter(e.target.value)}
-            className="px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-600 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-          >
-            <option value="all">按提交人筛选</option>
-            <option value="admin">admin</option>
-            <option value="admin2">admin2</option>
-            <option value="shiwen">shiwen</option>
-          </select>
-        </div>
       </div>
 
       {/* Script Table */}
@@ -277,19 +196,14 @@ export default function ShootingScriptsPage() {
             <thead>
               <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 text-xs font-semibold uppercase">
                 <th className="py-3 px-4">脚本标题</th>
-                <th className="py-3 px-4">拍摄日期</th>
                 <th className="py-3 px-4">审核状态</th>
-                <th className="py-3 px-4">拍摄状态</th>
-                <th className="py-3 px-4">提交人</th>
-                <th className="py-3 px-4">脚本标签</th>
-                <th className="py-3 px-4">关联素材</th>
                 <th className="py-3 px-4 text-right">操作</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-400">
+                  <td colSpan={3} className="py-12 text-center text-slate-400">
                     <div className="flex items-center justify-center gap-2">
                       <div className="w-4 h-4 border-2 border-slate-300 border-t-blue-600 rounded-full animate-spin"></div>
                       <span>加载中...</span>
@@ -306,46 +220,9 @@ export default function ShootingScriptsPage() {
                 filteredScripts.map((s) => (
                   <tr key={s.id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="py-3 px-4 font-bold text-slate-800">{s.title}</td>
-                    <td className="py-3 px-4 text-xs text-slate-500">
-                      {s.shootingDate ? (
-                        <span className="flex items-center gap-1">
-                          <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                          {s.shootingDate}
-                        </span>
-                      ) : (
-                        <span className="text-slate-300">-</span>
-                      )}
-                    </td>
                     <td className="py-3 px-4">{getStatusBadge(s.reviewStatus)}</td>
-                    <td className="py-3 px-4">{getShootingBadge(s.shootingStatus)}</td>
-                    <td className="py-3 px-4 text-xs text-slate-600">{s.author}</td>
-                    <td className="py-3 px-4">
-                      {s.tags.length > 0 ? (
-                        <div className="flex gap-1">
-                          {s.tags.map((tag) => (
-                            <span key={tag} className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">
-                              {tag}
-                            </span>
-                          ))}
-                        </div>
-                      ) : (
-                        <span className="text-slate-300">-</span>
-                      )}
-                    </td>
-                    <td className="py-3 px-4 text-xs text-slate-600">
-                      <span className="flex items-center gap-1">
-                        <LinkIcon className="w-3.5 h-3.5 text-slate-400" />
-                        {s.associatedMediaCount} 个
-                      </span>
-                    </td>
                     <td className="py-3 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
-                        <button className="p-1 hover:bg-slate-100 rounded text-slate-400 hover:text-slate-600 transition-colors" title="详情">
-                          <Eye className="w-4 h-4" />
-                        </button>
-                        <button className="p-1 hover:bg-slate-100 rounded text-slate-400 hover:text-slate-600 transition-colors" title="编辑">
-                          <Edit3 className="w-4 h-4" />
-                        </button>
                         {s.reviewStatus === "review" && (
                           <button
                             onClick={() => handleApprove(s.id)}
@@ -355,12 +232,9 @@ export default function ShootingScriptsPage() {
                           </button>
                         )}
                         {s.reviewStatus === "approved" && (
-                          <button
-                            onClick={() => handleUpdateStatus(s.id, s.shootingStatus)}
-                            className="px-2 py-0.5 bg-slate-50 text-slate-700 hover:bg-slate-100 rounded text-xs font-semibold cursor-pointer border border-slate-200"
-                          >
-                            更新状态
-                          </button>
+                          <span className="px-2 py-0.5 bg-slate-50 text-slate-500 rounded text-xs font-semibold border border-slate-200" title="当前合同未提供拍摄状态写入">
+                            状态只读
+                          </span>
                         )}
                         <button
                           onClick={() => handleDelete(s.id)}
@@ -403,51 +277,6 @@ export default function ShootingScriptsPage() {
                   placeholder="如：脚本8: 泽山无机石耐磨测试"
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-slate-50/50 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                 />
-              </div>
-
-              <div>
-                <label htmlFor="script-tags" className="block text-sm font-medium text-slate-700 mb-1.5">
-                  脚本标签 (英文逗号分隔)
-                </label>
-                <input
-                  id="script-tags"
-                  type="text"
-                  value={newScript.tags}
-                  onChange={(e) => setNewScript({ ...newScript, tags: e.target.value })}
-                  placeholder="工艺,耐磨,测试"
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-slate-50/50 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="script-author" className="block text-sm font-medium text-slate-700 mb-1.5">
-                  提交人
-                </label>
-                <select
-                  id="script-author"
-                  value={newScript.author}
-                  onChange={(e) => setNewScript({ ...newScript, author: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                >
-                  <option value="admin">admin</option>
-                  <option value="admin2">admin2</option>
-                  <option value="shiwen">shiwen</option>
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor="script-shooting-status" className="block text-sm font-medium text-slate-700 mb-1.5">
-                  初始拍摄状态
-                </label>
-                <select
-                  id="script-shooting-status"
-                  value={newScript.shootingStatus}
-                  onChange={(e) => setNewScript({ ...newScript, shootingStatus: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                >
-                  <option value="pending">待开始</option>
-                  <option value="shooting">直接开拍 (拍摄中)</option>
-                </select>
               </div>
 
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">

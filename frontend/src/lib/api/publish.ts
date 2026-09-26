@@ -414,6 +414,8 @@ export const publishApi = {
     status_bucket?: string | null;
     q?: string | null;
     source_platform_id?: string | null;
+    platform?: string | null;
+    content_type?: string | null;
     page?: number;
     page_size?: number;
   }) =>
@@ -462,6 +464,12 @@ export const publishApi = {
     contentApi.post<PublishJob>(`/api/v1/publishing-jobs/${id}/confirm-sent`).then(unwrapData),
   listPlatformAccounts: (params: { workspace_id?: string; platform?: PublishPlatform; is_active?: boolean }) =>
     contentApi.get<PlatformAccount[]>("/api/v1/platform-accounts", { params }).then(unwrapData),
+  /**
+   * Single-object read for one platform account. Detail surfaces must call this
+   * instead of filtering `listPlatformAccounts` — a list page is not a detail.
+   */
+  getPlatformAccount: (id: string) =>
+    contentApi.get<PlatformAccount>(`/api/v1/platform-accounts/${id}`).then(unwrapData),
   createPlatformAccount: (payload: { platform: CreatePlatformAccountPlatform; account_name: string }) =>
     contentApi.post<PlatformAccount>("/api/v1/platform-accounts", payload).then(unwrapData),
   updatePlatformAccount: (id: string, payload: { account_name: string }) =>

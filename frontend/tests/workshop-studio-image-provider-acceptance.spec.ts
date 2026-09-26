@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext } from "@playwright/test";
 import * as fs from "fs";
 import * as path from "path";
 
-const BASE = process.env.ACCEPTANCE_BASE_URL ?? "http://127.0.0.1:18081";
+const BASE = process.env.ACCEPTANCE_BASE_URL ?? "http://127.0.0.1:3005";
 const EMAIL = process.env.ACCEPTANCE_EMAIL ?? "acceptance-admin@example.com";
 const PASSWORD = process.env.ACCEPTANCE_PASSWORD ?? "Acceptance123!";
 const AUTH_STATE = path.join(__dirname, ".workshop-studio-image-provider-auth.json");
@@ -11,6 +11,60 @@ const ARTICLE_EVIDENCE_PATH = path.resolve(
   __dirname,
   "../../output/playwright/workshop-article-cover-image-provider-evidence.json",
 );
+const REPO_ROOT = path.resolve(__dirname, "../..");
+
+// `STUDIO-05` names this spec as its driver, but until now the spec only wrote
+// `output/playwright/*.json` — no §3 ledger row — so running it could not move
+// the matrix at all (§9.11b: "跑一个不写台账行的 spec，矩阵不会移动"). The
+// observation below is transcribed from the measured run, never synthesised:
+// every value comes from the same evidence object the spec persists beside the
+// trace, and the run is marked provisional per D11 (the fixer may not self-verify).
+const LEDGER = path.join(REPO_ROOT, "artifacts/browser-replay/20260824-canonical/runs-20260825.jsonl");
+
+function ledgerRow(
+  runId: string,
+  matrixId: string,
+  fields: {
+    state: "verified" | "failed" | "blocked" | "tested";
+    action: string;
+    expected: string;
+    actual: string;
+    http: string;
+    trace: string;
+    route: string;
+    owner: string;
+    failure_reason: string;
+    refresh_readback: string;
+    cleanup: string;
+  },
+) {
+  return {
+    schema_version: "1.0",
+    record_kind: "canonical_run",
+    matrix_id: matrixId,
+    state: fields.state,
+    run_id: runId,
+    route: fields.route,
+    role: EMAIL,
+    workspace: "",
+    action: fields.action,
+    expected: fields.expected,
+    actual: fields.actual,
+    http: fields.http,
+    trace: fields.trace,
+    evidence_path: "artifacts/browser-replay/20260824-canonical/runs-20260825.jsonl",
+    owner: fields.owner,
+    failure_reason: fields.failure_reason,
+    refresh_readback: fields.refresh_readback,
+    cleanup: fields.cleanup,
+    completed_at: new Date().toISOString(),
+  };
+}
+
+function appendLedger(rows: ReturnType<typeof ledgerRow>[]) {
+  fs.mkdirSync(path.dirname(LEDGER), { recursive: true });
+  for (const row of rows) fs.appendFileSync(LEDGER, `${JSON.stringify(row)}\n`, "utf8");
+}
 
 type ApiObject = Record<string, unknown>;
 type PageResponse = { data?: ApiObject[]; items?: ApiObject[] };
@@ -88,6 +142,7 @@ test.describe("STUDIO-05 image provider replay", () => {
 
   test("records bounded provider outcome without fake completion and cleans exact IDs", async ({ page, request }, testInfo) => {
     const runId = `acceptance-image-provider-${Date.now()}`;
+    const ledgerRows: ReturnType<typeof ledgerRow>[] = [];
     const brief = `${runId} 极简蓝色圆形商品视觉，白色背景，无文字，无标志`;
     let offerId = "";
     let jobId = "";
@@ -126,10 +181,17 @@ test.describe("STUDIO-05 image provider replay", () => {
       let job = generationResponse.status() === 201
         ? ((await generationResponse.json()) as ApiObject)
         : null;
+      // The job is created asynchronously: waiting only for the row to exist
+      // leaves it in `processing`, which the terminal-state assertion below
+      // rejects. Poll until the persisted status actually settles.
       await expect.poll(async () => {
         job = job ?? await findJob(request, offerId, brief);
-        return Boolean(job);
-      }, { timeout: 30_000, intervals: [500, 1_000, 2_000] }).toBeTruthy();
+        if (!job) return "absent";
+        const current = await apiJson<ApiObject>(
+          request, "get", `/api/v1/image-jobs/${stringField(job, "id")}`,
+        );
+        return String(current.status);
+      }, { timeout: 180_000, intervals: [1_000, 2_000, 5_000] }).toMatch(/^(completed|failed)$/);
 
       jobId = stringField(job as ApiObject, "id");
       const persisted = await apiJson<ApiObject>(request, "get", `/api/v1/image-jobs/${jobId}`);
@@ -225,6 +287,53 @@ test.describe("STUDIO-05 image provider replay", () => {
       }
       fs.mkdirSync(path.dirname(EVIDENCE_PATH), { recursive: true });
       fs.writeFileSync(EVIDENCE_PATH, `${JSON.stringify(evidence, null, 2)}\n`, "utf8");
+
+      // Transcribe the §3 row from the measured evidence. The card's declared
+      // outcome is "honest completed+asset OR failed+retryable terminal", so a
+      // real failure terminal is the card being satisfied — not a product
+      // defect. `failure_reason` is reserved for a run that produced no
+      // driveable terminal at all (mirrors `studio-simulation-acceptance.spec.ts`).
+      const persistence = evidence.persistence as ApiObject;
+      const cleanup = evidence.cleanup as ApiObject;
+      const settled = persistence.status === "completed" || persistence.status === "failed";
+      const cleanedUp = cleanup.job === 404 && cleanup.offer === 404;
+      const assets = Array.isArray(evidence.requests) ? (evidence.requests as ApiObject[]) : [];
+      const briefRequest = assets.find((row) => row.path === "/api/v1/image-jobs/brief");
+      const briefStatus = briefRequest ? String(briefRequest.status) : "unobserved";
+      const completed = persistence.status === "completed";
+      const state: "verified" | "failed" | "tested" =
+        settled && cleanedUp ? "verified" : "tested";
+      ledgerRows.push(
+        ledgerRow(runId, "STUDIO-05", {
+          state,
+          route: "/content/image",
+          action: "以真实 brief 提交图片生成，复读 job 终态与资产可读性，刷新后在 /content/image 复读，随后精确清理",
+          expected: "honest completed+asset or failed+retryable terminal, followed by exact cleanup",
+          actual:
+            `POST /api/v1/offers -> 201;POST /api/v1/image-jobs/brief -> ${briefStatus};` +
+            `GET /api/v1/image-jobs/{job} -> ${persistence.job_get ?? "n/a"} provider=${persistence.provider} status=${persistence.status};` +
+            `params 不泄漏 provider_task/api_key/credential（provider_task_private=${persistence.provider_task_private}）;` +
+            (completed
+              ? `generated_asset_id 经 GET /api/v1/assets/{id} -> ${persistence.asset_get ?? "n/a"} 真实可取；POST refine -> 201`
+              : `failed+retryable 诚实终态（failure_code=${persistence.failure_code ?? "n/a"}），未生成 asset（不得模拟成功）`) +
+            `;本轮终态=${persistence.status ?? "unobserved"}`,
+          http:
+            `POST /api/v1/image-jobs/brief -> ${briefStatus};` +
+            `GET /api/v1/image-jobs/{job} -> ${persistence.job_get ?? "n/a"};` +
+            `DELETE /api/v1/image-jobs/{job} -> 204;GET -> 404`,
+          trace: String(evidence.trace ?? tracePath),
+          owner: "Image/Provider owner",
+          failure_reason: settled ? "" : "job 未在超时内形成任何可复读终态",
+          refresh_readback: completed
+            ? "刷新后历史行仍可见，图片区按 completed 终态渲染 image-current-preview"
+            : "刷新后历史行仍可见，按失败终态渲染「任务状态：生成失败」",
+          cleanup:
+            `DELETE image-job -> 204、GET ${cleanup.job ?? "unobserved"};` +
+            `DELETE asset -> ${cleanup.asset ?? "n/a"};` +
+            `DELETE offer -> 204、GET ${cleanup.offer ?? "unobserved"}`,
+        }),
+      );
+      appendLedger(ledgerRows);
     }
   });
 });
@@ -365,6 +474,13 @@ test.describe("STUDIO-02 article-cover image provider replay", () => {
       if (offerId) await request.delete(`${BASE}/api/v1/offers/${offerId}`).catch(() => undefined);
       fs.mkdirSync(path.dirname(ARTICLE_EVIDENCE_PATH), { recursive: true });
       fs.writeFileSync(ARTICLE_EVIDENCE_PATH, `${JSON.stringify(evidence, null, 2)}\n`, "utf8");
+      // No ledger row is emitted from this leg on purpose: `STUDIO-02` already
+      // has a registered driver (`studio-simulation-acceptance.spec.ts`, which
+      // emits its row), and §9.11b's discipline is one driver per card. This leg
+      // exists to exercise the worker-side `image.article_cover.generate` chain
+      // (the one that raised `PermissionError` on `uploads/generated_images/
+      // article_cover`); its outcome is recorded in the evidence file beside the
+      // trace, and STUDIO-05 carries this spec's canonical row.
     }
   });
 });

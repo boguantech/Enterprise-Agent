@@ -1,14 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import {
   Search,
   Plus,
   Eye,
   Download,
   Trash2,
-  CheckCircle2,
-  Clock,
   X,
   Link as LinkIcon,
   FileCheck,
@@ -17,65 +15,208 @@ import {
   Info,
   Loader2,
 } from "lucide-react";
-import { damService } from "@/lib/api/dam";
+import { getApiErrorMessage } from "@/lib/api/http";
+import { damService, type DamVideo } from "@/lib/api/dam";
+import {
+  downloadDamTargetsInSequence,
+  openDamDownload,
+  resolveDamDownloadUrl,
+} from "@/lib/dam-download";
+import { useGeneralStore } from "@/lib/store";
 
 interface VideoItem {
   id: string;
   title: string;
-  uploadedBy: string;
   associatedScriptTitle: string; // 允许为 "无"
-  associatedScriptId?: string;    // 关联的脚本 ID
+  associatedScriptId: string;
   reviewStatus: "approved" | "review" | "rejected";
-  downloadUrl: string;
+  availability: "available" | "unavailable" | "deleted";
   fileSize: string;
   createdAt: string;
   note?: string;
-  thumbnail: string;
+  /** `videos/{id}` 单对象投影的真实字段；列表行为 undefined，抽屉读取后填充。 */
+  resourceVersion?: number;
+  mimeType?: string;
+  originalFilename?: string;
+  reviewedAt?: string | null;
 }
 
-const availableScripts: { id: string; title: string }[] = [];
+/** 成片抽屉的单对象读取状态：详情数据不来自列表行内快照。 */
+interface VideoDetail {
+  video: VideoItem;
+  loading: boolean;
+  error: string | null;
+}
+
+/** 预览控件在 URL 不可获取时给出的稳定业务原因（按真实 lifecycle 字段分档）。 */
+const VIDEO_PREVIEW_AVAILABILITY_REASON: Record<
+  Exclude<VideoItem["availability"], "available">,
+  string
+> = {
+  unavailable: "该成片当前标记为暂不可用。",
+  deleted: "该成片已删除。",
+};
+
+interface VideoPreview {
+  video: VideoItem;
+  /** 后端 D-08 下发的一次性短期访问 URL；null 表示尚未取到或取不到。 */
+  url: string | null;
+  /** url 为 null 时的稳定业务原因；正在获取时为 null。 */
+  reason: string | null;
+}
+
+/**
+ * 单一投影器：D-06 列表行与 D-07 单对象读取产出同一种 `VideoItem`，
+ * 避免"列表一份、详情另一份"导致两个面互相矛盾。
+ */
+function mapVideoItem(
+  video: DamVideo,
+  scripts: Array<{ id: string; title: string }>,
+): VideoItem {
+  return {
+    id: video.id,
+    title: video.title,
+    associatedScriptTitle: scripts.find((script) => script.id === video.source_script_submission_id)?.title || "无",
+    associatedScriptId: video.source_script_submission_id,
+    reviewStatus: video.review_status === "approved" ? "approved" : video.review_status === "rejected" ? "rejected" : "review",
+    availability: video.availability,
+    fileSize: `${video.file_size} B`,
+    createdAt: new Date(video.created_at).toLocaleDateString("zh-CN"),
+    note: "",
+    resourceVersion: video.resource_version,
+    mimeType: video.mime_type,
+    originalFilename: video.original_filename,
+    reviewedAt: video.reviewed_at ?? null,
+  };
+}
 
 export default function FinishedVideosPage() {
   const [videos, setVideos] = useState<VideoItem[]>([]);
-  const workspaceId = typeof window !== "undefined" ? localStorage.getItem("current_workspace_id") || "" : "";
+  const [availableScripts, setAvailableScripts] = useState<{ id: string; title: string }[]>([]);
+  const workspaceId = useGeneralStore((state) => state.currentWorkspace?.id || "");
 
-  useEffect(() => {
-    if (!workspaceId) return;
-    damService.getVideoList({ workspace_id: workspaceId, page: 1, page_size: 100 })
-      .then((response) => setVideos(response.data.map((video) => ({
-        id: video.id,
-        title: video.title,
-        uploadedBy: video.created_by,
-        associatedScriptTitle: "无",
-        associatedScriptId: undefined,
-        reviewStatus: video.status === "completed" ? "approved" : "review",
-        downloadUrl: video.oss_key,
-        fileSize: `${video.file_size} B`,
-        createdAt: new Date(video.created_at).toLocaleDateString("zh-CN"),
-        note: "",
-        thumbnail: video.thumbnail_url || "",
-      }))))
-      .catch((error) => console.error("Failed to load DAM videos", error));
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadedWorkspace, setLoadedWorkspace] = useState("");
+  const loadSequence = useRef(0);
+  const loadVideos = useCallback(async () => {
+    if (!workspaceId) {
+      setLoading(false);
+      setLoadError(null);
+      setLoadedWorkspace("");
+      setVideos([]);
+      setAvailableScripts([]);
+      return;
+    }
+    const sequence = ++loadSequence.current;
+    setLoading(true);
+    setLoadError(null);
+    try {
+    const [videoResponse, scriptResponse] = await Promise.all([
+      damService.getVideoList({ workspace_id: workspaceId, page: 1, page_size: 100 }),
+      damService.getPublishedScripts({ workspace_id: workspaceId, limit: 100, offset: 0 }),
+    ]);
+      if (sequence !== loadSequence.current) return;
+      setLoadedWorkspace(workspaceId);
+      const scripts = scriptResponse.data.map((script) => ({ id: script.publishing_job_id || script.id || "", title: script.title }));
+      setAvailableScripts(scripts);
+      setVideos(videoResponse.data.map((video) => mapVideoItem(video, scripts)));
+    } catch (error) {
+      if (sequence === loadSequence.current) setLoadError(getApiErrorMessage(error, "成片列表暂不可用，请重试。"));
+    } finally {
+      if (sequence === loadSequence.current) setLoading(false);
+    }
   }, [workspaceId]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => void loadVideos(), 0);
+    return () => {
+      window.clearTimeout(timer);
+      loadSequence.current += 1;
+    };
+  }, [loadVideos]);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [activeTab, setActiveTab] = useState<"all" | "review" | "approved" | "rejected">("all");
   const [toast, setToast] = useState<string | null>(null);
 
+  // 批量下载：逐条走共享判定出的单对象端点，不调用后端批量端点。
+  const [batchDownloadBusy, setBatchDownloadBusy] = useState(false);
+  const [selectedVideoIds, setSelectedVideoIds] = useState<Set<string>>(new Set());
+
   // 上传成片弹窗状态
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [newVideo, setNewVideo] = useState({
     title: "",
-    uploadedBy: "shiwen",
     associatedScriptId: "无",
   });
+  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const videoFileInputRef = useRef<HTMLInputElement>(null);
 
   // 详情 Drawer 与 Tab 切换管理关联关系
-  const [selectedVideo, setSelectedVideo] = useState<VideoItem | null>(null);
+  const [selectedVideoId, setSelectedVideoId] = useState("");
+  const [videoDetail, setVideoDetail] = useState<VideoDetail | null>(null);
   const [drawerTab, setDrawerTab] = useState<"info" | "scripts">("info");
 
-  // 视频帧 Modal 预览（半屏 Modal 浏览器，不支持流媒体播放）
-  const [previewVideo, setPreviewVideo] = useState<VideoItem | null>(null);
+  /**
+   * 打开抽屉：先以列表行做即时骨架，再按 id 调 **D-07 单对象读取**取最新投影。
+   * 抽屉的详情数据源是这次单对象读取的结果，不是列表行内快照。
+   */
+  const openVideoDetail = useCallback((video: VideoItem) => {
+    setSelectedVideoId(video.id);
+    setDrawerTab("info");
+    setVideoDetail({ video, loading: true, error: null });
+  }, []);
+
+  const loadVideoDetail = useCallback(async () => {
+    if (!workspaceId || !selectedVideoId) return;
+    setVideoDetail((current) =>
+      current && current.video.id === selectedVideoId ? { ...current, loading: true, error: null } : current
+    );
+    try {
+      const video = await damService.getVideoDetail(workspaceId, selectedVideoId);
+      // 单对象投影是权威值：抽屉展示它，列表行也同步为它，避免两个面相矛盾。
+      const projected = mapVideoItem(video, availableScripts);
+      setVideoDetail((current) => (current?.video.id === selectedVideoId ? { video: projected, loading: false, error: null } : current));
+      setVideos((current) => current.map((item) => (item.id === projected.id ? projected : item)));
+    } catch (error) {
+      const message = getApiErrorMessage(error, "该成片的详情暂不可读，请重试。");
+      setVideoDetail((current) => (current?.video.id === selectedVideoId ? { ...current, loading: false, error: message } : current));
+    }
+  }, [workspaceId, selectedVideoId, availableScripts]);
+
+  useEffect(() => {
+    if (!selectedVideoId) return;
+    void loadVideoDetail();
+  }, [selectedVideoId, loadVideoDetail]);
+
+  const selectedVideo = videoDetail?.video ?? null;
+
+  const closeVideoDetail = useCallback(() => {
+    setSelectedVideoId("");
+    setVideoDetail(null);
+  }, []);
+
+  // 视频预览 Modal（播放后端 D-08 下发的短期访问 URL）
+  const [previewVideo, setPreviewVideo] = useState<VideoPreview | null>(null);
+
+  // 短期访问 URL 不随 D-06 列表投影下发：合同只在 D-08 链路返回它，且要求
+  // URL 不得写入长期字段。故打开预览时才按对象取一次。
+  const openVideoPreview = async (video: VideoItem) => {
+    setPreviewVideo({ video, url: null, reason: null });
+    if (video.availability !== "available") {
+      setPreviewVideo({ video, url: null, reason: VIDEO_PREVIEW_AVAILABILITY_REASON[video.availability] });
+      return;
+    }
+    try {
+      const url = await resolveDamDownloadUrl(workspaceId, "finished_video", video.id);
+      setPreviewVideo((current) =>
+        current?.video.id === video.id ? { video, url, reason: url ? null : "该成片暂无可用在线预览地址。" } : current
+      );
+    } catch (error) {
+      const reason = getApiErrorMessage(error, "该成片的在线预览地址暂不可用，请稍后重试。");
+      setPreviewVideo((current) => (current?.video.id === video.id ? { video, url: null, reason } : current));
+    }
+  };
 
   // 搜索防抖
   useEffect(() => {
@@ -90,75 +231,98 @@ export default function FinishedVideosPage() {
     setTimeout(() => setToast(null), 2500);
   };
 
-  const handleDownload = (fileName: string) => {
-    triggerToast(`已成功请求预签名下载 URL，正在获取 ${fileName} 视频包...`);
+  const handleDownload = async (videoId: string) => {
+    try {
+      // Shared decision module: `/dam`, `/dam/videos` and `/dam/audits` must
+      // resolve one object to the same endpoint and the same result.
+      openDamDownload(await resolveDamDownloadUrl(workspaceId, "finished_video", videoId));
+    } catch {
+      triggerToast("下载地址获取失败，请稍后重试。");
+    }
   };
 
-  const handleUploadSubmit = (e: React.FormEvent) => {
+  const toggleVideoSelected = (videoId: string) => {
+    setSelectedVideoIds((current) => {
+      const next = new Set(current);
+      if (next.has(videoId)) {
+        next.delete(videoId);
+      } else {
+        next.add(videoId);
+      }
+      return next;
+    });
+  };
+
+  const handleBatchDownload = async () => {
+    const targets = videos
+      .filter((video) => selectedVideoIds.has(video.id))
+      .map((video) => ({ resourceType: "finished_video" as const, id: video.id, name: video.title }));
+    if (targets.length === 0) {
+      triggerToast("请先勾选需要下载的成片。");
+      return;
+    }
+    if (batchDownloadBusy) return;
+    setBatchDownloadBusy(true);
+    triggerToast(`正在逐个获取 ${targets.length} 个成片的下载地址...`);
+    try {
+      const { succeeded, failed } = await downloadDamTargetsInSequence(workspaceId, targets);
+      setSelectedVideoIds(new Set());
+      triggerToast(
+        failed === 0
+          ? `已开始下载 ${succeeded} 个成片。`
+          : `已开始下载 ${succeeded} 个成片，${failed} 个获取下载地址失败。`,
+      );
+    } catch (error) {
+      triggerToast(getApiErrorMessage(error, "批量下载未完成，请稍后重试。"));
+    } finally {
+      setBatchDownloadBusy(false);
+    }
+  };
+
+  const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newVideo.title.trim()) return;
+    if (!newVideo.title.trim() || !videoFile || newVideo.associatedScriptId === "无") {
+      triggerToast("请选择成片文件和已确认脚本。");
+      return;
+    }
 
     const matchedScript = availableScripts.find((s) => s.id === newVideo.associatedScriptId);
 
-    const item: VideoItem = {
-      id: `v_${Date.now()}`,
-      title: newVideo.title.endsWith(".mp4") ? newVideo.title : `${newVideo.title}.mp4`,
-      uploadedBy: newVideo.uploadedBy,
-      associatedScriptTitle: matchedScript ? matchedScript.title : "无",
-      associatedScriptId: matchedScript ? matchedScript.id : undefined,
-      reviewStatus: "review", // 默认进入待审核
-      downloadUrl: `${newVideo.title}.mp4`,
-      fileSize: "145.0 MB",
-      createdAt: new Date().toISOString().split("T")[0],
-      note: "新上传的视频成片提审。",
-      thumbnail: "https://images.unsplash.com/photo-1542744094-3a31f103e35f?w=300&auto=format&fit=crop&q=60",
-    };
-
-    setVideos([item, ...videos]);
-    setShowUploadModal(false);
-    setNewVideo({ title: "", uploadedBy: "shiwen", associatedScriptId: "无" });
-    triggerToast("成片上传成功，已成功提交审核！");
+    if (!matchedScript) return;
+    try {
+      const policy = await damService.createUploadTask({ workspace_id: workspaceId, filename: videoFile.name, file_size: videoFile.size, content_type: videoFile.type, resource_type: "finished_video", title: newVideo.title, script_ids: [newVideo.associatedScriptId] });
+      const form = new FormData();
+      Object.entries(policy.fields).forEach(([key, value]) => form.append(key, value));
+      form.append("file", videoFile);
+      const uploadResponse = await fetch(policy.upload_url, { method: "POST", body: form });
+      if (!uploadResponse.ok) throw new Error(`STORAGE_UPLOAD_${uploadResponse.status}`);
+      await damService.confirmUploadTask(workspaceId, policy.task_id);
+      await loadVideos();
+      setShowUploadModal(false);
+      setVideoFile(null);
+      if (videoFileInputRef.current) videoFileInputRef.current.value = "";
+      triggerToast("成片上传完成，已进入审核。");
+    } catch (error) {
+      console.error("Failed to upload DAM video", error);
+      triggerToast("成片上传未完成，请检查权限、OSS 配置或重试。");
+    }
   };
 
-  const handleApprove = (id: string) => {
-    setVideos(
-      videos.map((v) => (v.id === id ? { ...v, reviewStatus: "approved" } : v))
-    );
-    triggerToast("成片审核已通过！已归档至成品视频库。");
+  const handleApprove = async (id: string) => {
+    try { const tasks = await damService.getReviewTasks({ workspace_id: workspaceId, target_type: "finished_video", page: 1, page_size: 100 }); const task = tasks.data.find((item) => item.target_id === id); if (!task) throw new Error("review_task_missing"); await damService.approveReviewTask(workspaceId, task.id); setVideos((current) => current.map((video) => video.id === id ? { ...video, reviewStatus: "approved" } : video)); triggerToast("成片已通过审核。"); } catch { triggerToast("审核未完成，请重试。"); }
   };
 
   const handleDelete = (id: string) => {
     if (confirm("确定要删除此成品视频记录吗？")) {
-      setVideos(videos.filter((v) => v.id !== id));
-      triggerToast("已删除视频记录");
+      damService.deleteVideo(workspaceId, id).then(() => {
+        setVideos((prev) => prev.filter((v) => v.id !== id));
+        triggerToast("已删除视频记录");
+      }).catch(() => triggerToast("删除失败，请稍后重试。"));
     }
   };
 
-  // 详情 Drawer 中切换关联脚本
-  const handleToggleScriptLink = (scriptId: string) => {
-    if (!selectedVideo) return;
-    const script = availableScripts.find((s) => s.id === scriptId);
-
-    setVideos((prev) =>
-      prev.map((v) => {
-        if (v.id === selectedVideo.id) {
-          const isLinked = v.associatedScriptId === scriptId;
-          const updated: VideoItem = {
-            ...v,
-            associatedScriptId: isLinked ? undefined : scriptId,
-            associatedScriptTitle: isLinked ? "无" : (script ? script.title : "无"),
-          };
-          setSelectedVideo(updated);
-          return updated;
-        }
-        return v;
-      })
-    );
-    triggerToast(script ? `已将本视频关联至脚本：${script.title}` : "已解除脚本关联");
-  };
-
-  const filteredVideos = videos.filter((v) => {
-    const matchesSearch = v.title.toLowerCase().includes(debouncedSearch.toLowerCase()) || v.uploadedBy.toLowerCase().includes(debouncedSearch.toLowerCase());
+  const filteredVideos = (loadedWorkspace === workspaceId && !loadError && !loading ? videos : []).filter((v) => {
+    const matchesSearch = v.title.toLowerCase().includes(debouncedSearch.toLowerCase());
     const matchesTab = activeTab === "all" || v.reviewStatus === activeTab;
     return matchesSearch && matchesTab;
   });
@@ -178,6 +342,8 @@ export default function FinishedVideosPage() {
 
   return (
     <div className="space-y-6 relative">
+      {loading && <p role="status">正在读取成片…</p>}
+      {loadError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">{loadError}<button onClick={() => void loadVideos()} className="ml-4 underline">重试</button></div>}
       {/* Toast */}
       {toast && (
         <div className="fixed top-4 right-4 z-50 px-4 py-3 bg-slate-800 text-white rounded-lg shadow-lg text-sm flex items-center gap-2">
@@ -211,7 +377,7 @@ export default function FinishedVideosPage() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
             type="text"
-            placeholder="搜索视频标题或上传人..."
+            placeholder="搜索视频标题..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
@@ -228,7 +394,7 @@ export default function FinishedVideosPage() {
           ].map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id as any)}
+              onClick={() => setActiveTab(tab.id as "all" | "review" | "approved" | "rejected")}
               className={`pb-3 text-sm font-semibold transition-all relative cursor-pointer ${
                 activeTab === tab.id
                   ? "text-blue-600 border-b-2 border-blue-600"
@@ -252,27 +418,64 @@ export default function FinishedVideosPage() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 text-xs font-semibold uppercase">
+                <th className="py-3 px-4 w-8">
+                  <input
+                    type="checkbox"
+                    aria-label="全选当前列表成片"
+                    checked={filteredVideos.length > 0 && filteredVideos.every((v) => selectedVideoIds.has(v.id))}
+                    onChange={(event) => {
+                      setSelectedVideoIds(
+                        event.target.checked ? new Set(filteredVideos.map((v) => v.id)) : new Set(),
+                      );
+                    }}
+                    className="h-3.5 w-3.5 cursor-pointer accent-blue-600"
+                  />
+                </th>
                 <th className="py-3 px-4">视频标题</th>
                 <th className="py-3 px-4">上传人</th>
                 <th className="py-3 px-4">关联脚本</th>
                 <th className="py-3 px-4">审核状态</th>
                 <th className="py-3 px-4">文件大小</th>
                 <th className="py-3 px-4">创建时间</th>
-                <th className="py-3 px-4 text-right">操作</th>
+                <th className="py-3 px-4 text-right">
+                  <button
+                    type="button"
+                    disabled={batchDownloadBusy || selectedVideoIds.size === 0}
+                    onClick={() => void handleBatchDownload()}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold normal-case text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+                    title="逐个下载已勾选的成片"
+                  >
+                    {batchDownloadBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                    <span>{batchDownloadBusy ? "下载中..." : `批量下载 (${selectedVideoIds.size})`}</span>
+                  </button>
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
-              {filteredVideos.length === 0 ? (
+              {loading || loadError ? null : filteredVideos.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-400">
+                  <td colSpan={8} className="py-12 text-center text-slate-400">
                     暂无符合条件的成品视频
                   </td>
                 </tr>
               ) : (
                 filteredVideos.map((v) => (
                   <tr key={v.id} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="py-3 px-4 font-bold text-slate-800">{v.title}</td>
-                    <td className="py-3 px-4 text-xs text-slate-600">{v.uploadedBy}</td>
+                    <td className="py-3 px-4">
+                      <input
+                        type="checkbox"
+                        checked={selectedVideoIds.has(v.id)}
+                        onChange={() => toggleVideoSelected(v.id)}
+                        aria-label={`选择 ${v.title} 进行批量下载`}
+                        className="h-3.5 w-3.5 cursor-pointer accent-blue-600"
+                      />
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="font-bold text-slate-800">{v.title}</div>
+                      <div className="mt-1 text-[10px] text-slate-400">
+                        {v.availability === "available" ? "可用" : v.availability === "deleted" ? "已删除" : "暂不可用"}
+                      </div>
+                    </td>
                     <td className="py-3 px-4 text-xs text-slate-500">
                       {v.associatedScriptTitle !== "无" ? (
                         <span className="flex items-center gap-1">
@@ -289,24 +492,26 @@ export default function FinishedVideosPage() {
                     <td className="py-3 px-4 text-right">
                       <div className="flex items-center justify-end gap-2">
                         <button
-                          onClick={() => {
-                            setSelectedVideo(v);
-                            setDrawerTab("info");
-                          }}
+                          onClick={() => openVideoDetail(v)}
                           className="p-1 hover:bg-slate-100 rounded text-slate-400 hover:text-slate-600 transition-colors"
                           title="管理关联与详情"
                         >
                           <Info className="w-4 h-4" />
                         </button>
                         <button
-                          onClick={() => setPreviewVideo(v)}
-                          className="p-1 hover:bg-slate-100 rounded text-slate-400 hover:text-slate-600 transition-colors"
-                          title="流媒体帧浏览"
+                          onClick={() => void openVideoPreview(v)}
+                          disabled={v.availability !== "available"}
+                          className="p-1 hover:bg-slate-100 rounded text-slate-400 hover:text-slate-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                          title={
+                            v.availability === "available"
+                              ? "在线预览成片"
+                              : VIDEO_PREVIEW_AVAILABILITY_REASON[v.availability]
+                          }
                         >
                           <Eye className="w-4 h-4" />
                         </button>
                         <button
-                          onClick={() => handleDownload(v.downloadUrl)}
+                          onClick={() => handleDownload(v.id)}
                           className="p-1 hover:bg-slate-100 rounded text-slate-400 hover:text-slate-600 transition-colors"
                           title="下载"
                         >
@@ -339,7 +544,7 @@ export default function FinishedVideosPage() {
 
       {/* ── 详情与脚本多对多关联 Drawer ── */}
       {selectedVideo && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/35 select-none" onClick={() => setSelectedVideo(null)}>
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/35 select-none" onClick={closeVideoDetail}>
           <div
             className="w-full max-w-lg bg-white h-full shadow-2xl flex flex-col p-6 animate-slide-in relative select-text"
             onClick={(e) => e.stopPropagation()}
@@ -354,10 +559,24 @@ export default function FinishedVideosPage() {
                   视频成品资产
                 </span>
               </div>
-              <button onClick={() => setSelectedVideo(null)} className="p-1 hover:bg-slate-100 rounded-full text-slate-400 hover:text-slate-600">
+              <button onClick={closeVideoDetail} className="p-1 hover:bg-slate-100 rounded-full text-slate-400 hover:text-slate-600">
                 <X className="w-5 h-5" />
               </button>
             </div>
+
+            {/* 单对象读取状态：抽屉详情由 D-07 单对象读取驱动，不用列表行内快照冒充详情。 */}
+            {videoDetail?.loading && (
+              <p role="status" className="mt-3 flex items-center gap-2 text-xs text-slate-400">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>正在读取该成片的最新投影…</span>
+              </p>
+            )}
+            {videoDetail?.error && (
+              <p role="alert" className="mt-3 text-xs text-red-600">
+                {videoDetail.error}
+                <button onClick={() => void loadVideoDetail()} className="ml-2 underline">重试</button>
+              </p>
+            )}
 
             {/* Tab Navigation */}
             <div className="flex border-b border-slate-200 mt-4">
@@ -370,7 +589,7 @@ export default function FinishedVideosPage() {
                 return (
                   <button
                     key={tab.id}
-                    onClick={() => setDrawerTab(tab.id as any)}
+                    onClick={() => setDrawerTab(tab.id as "info" | "scripts")}
                     className={`flex-1 py-2.5 border-b-2 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                       isSelected
                         ? "border-blue-600 text-blue-600"
@@ -394,8 +613,10 @@ export default function FinishedVideosPage() {
                       <p className="font-semibold text-slate-800 mt-0.5">{selectedVideo.fileSize}</p>
                     </div>
                     <div>
-                      <span className="text-slate-400">上传人</span>
-                      <p className="font-semibold text-slate-800 mt-0.5">{selectedVideo.uploadedBy}</p>
+                      <span className="text-slate-400">资源版本</span>
+                      <p className="font-semibold text-slate-800 mt-0.5">
+                        {selectedVideo.resourceVersion === undefined ? "读取中…" : `v${selectedVideo.resourceVersion}`}
+                      </p>
                     </div>
                     <div>
                       <span className="text-slate-400">提审日期</span>
@@ -404,6 +625,16 @@ export default function FinishedVideosPage() {
                     <div>
                       <span className="text-slate-400">审核状态</span>
                       <div className="mt-0.5">{getStatusBadge(selectedVideo.reviewStatus)}</div>
+                    </div>
+                    <div>
+                      <span className="text-slate-400">成片文件</span>
+                      <p className="font-semibold text-slate-800 mt-0.5 break-all">
+                        {selectedVideo.originalFilename || "读取中…"}
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-slate-400">文件类型</span>
+                      <p className="font-semibold text-slate-800 mt-0.5">{selectedVideo.mimeType || "读取中…"}</p>
                     </div>
                   </div>
 
@@ -419,9 +650,14 @@ export default function FinishedVideosPage() {
               {drawerTab === "scripts" && (
                 <div className="space-y-3">
                   <p className="text-xs text-slate-400 leading-normal">
-                    允许在上传后对成品视频重新绑定或解除绑定拍摄脚本（弱关联）。
+                    成片来源脚本在上传确认后保持不可变。
                   </p>
                   <div className="space-y-2">
+                    {availableScripts.length === 0 && (
+                      <p className="rounded-lg border border-dashed border-slate-200 px-3 py-6 text-center text-sm text-slate-400">
+                        暂无关联的拍摄脚本
+                      </p>
+                    )}
                     {availableScripts.map((script) => {
                       const isLinked = selectedVideo.associatedScriptId === script.id;
                       return (
@@ -437,16 +673,9 @@ export default function FinishedVideosPage() {
                             <FileText className="w-4 h-4 text-slate-400 shrink-0" />
                             <span className="font-medium">{script.title}</span>
                           </div>
-                          <button
-                            onClick={() => handleToggleScriptLink(script.id)}
-                            className={`px-3 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
-                              isLinked
-                                ? "bg-blue-100 hover:bg-blue-200 border-blue-300 text-blue-800"
-                                : "bg-white hover:bg-slate-50 border-slate-200 text-slate-600"
-                            }`}
-                          >
-                            {isLinked ? "解除关联" : "建立关联"}
-                          </button>
+                          <span className={`px-3 py-1 rounded-lg text-[10px] font-bold border ${isLinked ? "bg-blue-100 border-blue-300 text-blue-800" : "bg-slate-50 border-slate-200 text-slate-400"}`}>
+                            {isLinked ? "已关联" : "未关联"}
+                          </span>
                         </div>
                       );
                     })}
@@ -459,20 +688,20 @@ export default function FinishedVideosPage() {
             <div className="border-t pt-4 flex gap-2">
               <button
                 onClick={() => {
-                  handleDownload(selectedVideo.downloadUrl);
-                  setSelectedVideo(null);
+                  handleDownload(selectedVideo.id);
+                  closeVideoDetail();
                 }}
                 className="flex-1 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-4 h-4" />
-                <span>直传云端并获取文件</span>
+                <span>下载成片</span>
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* ── 视频抽帧 Modal 预览（不支持流媒体，仅图片帧，节省带宽） ── */}
+      {/* ── 成片预览 Modal：播放后端 D-08 短期访问 URL ── */}
       {previewVideo && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4"
@@ -486,64 +715,51 @@ export default function FinishedVideosPage() {
             <div className="flex items-center justify-between p-4 border-b border-slate-100 bg-slate-50">
               <div className="flex items-center gap-2">
                 <FileText className="w-4 h-4 text-blue-600" />
-                <span className="font-bold text-sm text-slate-800 truncate max-w-md">{previewVideo.title}</span>
+                <span className="font-bold text-sm text-slate-800 truncate max-w-md" title={previewVideo.video.title}>{previewVideo.video.title}</span>
               </div>
               <button onClick={() => setPreviewVideo(null)} className="text-slate-400 hover:text-slate-600 p-1 hover:bg-slate-200/50 rounded-full">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Modal Content - Banner only (saves bandwidth) */}
+            {/* Modal Content：真实播放器或稳定的业务原因 */}
             <div className="bg-slate-900 aspect-video flex flex-col items-center justify-center p-6 text-center text-white relative">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={previewVideo.thumbnail}
-                alt="视频封面帧"
-                className="absolute inset-0 w-full h-full object-cover opacity-30 filter blur-xs"
-              />
-              
-              <div className="z-10 space-y-4 max-w-md">
-                <div className="w-16 h-16 rounded-full bg-white/20 border border-white/30 flex items-center justify-center mx-auto text-white shadow-lg backdrop-blur-xs">
-                  <Loader2 className="w-6 h-6 animate-pulse" />
-                </div>
-                <div className="space-y-1.5">
-                  <h4 className="font-bold text-base">系统节流：流媒体在线预览已被限制</h4>
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    为了帮您的服务器节点节省公网流媒体分发带宽（原文件大小：{previewVideo.fileSize}），在此仅展示 AI 抽帧提取的静态头图。
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Video Frame snapshots */}
-            <div className="p-4 border-t border-slate-100 bg-slate-50/50">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-2 text-left">AI 抽帧精细截图 (4 帧已就绪)</span>
-              <div className="grid grid-cols-4 gap-2">
-                {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="aspect-video bg-slate-200 rounded border border-slate-300/40 overflow-hidden relative group cursor-zoom-in">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={`https://images.unsplash.com/photo-1542744094-3a31f103e35f?w=150&auto=format&fit=crop&q=60&sig=${i}`}
-                      alt={`帧截图${i}`}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                    />
-                    <span className="absolute bottom-1 right-1 text-[8px] bg-black/60 text-white px-1 rounded">00:0{i * 2}s</span>
+              {previewVideo.url ? (
+                <video
+                  src={previewVideo.url}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  className="w-full h-full object-contain bg-black"
+                >
+                  当前浏览器不支持内联视频播放，可下载后本地查看。
+                </video>
+              ) : (
+                <div className="z-10 space-y-4 max-w-md">
+                  <div className="w-16 h-16 rounded-full bg-white/20 border border-white/30 flex items-center justify-center mx-auto text-white shadow-lg backdrop-blur-xs">
+                    <Loader2 className="w-6 h-6 animate-pulse" />
                   </div>
-                ))}
-              </div>
+                  <div className="space-y-1.5">
+                    <h4 className="font-bold text-base">在线预览暂不可用</h4>
+                    <p className="text-xs text-slate-300 leading-relaxed">
+                      {previewVideo.reason ?? "正在获取该成片的在线预览地址…"}
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Modal Footer */}
             <div className="p-4 border-t border-slate-100 flex justify-end gap-2 bg-slate-50">
               <button
                 onClick={() => {
-                  handleDownload(previewVideo.downloadUrl);
+                  void handleDownload(previewVideo.video.id);
                   setPreviewVideo(null);
                 }}
                 className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>下载原 4K 成片</span>
+                <span>下载成片</span>
               </button>
             </div>
           </div>
@@ -576,19 +792,9 @@ export default function FinishedVideosPage() {
                 />
               </div>
 
-              <div>
-                <label htmlFor="video-uploader" className="block text-sm font-medium text-slate-700 mb-1.5">
-                  上传人
-                </label>
-                <input
-                  id="video-uploader"
-                  type="text"
-                  required
-                  value={newVideo.uploadedBy}
-                  onChange={(e) => setNewVideo({ ...newVideo, uploadedBy: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-slate-50/50 focus:outline-none focus:ring-2"
-                />
-              </div>
+              <p className="text-xs text-slate-500">
+                上传人由当前登录身份决定，上传时由服务端绑定，不在页面端填写。
+              </p>
 
               <div>
                 <label htmlFor="video-associated-script" className="block text-sm font-medium text-slate-700 mb-1.5">
@@ -600,7 +806,7 @@ export default function FinishedVideosPage() {
                   onChange={(e) => setNewVideo({ ...newVideo, associatedScriptId: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                 >
-                  <option value="无">无 (不绑定具体脚本)</option>
+                  <option value="无">请选择已确认脚本</option>
                   {availableScripts.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.title}
@@ -609,9 +815,10 @@ export default function FinishedVideosPage() {
                 </select>
               </div>
 
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg text-center cursor-pointer hover:bg-slate-100/50 transition-colors">
+              <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg text-center cursor-pointer hover:bg-slate-100/50 transition-colors" onClick={() => videoFileInputRef.current?.click()}>
+                <input ref={videoFileInputRef} type="file" accept="video/*" className="sr-only" onChange={(event) => setVideoFile(event.target.files?.[0] || null)} />
                 <UploadCloud className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-                <span className="text-xs font-semibold text-slate-600">点击或拖拽视频文件到此上传</span>
+                <span className="text-xs font-semibold text-slate-600">{videoFile?.name || "选择视频文件"}</span>
               </div>
 
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">

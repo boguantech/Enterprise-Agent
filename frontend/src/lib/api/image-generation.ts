@@ -118,8 +118,8 @@ export async function pollImageJob(
   jobId: string,
   options: ImageJobPollOptions = {}
 ): Promise<ImageJobResponse> {
-  const maxPolls = options.maxPolls ?? 180;
-  const intervalMs = options.intervalMs ?? 3_000;
+  const maxPolls = options.maxPolls ?? 30;
+  const intervalMs = options.intervalMs ?? 5_000;
   const readRetries = Math.max(1, options.readRetries ?? 3);
   let latestJob: ImageJobResponse | null = null;
   for (let index = 0; index < maxPolls; index += 1) {

@@ -19,6 +19,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Pager } from "@/components/ui/pager";
 import { authApi } from "@/lib/api/auth";
+import { useGeneralStore } from "@/lib/store";
 import { assetsApi } from "@/lib/api/assets";
 import { creationsApi, type CreationResponse } from "@/lib/api/creations";
 import { getApiErrorMessage } from "@/lib/api/http";
@@ -79,6 +80,17 @@ const executionHistoryStatuses = new Set(["submitted", "running", "draft_saved",
 const terminalTaskStatuses = new Set(["completed", "failed"]);
 const PUBLISH_PAGE_SIZE = 100;
 
+// The page filters by Chinese display labels; the jobs endpoint filters by the
+// stored content_type. Mapping here keeps "可发布 N 条" and "共 M 条" on the
+// same server-filtered population.
+const SERVER_CONTENT_TYPE: Record<string, string> = {
+  图文: "article",
+  脚本: "script",
+  视频: "video",
+  图片: "image",
+  选题: "topic",
+};
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
@@ -95,6 +107,16 @@ function formatDatetimeLocal(value?: string | null) {
   if (Number.isNaN(date.getTime())) return "";
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
   return local.toISOString().slice(0, 16);
+}
+
+const accountVerificationLabels: Record<PlatformAccount["verification_status"], string> = {
+  unverified: "未验证",
+  verified: "已验证",
+  expired: "已过期",
+};
+
+function accountVerificationLabel(status: PlatformAccount["verification_status"]) {
+  return accountVerificationLabels[status] ?? status;
 }
 
 function validateScheduledAt(value: string) {
@@ -153,14 +175,18 @@ function getContentText(creation?: CreationResponse | null, job?: PublishJob | n
   );
 }
 
-function getTitle(job: PublishJob, creation?: CreationResponse | null) {
+function getRawTitle(job: PublishJob, creation?: CreationResponse | null) {
   const snapshot = getSnapshot(job);
-  const title =
+  return (
     creation?.title ||
     (typeof snapshot.title === "string" ? snapshot.title : "") ||
     (typeof snapshot.creation_title === "string" ? snapshot.creation_title : "") ||
-    (typeof snapshot.content_title === "string" ? snapshot.content_title : "");
-  return summarize(title, 80);
+    (typeof snapshot.content_title === "string" ? snapshot.content_title : "")
+  );
+}
+
+function getTitle(job: PublishJob, creation?: CreationResponse | null) {
+  return summarize(getRawTitle(job, creation), 80);
 }
 
 function getCreationType(creation?: CreationResponse | null, job?: PublishJob | null) {
@@ -380,7 +406,10 @@ export default function ContentPublishPage() {
   });
 
   const { data: me } = useSWR("auth-me", authApi.me);
-  const workspaceId = me?.workspace_id ?? null;
+  // Follow the Workspace selected in the sidebar switcher. Falling back to the
+  // identity's own Workspace keeps first paint working before the store hydrates.
+  const storeWorkspaceId = useGeneralStore((state) => state.currentWorkspace?.id ?? null);
+  const workspaceId = storeWorkspaceId ?? me?.workspace_id ?? null;
 
   const { data: integrationStatus, error: integrationStatusError } = useSWR(
     workspaceId ? ["content-integration-status", workspaceId] : null,
@@ -428,13 +457,17 @@ export default function ContentPublishPage() {
     error: jobsError,
     isLoading: jobsLoading,
     mutate: mutateJobs,
-  } = useSWR(workspaceId ? ["publish-center-jobs", workspaceId, search.trim(), jobPage] : null, () =>
-    publishApi.listJobs({
-      workspace_id: workspaceId as string,
-      q: search.trim() || null,
-      page: jobPage,
-      page_size: PUBLISH_PAGE_SIZE,
-    }),
+  } = useSWR(
+    workspaceId ? ["publish-center-jobs", workspaceId, search.trim(), platformFilter, typeFilter, jobPage] : null,
+    () =>
+      publishApi.listJobs({
+        workspace_id: workspaceId as string,
+        q: search.trim() || null,
+        platform: platformFilter || null,
+        content_type: SERVER_CONTENT_TYPE[typeFilter] ?? null,
+        page: jobPage,
+        page_size: PUBLISH_PAGE_SIZE,
+      }),
     {
       onSuccess: (page) => {
         const totalPages = Math.max(1, Math.ceil(page.total / page.page_size));
@@ -495,18 +528,12 @@ export default function ContentPublishPage() {
   const selectedMetricFields = selectedMetricsCatalogEntry?.metrics_by_content_type[metricsDraft.content_type_key] ?? [];
 
   const filteredJobs = useMemo(() => {
-    const normalized = search.trim().toLowerCase();
-    return jobs.filter((job) => {
-      const creation = creationById.get(job.creation_id);
-      const title = getTitle(job, creation).toLowerCase();
-      const platform = inferPlatform(job, creation);
-      const type = getCreationType(creation, job);
-      if (normalized && !title.includes(normalized) && !getContentText(creation, job).toLowerCase().includes(normalized)) return false;
-      if (platformFilter && platform !== platformFilter) return false;
-      if (typeFilter && type !== typeFilter) return false;
-      return true;
-    });
-  }, [creationById, jobs, platformFilter, search, typeFilter]);
+    // Platform, type and `q` are applied by the server (see the jobs SWR key),
+    // so `jobsPage.total` describes exactly the population rendered here. The
+    // available/history split below is a client-side partition of that
+    // population, which is why the two tab counts add up to the pager total.
+    return jobs;
+  }, [jobs]);
 
   const availableJobs = filteredJobs.filter(
     (job) => job.approval_status === "confirmed" && !isExecutionHistory(job, executorTaskByJobId[job.id]),
@@ -572,6 +599,38 @@ export default function ContentPublishPage() {
   const selectedAccount = activeAccounts.find((account) => account.id === publishConfig.accountId) ?? null;
   const accountOptions = activeAccounts.filter((account) => account.platform === publishConfig.platform);
   const executorDisabledReason = getExecutorDisabledReason(publishConfig.platform, publishConfig.mode, selectedAccount, capabilities);
+
+  // 平台账号详情由单对象读取驱动：`accountOptions` 是列表过滤结果，不能充当详情。
+  const [accountDetail, setAccountDetail] = useState<PlatformAccount | null>(null);
+  const [accountDetailLoading, setAccountDetailLoading] = useState(false);
+  const [accountDetailError, setAccountDetailError] = useState<string | null>(null);
+  const accountId = publishConfig.accountId;
+
+  const loadAccountDetail = useCallback(async () => {
+    if (!accountId) {
+      setAccountDetail(null);
+      setAccountDetailError(null);
+      return;
+    }
+    setAccountDetailLoading(true);
+    setAccountDetailError(null);
+    try {
+      setAccountDetail(await publishApi.getPlatformAccount(accountId));
+    } catch (loadError) {
+      setAccountDetail(null);
+      setAccountDetailError(getApiErrorMessage(loadError, "该平台账号的详情暂不可读，请重试。"));
+    } finally {
+      setAccountDetailLoading(false);
+    }
+  }, [accountId]);
+
+  useEffect(() => {
+    void loadAccountDetail();
+  }, [loadAccountDetail]);
+
+  // 单对象读取是权威值；仅在 id 对得上时才把它当作该账号的详情。
+  const readAccount = accountDetail && accountDetail.id === accountId ? accountDetail : null;
+
   const selectedIsScript = isScriptCreation(selectedCreation, selectedJob);
   const canSubmitExecutor = Boolean(
     selectedJob &&
@@ -912,8 +971,8 @@ export default function ContentPublishPage() {
                 </span>
               )}
             </div>
-            <h2 className="mt-2 line-clamp-2 text-base font-semibold leading-snug text-slate-900">{getTitle(job, creation)}</h2>
-            <p className="mt-1 line-clamp-2 text-sm leading-6 text-slate-500">{summarize(getContentText(creation, job), 110)}</p>
+            <h2 className="mt-2 line-clamp-2 text-base font-semibold leading-snug text-slate-900" title={getRawTitle(job, creation) || undefined}>{getTitle(job, creation)}</h2>
+            <p className="mt-1 line-clamp-2 text-sm leading-6 text-slate-500" title={getContentText(creation, job) || undefined}>{summarize(getContentText(creation, job), 110)}</p>
             <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-slate-400">
               <span>最近更新：{formatDate(job.updated_at)}</span>
               <span>商品来源：{creation?.offer_id ? "已绑定商品" : "未绑定商品"}</span>
@@ -1108,7 +1167,7 @@ export default function ContentPublishPage() {
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="truncate text-sm font-semibold text-slate-900">{video.title}</div>
+                        <div className="truncate text-sm font-semibold text-slate-900" title={video.title}>{video.title}</div>
                         <div className="mt-1 text-xs text-slate-500">
                               已审核于 {formatDate(video.reviewed_at)}
                         </div>
@@ -1158,7 +1217,7 @@ export default function ContentPublishPage() {
                       <article key={media.id} className="bg-white rounded-xl border border-slate-200 shadow-sm p-3">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <div className="truncate text-sm font-semibold text-slate-900">{media.title}</div>
+                            <div className="truncate text-sm font-semibold text-slate-900" title={media.title}>{media.title}</div>
                             <div className="mt-1 text-xs text-slate-500">
                               {media.file_type === "image" ? "图片" : media.file_type === "video" ? "视频" : "文档"}
                             </div>
@@ -1371,6 +1430,57 @@ export default function ContentPublishPage() {
                   <div className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-blue-700">创建草稿</div>
                 </div>
               </div>
+
+              {/* 所选账号的详情：由 `platform-accounts/{id}` 单对象读取驱动，
+                  不用列表过滤结果（`accountOptions`）冒充详情。 */}
+              {publishConfig.accountId && (
+                <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="font-semibold text-slate-600">账号详情</span>
+                    {accountDetailLoading && <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />}
+                  </div>
+                  {accountDetailError ? (
+                    <p role="alert" className="mt-2 text-red-600">
+                      {accountDetailError}
+                      <button type="button" onClick={() => void loadAccountDetail()} className="ml-2 underline">重试</button>
+                    </p>
+                  ) : readAccount ? (
+                    <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+                      <div className="flex items-center justify-between gap-3">
+                        <dt className="text-slate-400">账号名称</dt>
+                        <dd className="font-semibold text-slate-800">{readAccount.account_name}</dd>
+                      </div>
+                      <div className="flex items-center justify-between gap-3">
+                        <dt className="text-slate-400">平台</dt>
+                        <dd className="font-semibold text-slate-800">{contentPlatformLabel(readAccount.platform)}</dd>
+                      </div>
+                      <div className="flex items-center justify-between gap-3">
+                        <dt className="text-slate-400">启用状态</dt>
+                        <dd className="font-semibold text-slate-800">{readAccount.is_active ? "已启用" : "已停用"}</dd>
+                      </div>
+                      <div className="flex items-center justify-between gap-3">
+                        <dt className="text-slate-400">验证状态</dt>
+                        <dd className="font-semibold text-slate-800">{accountVerificationLabel(readAccount.verification_status)}</dd>
+                      </div>
+                      <div className="flex items-center justify-between gap-3">
+                        <dt className="text-slate-400">最近验证时间</dt>
+                        <dd className="font-semibold text-slate-800">{readAccount.last_verified_at ? formatDate(readAccount.last_verified_at) : "未验证"}</dd>
+                      </div>
+                      {readAccount.platform_identity && (
+                        <div className="flex items-center justify-between gap-3">
+                          <dt className="text-slate-400">平台身份</dt>
+                          <dd className="truncate font-semibold text-slate-800" title={readAccount.platform_identity}>{readAccount.platform_identity}</dd>
+                        </div>
+                      )}
+                      {readAccount.status_message && (
+                        <div className="sm:col-span-2 text-slate-600">{readAccount.status_message}</div>
+                      )}
+                    </dl>
+                  ) : (
+                    <p className="mt-2 text-slate-400">正在读取该账号的最新状态…</p>
+                  )}
+                </div>
+              )}
 
               {(executorDisabledReason || selectedIsScript || scheduledError || accountOptions.length === 0) && (
                 <div className="mt-3 rounded-lg border border-amber-100 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">

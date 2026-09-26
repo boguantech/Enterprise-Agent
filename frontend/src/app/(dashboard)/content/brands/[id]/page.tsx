@@ -340,7 +340,7 @@ export default function BrandKitEditPage({ params }: { params: Promise<{ id: str
                 <div className="text-xl font-semibold tracking-tight" style={{ fontFamily: titleFont }}>
                   {name || "未命名品牌"}
                 </div>
-                <p className="mt-3 line-clamp-3 text-sm leading-6 text-white/85" style={{ fontFamily: bodyFont }}>
+                <p className="mt-3 line-clamp-3 text-sm leading-6 text-white/85" style={{ fontFamily: bodyFont }} title={brandVoice || undefined}>
                   {compactText(brandVoice, 120)}
                 </p>
               </div>
@@ -589,7 +589,7 @@ function SummaryLine({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg bg-slate-50 px-3 py-3">
       <div className="text-xs font-semibold text-slate-400">{label}</div>
-      <div className="mt-1 line-clamp-2 text-sm font-semibold leading-5 text-slate-800">{value}</div>
+      <div className="mt-1 line-clamp-2 text-sm font-semibold leading-5 text-slate-800" title={value}>{value}</div>
     </div>
   );
 }
@@ -600,7 +600,7 @@ function ColorPreview({ label, value }: { label: string; value: string }) {
       <div className="text-xs font-semibold text-slate-400">{label}</div>
       <div className="mt-2 flex min-w-0 items-center gap-2">
         <span className="h-4 w-4 shrink-0 rounded-full border border-white shadow-sm" style={{ backgroundColor: value }} />
-        <span className="truncate text-sm font-semibold text-slate-800">{value}</span>
+        <span className="truncate text-sm font-semibold text-slate-800" title={value}>{value}</span>
       </div>
     </div>
   );

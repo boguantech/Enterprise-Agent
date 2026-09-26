@@ -480,7 +480,7 @@ test.describe("Partially accepted Content capabilities browser replay", () => {
       await page.locator("#account-email").fill(email);
       await page.locator("#account-password").fill(initialPassword);
       await page.locator("#account-workspace").selectOption(primaryWorkspace.id);
-      await page.locator("label").filter({ hasText: "授予 Content 管理员权限" }).locator("input").setChecked(false);
+      await page.locator("label").filter({ hasText: "Content 角色" }).locator("select").selectOption("content_user");
 
       const [createResponse] = await Promise.all([
         page.waitForResponse((r) => r.request().method() === "POST" && /\/api\/v1\/admin\/accounts$/.test(r.url()), {
@@ -495,26 +495,28 @@ test.describe("Partially accepted Content capabilities browser replay", () => {
       await page.getByPlaceholder("搜索邮箱、账号 ID 或 Workspace").fill(email);
       const row = page.getByRole("row", { name: new RegExp(escapeRegex(email)) });
       await expect(row).toBeVisible({ timeout: 15000 });
-      await expect(row.locator("td").filter({ hasText: new RegExp(`^${escapeRegex(primaryWorkspace.name)}$`) })).toBeVisible();
-      await expect(row.getByRole("button", { name: "企业成员" })).toBeVisible();
+      await expect(row.locator("td").nth(1)).toHaveText(new RegExp(`^${escapeRegex(primaryWorkspace.name)}$`));
+      const roleSelect = row.getByLabel(`${email} Content 角色`);
+      await expect(roleSelect).toBeVisible();
+      await expect(roleSelect).toHaveValue("content_user");
 
       const [grantResponse] = await Promise.all([
         page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes(`/api/v1/admin/accounts/${accountId}`), {
           timeout: 30000,
         }),
-        row.getByRole("button", { name: "企业成员" }).click(),
+        roleSelect.selectOption("workspace_admin"),
       ]);
       expect(grantResponse.ok(), await grantResponse.text()).toBeTruthy();
-      await expect(row.getByRole("button", { name: "Content 管理员" })).toBeVisible({ timeout: 15000 });
+      await expect(roleSelect).toHaveValue("workspace_admin", { timeout: 15000 });
 
       const [revokeResponse] = await Promise.all([
         page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes(`/api/v1/admin/accounts/${accountId}`), {
           timeout: 30000,
         }),
-        row.getByRole("button", { name: "Content 管理员" }).click(),
+        roleSelect.selectOption("content_user"),
       ]);
       expect(revokeResponse.ok(), await revokeResponse.text()).toBeTruthy();
-      await expect(row.getByRole("button", { name: "企业成员" })).toBeVisible({ timeout: 15000 });
+      await expect(roleSelect).toHaveValue("content_user", { timeout: 15000 });
 
       const statusCell = row.locator("td").nth(3);
       const [disableResponse] = await Promise.all([
@@ -535,7 +537,7 @@ test.describe("Partially accepted Content capabilities browser replay", () => {
       expect(enableResponse.ok(), await enableResponse.text()).toBeTruthy();
       await expect(statusCell.getByRole("button", { name: "启用中" })).toBeVisible({ timeout: 15000 });
 
-      const workspaceSelect = row.locator("select");
+      const workspaceSelect = row.locator("td").nth(4).locator("select");
       const [rebindResponse] = await Promise.all([
         page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes(`/api/v1/admin/accounts/${accountId}`), {
           timeout: 30000,
@@ -543,7 +545,7 @@ test.describe("Partially accepted Content capabilities browser replay", () => {
         workspaceSelect.selectOption(secondaryWorkspace.id),
       ]);
       expect(rebindResponse.ok(), await rebindResponse.text()).toBeTruthy();
-      await expect(row.locator("td").filter({ hasText: new RegExp(`^${escapeRegex(secondaryWorkspace.name)}$`) })).toBeVisible({ timeout: 15000 });
+      await expect(row.locator("td").nth(1)).toHaveText(new RegExp(`^${escapeRegex(secondaryWorkspace.name)}$`), { timeout: 15000 });
 
       const [restoreWorkspaceResponse] = await Promise.all([
         page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes(`/api/v1/admin/accounts/${accountId}`), {
@@ -552,7 +554,7 @@ test.describe("Partially accepted Content capabilities browser replay", () => {
         workspaceSelect.selectOption(primaryWorkspace.id),
       ]);
       expect(restoreWorkspaceResponse.ok(), await restoreWorkspaceResponse.text()).toBeTruthy();
-      await expect(row.locator("td").filter({ hasText: new RegExp(`^${escapeRegex(primaryWorkspace.name)}$`) })).toBeVisible({ timeout: 15000 });
+      await expect(row.locator("td").nth(1)).toHaveText(new RegExp(`^${escapeRegex(primaryWorkspace.name)}$`), { timeout: 15000 });
 
       page.once("dialog", async (dialog) => {
         expect(dialog.message()).toContain(email);
@@ -775,8 +777,8 @@ test.describe("Partially accepted Content capabilities browser replay", () => {
       await page.getByRole("button", { name: "新建商品" }).click();
       await expect(page.getByRole("heading", { name: "创建商品/服务" })).toBeVisible({ timeout: 10000 });
 
-      await page.getByPlaceholder("输入商品或服务名称").fill(offerName);
-      await page.getByPlaceholder("粘贴产品说明、服务介绍、卖点、客群和使用场景。").fill(
+      await page.getByPlaceholder("填写商品或服务名称").fill(offerName);
+      await page.getByPlaceholder("粘贴商品页面内容或功能描述").fill(
         "这是一款用于真实浏览器验收的企业内容运营服务，帮助团队沉淀商品知识、生成发布内容并追踪发布效果。"
       );
 
@@ -786,7 +788,7 @@ test.describe("Partially accepted Content capabilities browser replay", () => {
           page.waitForResponse((r) => r.request().method() === "POST" && /\/api\/v1\/ai\/infer-offer-knowledge-stream/.test(r.url()), {
             timeout: 200000,
           }),
-          page.getByRole("button", { name: "生成知识建议" }).click(),
+          page.getByRole("button", { name: "智能生成知识建议" }).click(),
         ]);
         if (response.ok()) {
           inferResponse = response;
@@ -800,8 +802,11 @@ test.describe("Partially accepted Content capabilities browser replay", () => {
         await expectNoTechnicalCopy(page);
       }
       expect(inferResponse, "infer-offer-knowledge should eventually return a successful real response").not.toBeNull();
-      const createButton = page.getByRole("button", { name: "创建并写入知识库" });
-      await expect(createButton).toBeEnabled({ timeout: 200000 });
+      const nextButton = page.getByRole("button", { name: "下一步" });
+      await expect(nextButton).toBeEnabled({ timeout: 200000 });
+      await nextButton.click();
+      const createButton = page.getByRole("button", { name: "确认创建" });
+      await expect(createButton).toBeEnabled({ timeout: 20000 });
 
       const [createResponse] = await Promise.all([
         page.waitForResponse((r) => r.request().method() === "POST" && /\/api\/v1\/offers\/with-knowledge$/.test(r.url()), {

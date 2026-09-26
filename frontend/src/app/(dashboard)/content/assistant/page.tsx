@@ -12,6 +12,7 @@ import {
   type AssistantThreadResponse,
 } from "@/lib/api/assistant";
 import { authApi } from "@/lib/api/auth";
+import { useGeneralStore } from "@/lib/store";
 import { getApiErrorMessage, toUserFacingErrorMessage } from "@/lib/api/http";
 import { appendThinkingText, StreamThinkingPanel } from "../_components/stream-thinking-panel";
 
@@ -77,7 +78,10 @@ export default function AssistantPage() {
   const actionBusyRef = useRef<Set<string>>(new Set());
 
   const { data: me } = useSWR("auth-me", authApi.me);
-  const workspaceId = me?.workspace_id ?? null;
+  // Follow the Workspace selected in the sidebar switcher. Falling back to the
+  // identity's own Workspace keeps first paint working before the store hydrates.
+  const storeWorkspaceId = useGeneralStore((state) => state.currentWorkspace?.id ?? null);
+  const workspaceId = storeWorkspaceId ?? me?.workspace_id ?? null;
 
   const { data: roles = [], error: rolesError } = useSWR("assistant-roles", assistantApi.listRoles);
   const {
@@ -389,8 +393,8 @@ export default function AssistantPage() {
                         }}
                         className={`w-full rounded-lg p-3 text-left transition-colors ${thread.id === threadId ? "bg-blue-50 text-blue-800" : "hover:bg-slate-50"}`}
                       >
-                        <div className="truncate text-sm font-semibold">{thread.title}</div>
-                        <div className="mt-1 truncate text-xs text-slate-500">{thread.last_message_preview || "暂无消息"}</div>
+                        <div className="truncate text-sm font-semibold" title={thread.title}>{thread.title}</div>
+                        <div className="mt-1 truncate text-xs text-slate-500" title={thread.last_message_preview || undefined}>{thread.last_message_preview || "暂无消息"}</div>
                       </button>
                     ))}
                   </div>

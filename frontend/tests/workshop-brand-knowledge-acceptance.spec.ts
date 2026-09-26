@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext } from "@playwright/test";
 import * as fs from "fs";
 import * as path from "path";
 
-const BASE = process.env.ACCEPTANCE_BASE_URL ?? "http://127.0.0.1:18081";
+const BASE = process.env.ACCEPTANCE_BASE_URL ?? "http://127.0.0.1:3005";
 const EMAIL = process.env.ACCEPTANCE_EMAIL ?? "acceptance-admin@example.com";
 const PASSWORD = process.env.ACCEPTANCE_PASSWORD ?? "Acceptance123!";
 const AUTH_STATE = path.join(__dirname, ".workshop-brand-knowledge-auth.json");

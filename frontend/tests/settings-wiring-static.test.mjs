@@ -88,6 +88,11 @@ test("settings page wires real platform credentials and browser login handoff", 
   const page = read("frontend/src/app/(dashboard)/settings/page.tsx");
 
   assert.match(page, /createablePlatformOptions/, "settings should expose the supported account creation platforms");
+  // Option values come from the executor capability probe; only the display
+  // labels remain client copy for the closed publish-platform enum.
+  assert.match(page, /supported_platforms/, "creation options must come from the capability probe");
+  assert.match(page, /PLATFORM_LABELS/, "labels stay a closed-enum display map");
+  assert.doesNotMatch(page, /const platformOptions/, "no duplicated literal platform list");
   assert.match(page, /账号名称/, "platform account creation should require a user-facing account name");
   assert.match(page, /const payload = \{[\s\S]*platform:[\s\S]*account_name:/, "new accounts should submit only platform and account name");
   assert.doesNotMatch(page, /permissions_json|derivePlatformAuthType|auth_type/, "frontend must not submit internal account controls");
@@ -137,7 +142,28 @@ test("the real frontend capability probe uses the active Content API rewrite", (
   const compose = read("docker/content/docker-compose.yml");
 
   assert.match(nextConfig, /CONTENT_API_INTERNAL_URL/, "Next should support an internal Content API target");
-  assert.match(nextConfig, /source: \"\/api\/:path\*\"/, "Content requests should keep the same-origin API rewrite");
+  assert.match(nextConfig, /source: \"\/api\/:path\*\",/, "Content requests should keep the same-origin API rewrite");
   assert.match(compose, /CONTENT_API_INTERNAL_URL: \$\{CONTENT_API_INTERNAL_URL:-http:\/\/api:8000\}/, "Compose frontend should reach the API service by name");
   assert.match(compose, /CONTENT_EXECUTOR_ENABLED: \$\{CONTENT_EXECUTOR_ENABLED:-true\}/, "Compose should enable the real executor by default");
+});
+
+test("the streaming entry point is not gzipped", () => {
+  const nextConfig = read("frontend/next.config.ts");
+  const studioPages = read("frontend/src/app/(dashboard)/content/_components/studio-real-pages.tsx");
+
+  // `next start` gzips by default, and gzip must buffer the whole body first, so
+  // every SSE surface behind this origin degrades to one late chunk. Measured:
+  // the topic stream answered `Content-Encoding: gzip` with 6 chunks starting at
+  // 13.5s through the proxy, versus 746 chunks starting at 32ms when the same
+  // request went straight to content-api.
+  assert.match(
+    studioPages,
+    /streamTopicStudio|streamScriptWriter/,
+    "the studio still streams, so the proxy must stay uncompressed",
+  );
+  assert.match(
+    nextConfig,
+    /compress:\s*false/,
+    "the frontend must disable compression so server-sent events arrive incrementally",
+  );
 });

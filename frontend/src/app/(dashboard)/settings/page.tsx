@@ -32,6 +32,7 @@ import type {
   PublishingExecutorCapabilities,
 } from "@/lib/api/publish";
 import { settingsApi } from "@/lib/api/settings";
+import { authApi, type MeResponse } from "@/lib/api/auth";
 import { NativeSelect } from "@/components/ui/native-select";
 import { OverflowMarquee } from "@/components/ui/overflow-marquee";
 import type {
@@ -118,16 +119,14 @@ interface PlatformAccountForm {
   is_active: boolean;
 }
 
-const platformOptions: Array<{ value: PublishPlatform; label: string }> = [
-  { value: "xiaohongshu", label: "小红书" },
-  { value: "wechat_official_account", label: "公众号" },
-  { value: "wechat_channels", label: "视频号" },
-];
-
-const createablePlatformOptions: Array<{ value: PublishPlatform; label: string }> = [
-  { value: "wechat_official_account", label: "公众号" },
-  { value: "xiaohongshu", label: "小红书" },
-];
+// Display names for the closed publish-platform enum. The selectable *values*
+// come from the executor capability probe at render time (see
+// `createablePlatformOptions` below) rather than a duplicated literal list.
+const PLATFORM_LABELS: Record<PublishPlatform, string> = {
+  xiaohongshu: "小红书",
+  wechat_official_account: "公众号",
+  wechat_channels: "视频号",
+};
 
 const isBrowserAccountRuntimeReady = (capabilities?: PublishingExecutorCapabilities | null) =>
   Boolean(
@@ -220,23 +219,6 @@ interface MappingRow {
   widgetType: "input" | "textarea" | "number" | "select" | "date";
 }
 
-const PROVIDER_PRESETS: Record<string, { label: string; base_url: string; models: string[] }> = {
-  openai: { label: "OpenAI 官方", base_url: "https://api.openai.com/v1", models: ["gpt-4o", "gpt-4o-mini", "o1-mini", "o1-preview"] },
-  anthropic: { label: "Anthropic Claude", base_url: "https://api.anthropic.com/v1", models: ["claude-3-5-sonnet-20241022", "claude-3-5-haiku-20241022"] },
-  gemini: { label: "Google Gemini", base_url: "https://generativelanguage.googleapis.com/v1beta", models: ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.0-flash-exp"] },
-  qwen: { label: "阿里云通义千问", base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1", models: ["qwen-max", "qwen-plus", "qwen-turbo"] },
-  deepseek: { label: "DeepSeek 深度求索", base_url: "https://api.deepseek.com", models: ["deepseek-chat", "deepseek-coder"] },
-  ollama: { label: "Ollama 本地服务", base_url: "http://localhost:11434/v1", models: ["llama3.2:latest", "qwen2.5:latest", "mistral:latest"] },
-  minimax: { label: "MiniMax 大模型", base_url: "https://api.minimax.chat/v1", models: ["abab6.5g-chat", "abab6.5t-chat"] },
-  kimi: { label: "月之暗面 Kimi", base_url: "https://api.moonshot.cn/v1", models: ["moonshot-v1-8k", "moonshot-v1-32k"] },
-  grok: { label: "xAI Grok", base_url: "https://api.x.ai/v1", models: ["grok-2", "grok-2-mini"] },
-  openai_image: { label: "OpenAI 图像设计商", base_url: "https://api.openai.com/v1", models: ["dall-e-3", "dall-e-2"] },
-  custom_tts: { label: "自定义语音合成 (TTS)", base_url: "https://api.openai.com/v1", models: ["tts-1", "tts-1-hd"] },
-  chanjing: { label: "禅镜数字人生成商", base_url: "https://api.chanjing.ai/v1", models: ["chanjing-avatar-v2"] },
-  jogg: { label: "Jogg.ai 智能生视频", base_url: "https://api.jogg.ai/v1", models: ["jogg-video-pro"] },
-  custom: { label: "自定义 API 代理", base_url: "", models: [] }
-};
-
 const SCENE_ICONS: Record<string, string> = {
   knowledge_base: "📚",
   brand_voice_extraction: "🎨",
@@ -262,7 +244,15 @@ const getServiceBadge = (type: "text" | "vision" | "image") => {
 
 export default function SettingsPage() {
   const { currentWorkspace } = useGeneralStore();
+  const identitySWR = useSWR<MeResponse>("auth:me", () => authApi.me(), { revalidateOnFocus: false });
+  const canManageCredentials = identitySWR.data?.content_role === "super_admin" && identitySWR.data.is_active;
   const [activeTab, setActiveTab] = useState<ActiveTab>("credentials");
+  // Credentials and scene overrides are stripped from the tab list for anyone
+  // who is not a super admin. Deriving the visible tab here (not in an effect)
+  // keeps a direct /settings visit on the first tab that person can actually
+  // see, instead of a blank panel for the removed "credentials" tab.
+  const visibleActiveTab: ActiveTab =
+    !canManageCredentials && (activeTab === "credentials" || activeTab === "scenes") ? "mcp" : activeTab;
   const [saveStatus, setSaveStatus] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   // ── 1. API 凭证 Tab States ──
@@ -271,11 +261,11 @@ export default function SettingsPage() {
   const [showCredModal, setShowCredModal] = useState(false);
   const [editingCredId, setEditingCredId] = useState<string | null>(null);
   const [credForm, setCredForm] = useState<Omit<APIProviderConfig, "id">>({
-    provider: "openai",
+    provider: "",
     label: "",
     api_key: "",
-    base_url: "https://api.openai.com/v1",
-    model_name: "gpt-4o",
+    base_url: "",
+    model_name: "",
     is_active: false,
     is_approved: false,
     service_type: "text"
@@ -371,12 +361,12 @@ export default function SettingsPage() {
   }, [currentWorkspaceId]);
   /* eslint-enable react-hooks/set-state-in-effect */
   const llmSWR = useSWR(
-    ["credentials", "scenes", "prediction"].includes(activeTab) ? "settings:llm" : null,
+    canManageCredentials && ["credentials", "scenes", "prediction"].includes(visibleActiveTab) ? "settings:llm" : null,
     () => settingsApi.listLLM().then((items) => items.map(toCredential)),
     { revalidateOnFocus: false, onSuccess: setCredentials }
   );
   const scenesSWR = useSWR(
-    activeTab === "scenes" ? "settings:llm-scenes" : null,
+    canManageCredentials && visibleActiveTab === "scenes" ? "settings:llm-scenes" : null,
     () => settingsApi.getScenes(),
     {
       revalidateOnFocus: false,
@@ -390,7 +380,7 @@ export default function SettingsPage() {
     }
   );
   const predictionSWR = useSWR(
-    activeTab === "prediction" && currentWorkspaceId ? ["settings:prediction", currentWorkspaceId] : null,
+    visibleActiveTab === "prediction" && currentWorkspaceId ? ["settings:prediction", currentWorkspaceId] : null,
     () => settingsApi.getWorkspacePrediction(currentWorkspaceId as string),
     {
       revalidateOnFocus: false,
@@ -408,7 +398,7 @@ export default function SettingsPage() {
     }
   );
   const workspacesSWR = useSWR(
-    ["mcp", "prediction", "publishing"].includes(activeTab) ? "settings:workspaces" : null,
+    ["mcp", "prediction", "publishing"].includes(visibleActiveTab) ? "settings:workspaces" : null,
     () => workspacesApi.list({ page: 1, page_size: 100 }),
     {
       revalidateOnFocus: false,
@@ -416,7 +406,7 @@ export default function SettingsPage() {
     }
   );
   const mcpTokensSWR = useSWR<McpTokenResponse[]>(
-    activeTab === "mcp" ? "settings:mcp-tokens" : null,
+    visibleActiveTab === "mcp" ? "settings:mcp-tokens" : null,
     () => settingsApi.listMcpTokens(),
     { revalidateOnFocus: false },
   );
@@ -425,7 +415,7 @@ export default function SettingsPage() {
     return workspacesSWR.data?.items[0]?.id || null;
   }, [currentWorkspaceId, workspacesSWR.data]);
   const feishuConfigSWR = useSWR<FeishuConfig | null>(
-    activeTab === "publishing" && publishWorkspaceId ? ["publish:feishu-config", publishWorkspaceId] : null,
+    visibleActiveTab === "publishing" && publishWorkspaceId ? ["publish:feishu-config", publishWorkspaceId] : null,
     () =>
       publishApi.getFeishuConfig(publishWorkspaceId as string).catch((error: unknown) => {
         if (isNotFound(error)) return null;
@@ -454,7 +444,7 @@ export default function SettingsPage() {
     }
   );
   const channelsSWR = useSWR(
-    activeTab === "publishing" && publishWorkspaceId ? ["publish:channels", publishWorkspaceId] : null,
+    visibleActiveTab === "publishing" && publishWorkspaceId ? ["publish:channels", publishWorkspaceId] : null,
     () => publishApi.listChannels(publishWorkspaceId as string),
     {
       revalidateOnFocus: false,
@@ -466,7 +456,7 @@ export default function SettingsPage() {
     }
   );
   const platformAccountsSWR = useSWR(
-    activeTab === "publishing" && publishWorkspaceId ? ["publish:platform-accounts", publishWorkspaceId] : null,
+    visibleActiveTab === "publishing" && publishWorkspaceId ? ["publish:platform-accounts", publishWorkspaceId] : null,
     () => publishApi.listPlatformAccounts({ workspace_id: publishWorkspaceId as string }),
     {
       revalidateOnFocus: false,
@@ -478,7 +468,7 @@ export default function SettingsPage() {
     }
   );
   const executorCapabilitiesSWR = useSWR<PublishingExecutorCapabilities | null>(
-    activeTab === "publishing" ? "publish:executor-capabilities" : null,
+    visibleActiveTab === "publishing" ? "publish:executor-capabilities" : null,
     () => publishApi.getExecutorCapabilities(),
     {
       revalidateOnFocus: false,
@@ -486,7 +476,7 @@ export default function SettingsPage() {
     }
   );
   const browserGatewaySWR = useSWR(
-    activeTab === "publishing" ? "publish:browser-gateway" : null,
+    visibleActiveTab === "publishing" ? "publish:browser-gateway" : null,
     () => publishApi.probeBrowserGateway(),
     { revalidateOnFocus: false },
   );
@@ -501,6 +491,17 @@ export default function SettingsPage() {
       executorCapabilitiesSWR.data?.profile_root_writable !== false &&
       executorCapabilitiesSWR.data?.chromium_configured !== false,
   );
+  // Values are the probe's reported capability set, narrowed to the account
+  // creation enum; an unavailable probe yields no options instead of a
+  // hardcoded list that may not be supported.
+  const createablePlatformOptions: Array<{ value: CreatePlatformAccountPlatform; label: string }> = (
+    executorCapabilitiesSWR.data?.supported_platforms ?? []
+  )
+    .filter(
+      (platform): platform is CreatePlatformAccountPlatform =>
+        platform === "xiaohongshu" || platform === "wechat_official_account",
+    )
+    .map((value) => ({ value, label: PLATFORM_LABELS[value] }));
   const platformCreateOptions = createablePlatformOptions;
   const browserRuntimeStatus = getBrowserAccountRuntimeStatus(
     executorCapabilitiesSWR.data,
@@ -646,7 +647,7 @@ export default function SettingsPage() {
       return;
     }
 
-    if (!credForm.api_key && credForm.provider !== "ollama") {
+    if (!credForm.api_key) {
       triggerToast("error", "请先填入 API 授权密钥");
       return;
     }
@@ -659,7 +660,7 @@ export default function SettingsPage() {
       });
       setModelList(data.models || []);
       if (data.recommended) {
-        setCredForm(prev => ({ ...prev, model_name: data.recommended, label: `${PROVIDER_PRESETS[credForm.provider]?.label || credForm.provider} / ${data.recommended}` }));
+        setCredForm(prev => ({ ...prev, model_name: data.recommended, label: `${credForm.provider} / ${data.recommended}` }));
       }
       triggerToast("success", `已成功拉取上游 ${data.models?.length || 0} 个模型`);
     } catch (error) {
@@ -1125,16 +1126,21 @@ export default function SettingsPage() {
   };
 
   const tabs = [
+    ...(canManageCredentials ? [
     { id: "credentials" as ActiveTab, name: "API 凭证", icon: Settings },
     { id: "scenes" as ActiveTab, name: "单场景覆盖", icon: Brain },
+    ] : []),
     { id: "mcp" as ActiveTab, name: "MCP 接入", icon: KeyRound },
     { id: "prediction" as ActiveTab, name: "预测设置", icon: Brain },
     { id: "publishing" as ActiveTab, name: "发布配置", icon: Send },
-    { id: "language" as ActiveTab, name: "语言与区域", icon: Globe }
+    { id: "language" as ActiveTab, name: "本机界面语言", icon: Globe }
   ];
 
   return (
     <div className="space-y-6">
+      {!identitySWR.isLoading && !canManageCredentials && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">当前账号无权查看或修改此设置。请联系平台管理员处理。</div>
+      )}
       {/* Header */}
       <div className="border-b border-slate-200 pb-4">
         <div>
@@ -1170,7 +1176,7 @@ export default function SettingsPage() {
           <nav className="flex max-w-full min-w-0 flex-nowrap gap-1 overflow-x-auto border-b border-slate-200 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex-col lg:overflow-visible lg:border-b-0 lg:pb-0">
             {tabs.map((tab) => {
               const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
+              const isActive = visibleActiveTab === tab.id;
               return (
                 <button
                   key={tab.id}
@@ -1193,7 +1199,7 @@ export default function SettingsPage() {
         <div className="min-h-[450px] w-full min-w-0 flex-1 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:p-8">
 
           {/* ── 1. API 凭证管理 ── */}
-          {activeTab === "credentials" && (
+          {canManageCredentials && visibleActiveTab === "credentials" && (
             <div className="space-y-6">
               <div className="flex justify-between items-start">
                 <div>
@@ -1208,7 +1214,7 @@ export default function SettingsPage() {
                 <button
                   onClick={() => {
                     setEditingCredId(null);
-                    setCredForm({ provider: "openai", label: "", api_key: "", base_url: "https://api.openai.com/v1", model_name: "gpt-4o", is_active: false, is_approved: false, service_type: "text" });
+                    setCredForm({ provider: "", label: "", api_key: "", base_url: "", model_name: "", is_active: false, is_approved: false, service_type: "text" });
                     setValidateState("idle");
                     setModelList([]);
                     setShowCredModal(true);
@@ -1254,10 +1260,10 @@ export default function SettingsPage() {
                               <span className="bg-blue-100 text-blue-700 font-bold px-1.5 py-0.5 rounded text-[8px] uppercase">默认</span>
                             )}
                             <span className={`font-bold px-1.5 py-0.5 rounded text-[8px] ${c.is_approved ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>
-                              {c.is_approved ? "已批准" : "未批准"}
+                              {c.is_approved ? "可用于场景" : "未启用场景"}
                             </span>
                           </div>
-                          <p className="text-[10px] font-mono text-slate-400 mt-1 max-w-[200px] truncate">
+                          <p className="text-[10px] font-mono text-slate-400 mt-1 max-w-[200px] truncate" title={c.base_url}>
                             API: {c.base_url}
                           </p>
                           <p className="text-[10px] font-mono text-slate-400 mt-0.5">
@@ -1297,7 +1303,7 @@ export default function SettingsPage() {
           )}
 
           {/* ── 2. 单场景覆盖 (scenes) ── */}
-          {activeTab === "scenes" && (
+          {canManageCredentials && visibleActiveTab === "scenes" && (
             <div className="space-y-6">
               <div>
                 <h2 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
@@ -1395,7 +1401,7 @@ export default function SettingsPage() {
             </div>
           )}
 
-          {activeTab === "mcp" && (
+          {visibleActiveTab === "mcp" && (
             <div className="space-y-6">
               <div>
                 <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-800">
@@ -1479,7 +1485,7 @@ export default function SettingsPage() {
           )}
 
           {/* ── 3. 预测业务设置 ── */}
-          {activeTab === "prediction" && (
+          {visibleActiveTab === "prediction" && (
             <form onSubmit={handlePredictionSave} className="space-y-6">
               <div>
                 <h2 className="text-sm font-bold text-slate-800">预测设置</h2>
@@ -1580,7 +1586,7 @@ export default function SettingsPage() {
 
 
           {/* ── 4. 发布配置 (publishing) ── */}
-          {activeTab === "publishing" && (
+          {visibleActiveTab === "publishing" && (
             <div className="space-y-5">
               <div>
                 <h2 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
@@ -1706,13 +1712,13 @@ export default function SettingsPage() {
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="text-xs font-bold text-slate-800">{account.account_name}</span>
                               <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[8px] font-bold text-blue-700">
-                                {platformOptions.find((item) => item.value === account.platform)?.label || account.platform}
+                                {PLATFORM_LABELS[account.platform] ?? account.platform}
                               </span>
                               <span className={`rounded-full px-2 py-0.5 text-[8px] font-bold ${account.is_active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-400"}`}>
                                 {account.is_active ? "启用" : "停用"}
                               </span>
                             </div>
-                            <p className="mt-1 truncate text-[10px] text-slate-400">
+                            <p className="mt-1 truncate text-[10px] text-slate-400" title={`当前能力：草稿 · 最近验证 ${account.last_verified_at ? new Date(account.last_verified_at).toLocaleString("zh-CN") : "未验证"}${taskStatus ? ` · 任务 ${taskStatus}` : ""}`}>
                               当前能力：草稿 · 最近验证 {account.last_verified_at ? new Date(account.last_verified_at).toLocaleString("zh-CN") : "未验证"}
                               {taskStatus ? ` · 任务 ${taskStatus}` : ""}
                             </p>
@@ -1880,7 +1886,9 @@ export default function SettingsPage() {
                         {!ch.is_active ? "非活动" : ch.message_preset?.health?.ok === true ? "正常启用" : ch.message_preset?.health ? "检查未通过" : "未检查"}
                       </span>
                         </div>
-                        <p className="text-[10px] text-slate-400 mt-1 max-w-[350px] truncate">
+                        <p className="text-[10px] text-slate-400 mt-1 max-w-[350px] truncate" title={ch.adapter_type === "feishu_approval"
+                          ? `飞书审批配置${ch.auth_config?.approval_configured ? "已保存" : "未配置"} · 角色 ${ch.role}`
+                          : `${ch.endpoint_configured ? "连接地址已配置" : "连接地址未配置"} · 角色 ${ch.role}`}>
                         {ch.adapter_type === "feishu_approval"
                           ? `飞书审批配置${ch.auth_config?.approval_configured ? "已保存" : "未配置"} · 角色 ${ch.role}`
                           : `${ch.endpoint_configured ? "连接地址已配置" : "连接地址未配置"} · 角色 ${ch.role}`}
@@ -2087,16 +2095,16 @@ export default function SettingsPage() {
           )}
 
 
-          {/* ── 5. 语言与区域 ── */}
-          {activeTab === "language" && (
+          {/* ── 5. 本机语言偏好（仅存于当前浏览器，不随账号同步） ── */}
+          {visibleActiveTab === "language" && (
             <div className="space-y-6">
               <div>
                 <h2 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
                   <span>🇨🇳 / 🇺🇸</span>
-                  <span>语言与区域 (Language & Region)</span>
+                  <span>本机界面语言 (Language &amp; Region)</span>
                 </h2>
                 <p className="text-[11px] text-slate-400 mt-1">
-                  选择并设定中台大盘大盘的本地化语言语种。
+                  仅本机偏好：选择结果只保存在当前浏览器，不写入账号，也不随账号同步到其他设备或其他浏览器。本页不提供账号级语言设置。
                 </p>
               </div>
 
@@ -2134,7 +2142,7 @@ export default function SettingsPage() {
       </div>
 
       {/* ── 模态对话框: 添加/编辑 Provider (Modal Dialog) ── */}
-      {showCredModal && (
+      {canManageCredentials && showCredModal && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
           <div
             onClick={(e) => e.stopPropagation()}
@@ -2155,40 +2163,9 @@ export default function SettingsPage() {
 
             {/* Form Content */}
             <form onSubmit={handleCredSubmit} className="flex-1 overflow-y-auto p-6 space-y-4">
-              {/* Preset Select */}
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 mb-1.5">Provider 类型</label>
-                <div className="grid grid-cols-3 gap-2">
-                  {(Object.keys(PROVIDER_PRESETS) as Array<keyof typeof PROVIDER_PRESETS>).map((key) => {
-                    const active = credForm.provider === key;
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => {
-                          const preset = PROVIDER_PRESETS[key];
-                          const sType: "text" | "vision" | "image" = (key === "openai_image" || key === "custom_tts" || key === "chanjing" || key === "jogg") ? "image" : "text";
-                          setCredForm(prev => ({
-                            ...prev,
-                            provider: key as APIProviderConfig["provider"],
-                            base_url: preset.base_url,
-                            model_name: preset.models[0] || "",
-                            label: `${preset.label} / ${preset.models[0] || ""}`,
-                            service_type: sType
-                          }));
-                          setModelList(preset.models || []);
-                        }}
-                        className={`px-3 py-2 border rounded-lg text-[10px] font-semibold text-center truncate transition cursor-pointer ${
-                          active
-                              ? "border-blue-600 bg-blue-50/20 text-blue-700 font-bold shadow-sm"
-                              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                        }`}
-                      >
-                        {PROVIDER_PRESETS[key].label}
-                      </button>
-                    );
-                  })}
-                </div>
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1.5">服务标识</label>
+                <input required value={credForm.provider} onChange={(event) => setCredForm(previous => ({ ...previous, provider: event.target.value }))} className="w-full border border-slate-200 rounded-lg p-2 text-sm" />
               </div>
 
               {/* Service Type Selection */}
@@ -2266,7 +2243,7 @@ export default function SettingsPage() {
                   {modelList.length > 0 ? (
                     <select
                       value={credForm.model_name}
-                      onChange={(e) => setCredForm(prev => ({ ...prev, model_name: e.target.value, label: `${PROVIDER_PRESETS[credForm.provider]?.label || credForm.provider} / ${e.target.value}` }))}
+                      onChange={(e) => setCredForm(prev => ({ ...prev, model_name: e.target.value, label: `${credForm.provider} / ${e.target.value}` }))}
                       className="flex-1 px-3 py-2 border border-slate-200 rounded-lg text-xs bg-white outline-none font-mono"
                     >
                       {modelList.map(m => (
@@ -2278,7 +2255,7 @@ export default function SettingsPage() {
                       type="text"
                       placeholder="输入模型名称"
                       value={credForm.model_name}
-                      onChange={(e) => setCredForm(prev => ({ ...prev, model_name: e.target.value, label: `${PROVIDER_PRESETS[credForm.provider]?.label || credForm.provider} / ${e.target.value}` }))}
+                      onChange={(e) => setCredForm(prev => ({ ...prev, model_name: e.target.value, label: `${credForm.provider} / ${e.target.value}` }))}
                       className="flex-1 px-3 py-2 border border-slate-200 rounded-lg text-xs outline-none font-mono"
                     />
                   )}
@@ -2302,8 +2279,8 @@ export default function SettingsPage() {
                   className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600"
                 />
                 <span>
-                  <span className="block font-semibold">批准用于受控业务场景</span>
-                  <span className="mt-0.5 block text-[10px] text-slate-500">只有同时已批准且已激活的服务可被 Workspace 人格仿真引用。</span>
+                  <span className="block font-semibold">启用受控场景使用</span>
+                  <span className="mt-0.5 block text-[10px] text-slate-500">可用性开关；场景调用还需激活配置并显式授权 Workspace。</span>
                 </span>
               </label>
 

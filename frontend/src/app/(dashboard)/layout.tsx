@@ -31,7 +31,9 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { useGeneralStore, type Workspace } from "@/lib/store";
-import { authApi } from "@/lib/api/auth";
+import { authApi, type MeResponse } from "@/lib/api/auth";
+import { canOpenArea, guardedAreaForPath } from "@/lib/route-access";
+import { RouteAccessRefusal } from "@/components/route-access-refusal";
 import { feedbackApi } from "@/lib/api/feedback";
 import { getApiErrorMessage } from "@/lib/api/http";
 import { workspacesApi } from "@/lib/api/workspaces";
@@ -266,7 +268,11 @@ export default function DashboardLayout({
   const [isGlobalAdmin, setIsGlobalAdmin] = useState(false);
   const [contentEnabled, setContentEnabled] = useState(false);
   const [damBindingEnabled, setDamBindingEnabled] = useState(false);
-  const [contentRole, setContentRole] = useState<"super_admin" | "workspace_admin" | "content_user" | null>(null);
+  const [contentRole, setContentRole] = useState<"super_admin" | "workspace_admin" | "content_user" | "none" | null>(null);
+  const [routeIdentity, setRouteIdentity] = useState<Pick<
+    MeResponse,
+    "content_access_enabled" | "content_role" | "is_global_admin" | "dam_binding_enabled"
+  > | null>(null);
 
   const [openGroup, setOpenGroup] = useState<"knowledge" | "studio" | null>(null);
 
@@ -304,15 +310,31 @@ export default function DashboardLayout({
           setUserEmail(me.email);
           localStorage.setItem("user_email", me.email);
         }
-        setContentEnabled(me.content_enabled);
+        setContentEnabled(me.content_access_enabled === true);
         setDamBindingEnabled(me.dam_binding_enabled === true);
         setContentRole(me.content_role);
         setIsAdmin(me.content_role === "super_admin" || me.content_role === "workspace_admin");
         setIsGlobalAdmin(me.is_global_admin);
+        setRouteIdentity({
+          content_access_enabled: me.content_access_enabled,
+          content_role: me.content_role,
+          is_global_admin: me.is_global_admin,
+          dam_binding_enabled: me.dam_binding_enabled,
+        });
         if (me.is_global_admin) {
-          const page = await workspacesApi.list({ page: 1, page_size: 100 });
+          // The workspace list is a convenience, not the session: a refused or
+          // failing read must degrade the switcher instead of reaching the
+          // catch below, which would send a signed-in operator back to /login.
+          // Only 401 means "sign in again", and `lib/request/core.ts` already
+          // handles that status.
+          let page: Awaited<ReturnType<typeof workspacesApi.list>> | null = null;
+          try {
+            page = await workspacesApi.list({ page: 1, page_size: 100 });
+          } catch {
+            page = null;
+          }
           if (ignore) return;
-          const nextWorkspaces: Workspace[] = page.items.map((workspace) => ({
+          const nextWorkspaces: Workspace[] = (page?.items ?? []).map((workspace) => ({
             id: workspace.id,
             name: workspace.name,
             role: "全局管理员",
@@ -323,7 +345,9 @@ export default function DashboardLayout({
             nextWorkspaces.find((workspace) => workspace.id === storedWorkspaceId) ??
               nextWorkspaces.find((workspace) => workspace.id === me.workspace_id) ??
               nextWorkspaces[0] ??
-              null
+              (me.workspace_id
+                ? { id: me.workspace_id, name: "当前企业", role: "全局管理员" }
+                : null)
           );
         } else if (me.workspace_id) {
           const workspace: Workspace = {
@@ -549,7 +573,7 @@ export default function DashboardLayout({
                 <div className="text-xs text-slate-400 font-medium leading-none">
                   {canSwitchWorkspace ? "工作空间" : "所属企业"}
                 </div>
-                <div className="text-sm font-semibold text-slate-800 truncate mt-1">
+                <div className="text-sm font-semibold text-slate-800 truncate mt-1" title={workspaceName}>
                   {workspaceName}
                 </div>
               </div>
@@ -914,7 +938,15 @@ export default function DashboardLayout({
 
         {/* Content Body */}
         <main className="min-w-0 flex-1 w-full max-w-7xl overflow-x-hidden p-4 md:p-8 mx-auto">
-          {children}
+          {(() => {
+            // One check for every guarded URL, before the page mounts. Menu
+            // hiding is not the boundary; a direct URL must not render the shell.
+            const area = guardedAreaForPath(pathname);
+            if (area && routeIdentity && !canOpenArea(area, routeIdentity)) {
+              return <RouteAccessRefusal area={area} me={routeIdentity} />;
+            }
+            return children;
+          })()}
         </main>
       </div>
       <FeedbackDialog

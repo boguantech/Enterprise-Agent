@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const BASE = process.env.ACCEPTANCE_BASE_URL ?? "http://127.0.0.1:18081";
+const BASE = process.env.ACCEPTANCE_BASE_URL ?? "http://127.0.0.1:3005";
 const ADMIN_EMAIL = process.env.ACCEPTANCE_EMAIL ?? "acceptance-admin@example.com";
 const ADMIN_PASSWORD = process.env.ACCEPTANCE_PASSWORD ?? "Acceptance123!";
 const DENIED_EMAIL = process.env.ACCEPTANCE_DENIED_EMAIL ?? "assistant-denied-20260812@example.com";

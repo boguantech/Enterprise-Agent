@@ -15,6 +15,17 @@ export function toUserFacingErrorMessage(value: unknown, fallback = "请求失�
   const text = typeof value === "string" ? value : value instanceof Error ? value.message : "";
   if (!text) return fallback;
 
+  // Exact backend copy, mapped before the generic fallbacks so a Chinese UI
+  // never surfaces these English details verbatim.
+  const exact: Record<string, string> = {
+    "Incorrect email or password": "邮箱或密码不正确",
+    "DAM access is not enabled": "未开通素材资产域访问权限",
+    "Content access is not enabled": "未开通内容域访问权限",
+    "Admin privileges required": "需要管理员权限",
+    "Global admin privileges required": "需要全局管理员权限",
+  };
+  if (exact[text]) return exact[text];
+
   if (/Unsupported Oransim platform/i.test(text)) {
     return "当前渠道暂不支持效果预测，请更换渠道后重试。";
   }

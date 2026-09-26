@@ -27,23 +27,15 @@ function newTraceparent() {
 }
 
 function authHeaders() {
-  const headers: Record<string, string> = {
+  return {
     Accept: "text/event-stream",
     "Content-Type": "application/json",
     traceparent: newTraceparent(),
   };
-  if (!isServer) {
-    const token = localStorage.getItem("content_token");
-    if (token && !token.startsWith("mock_")) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-  }
-  return headers;
 }
 
 function handleUnauthorized() {
   if (isServer) return;
-  localStorage.removeItem("content_token");
   if (window.location.pathname !== "/login") {
     window.location.href = "/login";
   }

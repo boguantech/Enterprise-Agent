@@ -25,7 +25,7 @@ const __dirname = dirname(__filename);
   console.log("Waiting for login redirect...");
   try {
     await page.waitForURL('**/settings', { timeout: 10000 });
-  } catch (e) {
+  } catch {
     console.log("Failed to reach settings or timeout");
   }
   

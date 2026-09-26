@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import { BarChart3, Loader2, RefreshCw, Save, TrendingDown, TrendingUp, X } from "lucide-react";
 import { authApi } from "@/lib/api/auth";
+import { useGeneralStore } from "@/lib/store";
 import { creationsApi, type CreationResponse } from "@/lib/api/creations";
 import { reportsApi, type PredictionVsActualItem } from "@/lib/api/reports";
 import { publishApi, type PlatformMetricsCatalogEntry } from "@/lib/api/publish";
@@ -139,7 +140,10 @@ export default function ContentReportsPage() {
   const [loadingAdjustment, setLoadingAdjustment] = useState(false);
 
   const { data: me, error: meError, isLoading: meLoading } = useSWR("auth-me", authApi.me);
-  const workspaceId = me?.workspace_id ?? null;
+  // Follow the Workspace selected in the sidebar switcher. Falling back to the
+  // identity's own Workspace keeps first paint working before the store hydrates.
+  const storeWorkspaceId = useGeneralStore((state) => state.currentWorkspace?.id ?? null);
+  const workspaceId = storeWorkspaceId ?? me?.workspace_id ?? null;
   const { data: metricsCatalog } = useSWR(
     workspaceId ? "reports:metrics-catalog" : null,
     publishApi.getMetricsCatalog,
@@ -347,7 +351,7 @@ function ReportRow({
     <div className="p-4 transition-colors hover:bg-slate-50/70">
       <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
         <div className="min-w-0">
-          <div className="line-clamp-2 text-sm font-semibold leading-6 text-slate-900">{item.script_title}</div>
+          <div className="line-clamp-2 text-sm font-semibold leading-6 text-slate-900" title={item.script_title}>{item.script_title}</div>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
              <span className="rounded-full bg-slate-100 px-2.5 py-1">{contentPlatformLabel(item.platform)}</span>
             <span>{formatDateTime(item.published_at)}</span>

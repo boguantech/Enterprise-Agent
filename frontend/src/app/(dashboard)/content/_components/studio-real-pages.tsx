@@ -122,47 +122,6 @@ const LANGUAGE_OPTIONS = [
   { value: "en", label: "英文" },
 ];
 
-const SHIPPED_PLATFORM_OPTIONS: ScriptWriterOption[] = [
-  { id: "xiaohongshu", name: "小红书", emoji: "📕", content_type: "text_post" },
-  { id: "wechat_gzh", name: "公众号", emoji: "📰", content_type: "article" },
-  { id: "blog", name: "博客长文", emoji: "✍️", content_type: "article" },
-  { id: "wechat_video", name: "视频号", emoji: "🎬", content_type: "video" },
-  { id: "douyin", name: "抖音", emoji: "🎵", content_type: "video" },
-  { id: "tiktok", name: "TikTok短视频", emoji: "🎵", content_type: "video" },
-  { id: "youtube_shorts", name: "YouTube短视频", emoji: "▶️", content_type: "video" },
-  { id: "linkedin", name: "LinkedIn职场帖", emoji: "💼", content_type: "text_post" },
-  { id: "substack", name: "Substack订阅长文", emoji: "📬", content_type: "article" },
-  { id: "instagram_carousel", name: "Instagram图集", emoji: "🖼️", content_type: "text_post" },
-  { id: "x_twitter", name: "X 短帖", emoji: "✕", content_type: "text_post" },
-  { id: "reddit", name: "Reddit社区帖", emoji: "💬", content_type: "text_post" },
-  { id: "discord", name: "Discord社群", emoji: "🎮", content_type: "text_post" },
-];
-
-const SHIPPED_PERSONA_OPTIONS: ScriptWriterOption[] = [
-  { id: "friendly_storyteller", name: "故事邻家型", emoji: "📖" },
-  { id: "authority_expert", name: "权威专家型", emoji: "🧠" },
-  { id: "business_educator", name: "商业讲师型", emoji: "🎓" },
-  { id: "casual_friend", name: "亲切朋友型", emoji: "☕" },
-  { id: "direct_seller", name: "直接转化型", emoji: "💳" },
-  { id: "tech_founder", name: "科技创始人型", emoji: "🚀" },
-];
-
-const SHIPPED_STRUCTURE_OPTIONS: ScriptWriterOption[] = [
-  { id: "hook_body_cta", name: "钩子-正文-行动", emoji: "🎯" },
-  { id: "pas", name: "痛点-放大-解决", emoji: "🔍" },
-  { id: "before_after_bridge", name: "前后对比桥段", emoji: "🌉" },
-  { id: "story_lesson_cta", name: "故事-启发-行动", emoji: "📚" },
-];
-
-const SHIPPED_GOAL_OPTIONS: ScriptWriterOption[] = [
-  { id: "seeding", name: "种草", emoji: "🌱" },
-  { id: "reach_growth", name: "涨粉", emoji: "📈" },
-  { id: "conversion", name: "引导成交", emoji: "💳" },
-  { id: "knowledge_sharing", name: "知识分享", emoji: "📚" },
-  { id: "brand_awareness", name: "品牌传播", emoji: "🏷️" },
-  { id: "lead_generation", name: "获取线索", emoji: "📋" },
-];
-
 function hasChinese(value?: string | null) {
   return /[\u3400-\u9fff]/.test(value || "");
 }
@@ -242,6 +201,12 @@ function getKeyPoints(plan: TopicPlanResponse) {
 
 function getCreationText(creation?: CreationResponse | null) {
   if (!creation) return "";
+  // Section refine writes structured_content.sections, not content/script/body.
+  // Prefer the joined section text so the canvas follows a refine instead of
+  // staying on the pre-refine body.
+  const sections = getCreationSections(creation);
+  const sectionText = sections.map((section) => section.text).filter(Boolean).join("\n\n");
+  if (sectionText) return sectionText;
   return creation.content || creation.script || creation.body || "";
 }
 
@@ -808,7 +773,7 @@ function StrategyContextCard({
             <Sparkles className="h-4 w-4 shrink-0 text-rose-500" />
             <div className="min-w-0">
               <h2 className="text-sm font-bold text-slate-800">创作上下文</h2>
-              <p className="truncate text-[11px] font-semibold text-slate-500">{localizeMixedLabel(offer?.name) || "未知商品"}</p>
+              <p className="truncate text-[11px] font-semibold text-slate-500" title={localizeMixedLabel(offer?.name) || undefined}>{localizeMixedLabel(offer?.name) || "未知商品"}</p>
             </div>
           </div>
           <div className="shrink-0 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-bold text-blue-700">{completeness}%</div>
@@ -828,11 +793,11 @@ function StrategyContextCard({
         </div>
         <div className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-slate-200 bg-slate-50/80 px-3 py-2">
           <span className="shrink-0 text-[11px] font-semibold text-slate-400">商品摘要</span>
-          <span className="truncate text-xs font-bold text-slate-700">{offerSummary}</span>
+          <span className="truncate text-xs font-bold text-slate-700" title={offerSummary}>{offerSummary}</span>
         </div>
         <div className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-slate-200 bg-slate-50/80 px-3 py-2">
           <span className="shrink-0 text-[11px] font-semibold text-slate-400">方向摘要</span>
-          <span className="truncate text-xs font-bold text-slate-700">{strategySummary}</span>
+          <span className="truncate text-xs font-bold text-slate-700" title={strategySummary}>{strategySummary}</span>
         </div>
       </StudioCard>
     );
@@ -846,7 +811,7 @@ function StrategyContextCard({
       </div>
       <div>
         <div className="text-sm font-semibold text-slate-400">目标商品：</div>
-        <div className="mt-1 line-clamp-2 text-base font-bold text-slate-900">{localizeMixedLabel(offer?.name) || "未知商品"}</div>
+        <div className="mt-1 line-clamp-2 text-base font-bold text-slate-900" title={localizeMixedLabel(offer?.name) || undefined}>{localizeMixedLabel(offer?.name) || "未知商品"}</div>
         <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
           <div className="text-[11px] font-semibold text-slate-400">商品摘要</div>
           <div className="mt-1 text-sm font-bold text-slate-700">{offerSummary}</div>
@@ -877,10 +842,10 @@ function StrategyContextCard({
         {strategy ? (
           <>
             <div className="text-xs font-bold text-blue-600">已选创作方向</div>
-            <div className="mt-2 line-clamp-2 text-sm font-bold text-slate-800">{localizeMixedLabel(strategy.name)}</div>
+            <div className="mt-2 line-clamp-2 text-sm font-bold text-slate-800" title={localizeMixedLabel(strategy.name)}>{localizeMixedLabel(strategy.name)}</div>
             <p className="mt-2 text-xs font-semibold text-slate-600">方向摘要：{strategySummary}</p>
-            {strategy.audience_segment && <p className="mt-2 line-clamp-2 text-xs font-semibold text-slate-500">受众：{strategy.audience_segment}</p>}
-            {strategy.scenario && <p className="mt-1 line-clamp-2 text-xs font-semibold text-slate-500">场景：{strategy.scenario}</p>}
+            {strategy.audience_segment && <p className="mt-2 line-clamp-2 text-xs font-semibold text-slate-500" title={strategy.audience_segment}>受众：{strategy.audience_segment}</p>}
+            {strategy.scenario && <p className="mt-1 line-clamp-2 text-xs font-semibold text-slate-500" title={strategy.scenario}>场景：{strategy.scenario}</p>}
           </>
         ) : (
           <>
@@ -971,7 +936,7 @@ function TopicContextPreviewCard({
           </div>
         ))}
       </div>
-      {preview.unit_name && <p className="truncate text-xs text-slate-500">当前方向：{localizeMixedLabel(preview.unit_name)}</p>}
+      {preview.unit_name && <p className="truncate text-xs text-slate-500" title={localizeMixedLabel(preview.unit_name)}>当前方向：{localizeMixedLabel(preview.unit_name)}</p>}
     </StudioCard>
   );
 }
@@ -1005,9 +970,9 @@ export function TopicStudioRealPage() {
   const topicPlatformOptions = useSWR(["topic-platform-options", language], () =>
     appsApi.listScriptPlatforms(language.startsWith("en") ? "en" : "zh")
   );
-  const topicPlatforms = useMemo(
-    () => (topicPlatformOptions.data?.length ? topicPlatformOptions.data : SHIPPED_PLATFORM_OPTIONS),
-    [topicPlatformOptions.data]
+  const topicPlatforms = useMemo(() => topicPlatformOptions.data ?? [], [topicPlatformOptions.data]);
+  const topicPlatformsUnavailable = Boolean(
+    topicPlatformOptions.error || (topicPlatformOptions.data && !topicPlatformOptions.data.length)
   );
   const channelLabel = useMemo(() => {
     if (!channel) return "不限渠道";
@@ -1252,6 +1217,11 @@ export function TopicStudioRealPage() {
                         </option>
                       ))}
                     </NativeSelect>
+                    {topicPlatformsUnavailable ? (
+                      <span className="mt-1 block text-[11px] text-amber-600">
+                        渠道选项读取失败，请刷新后重试。
+                      </span>
+                    ) : null}
                   </ParameterField>
                   <ParameterField label="选题数量">
                     <NativeSelect value={count} onChange={(event) => setCount(Number(event.target.value))} className={parameterControlClass}>
@@ -1305,7 +1275,7 @@ export function TopicStudioRealPage() {
             />
           </div>
           <TopicList
-            title={`选题历史（第 ${historyPage} 页）`}
+            title={(history.data?.total ?? 0) > 0 ? `选题历史（第 ${historyPage} 页）` : "选题历史"}
             items={canonicalHistoryItems}
             busyId={busyId}
             onRate={rate}
@@ -1316,7 +1286,9 @@ export function TopicStudioRealPage() {
             error={history.error ? getApiErrorMessage(history.error) : ""}
                   empty="暂无已保存选题"
           />
-          <Pager page={historyPage} total={history.data?.total ?? 0} onPage={setHistoryPage} />
+          {(history.data?.total ?? 0) > 0 ? (
+            <Pager page={historyPage} total={history.data?.total ?? 0} onPage={setHistoryPage} />
+          ) : null}
         </StudioMainColumn>
       </StudioWorkspaceGrid>
     </StudioShell>
@@ -1535,18 +1507,11 @@ function TextStudioRealPage({ mode }: { mode: StudioMode }) {
   });
   const scriptOptionData = scriptOptions.data;
   const platforms = useMemo(() => scriptOptionData?.platforms ?? [], [scriptOptionData]);
-  const resolvedPlatforms = useMemo(
-    () =>
-      platforms.length
-        ? platforms
-        : mode === "article"
-          ? SHIPPED_PLATFORM_OPTIONS.filter((item) => item.content_type !== "video")
-          : SHIPPED_PLATFORM_OPTIONS.filter((item) => item.content_type === "video"),
-    [mode, platforms]
-  );
-  const personas = useMemo(() => (scriptOptionData?.personas?.length ? scriptOptionData.personas : SHIPPED_PERSONA_OPTIONS), [scriptOptionData]);
-  const structures = useMemo(() => (scriptOptionData?.structures?.length ? scriptOptionData.structures : SHIPPED_STRUCTURE_OPTIONS), [scriptOptionData]);
-  const goals = useMemo(() => (scriptOptionData?.goals?.length ? scriptOptionData.goals : SHIPPED_GOAL_OPTIONS), [scriptOptionData]);
+  const resolvedPlatforms = useMemo(() => platforms, [platforms]);
+  const personas = useMemo(() => scriptOptionData?.personas ?? [], [scriptOptionData]);
+  const structures = useMemo(() => scriptOptionData?.structures ?? [], [scriptOptionData]);
+  const goals = useMemo(() => scriptOptionData?.goals ?? [], [scriptOptionData]);
+  const scriptOptionsUnavailable = Boolean(scriptOptions.error);
   const textStudioParameterControls = (
     <StudioParameterBar className={mode === "article" ? "xl:grid-cols-3 2xl:grid-cols-6" : "xl:grid-cols-4 2xl:grid-cols-7"}>
       <ParameterField label="语言版本">
@@ -1567,6 +1532,11 @@ function TextStudioRealPage({ mode }: { mode: StudioMode }) {
             </option>
           ))}
         </NativeSelect>
+        {scriptOptionsUnavailable ? (
+          <span className="mt-1 block text-[11px] text-amber-600">
+            创作选项读取失败，请刷新后重试。
+          </span>
+        ) : null}
       </ParameterField>
       <ParameterField label="设定人设">
         <NativeSelect value={personaId} onChange={(event) => setPersonaId(event.target.value)} className={parameterControlClass}>
@@ -1598,8 +1568,19 @@ function TextStudioRealPage({ mode }: { mode: StudioMode }) {
           ))}
         </NativeSelect>
       </ParameterField>
-      <ParameterField label={mode === "script" ? "脚本版本" : "目标字数"}>
-        {mode === "script" ? (
+      <ParameterField label="目标字数">
+        <input
+          type="number"
+          min={50}
+          max={5000}
+          value={wordCount}
+          onChange={(event) => setWordCount(Number(event.target.value))}
+          className={parameterControlClass}
+          aria-label="目标字数"
+        />
+      </ParameterField>
+      {mode === "script" ? (
+        <ParameterField label="脚本版本">
           <NativeSelect
             value={versionCount}
             onChange={(event) => setVersionCount(Number(event.target.value))}
@@ -1611,17 +1592,8 @@ function TextStudioRealPage({ mode }: { mode: StudioMode }) {
               <option key={num} value={num}>{num} 版</option>
             ))}
           </NativeSelect>
-        ) : (
-          <input
-            type="number"
-            min={50}
-            max={5000}
-            value={wordCount}
-            onChange={(event) => setWordCount(Number(event.target.value))}
-            className={parameterControlClass}
-          />
-        )}
-      </ParameterField>
+        </ParameterField>
+      ) : null}
       {mode === "script" && (
         <ParameterField label="预估预算">
           <input
@@ -2395,8 +2367,8 @@ function TextStudioRealPage({ mode }: { mode: StudioMode }) {
                             {assetName ? (
                               <div className="shrink-0 rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs text-emerald-700 md:max-w-[240px]">
                                 <div className="font-bold">建议素材</div>
-                                <div className="mt-1 truncate">{assetName}</div>
-                                {match?.reason ? <div className="mt-1 line-clamp-2 text-[11px] opacity-80">{match.reason}</div> : null}
+                                <div className="mt-1 truncate" title={assetName}>{assetName}</div>
+                                {match?.reason ? <div className="mt-1 line-clamp-2 text-[11px] opacity-80" title={match.reason}>{match.reason}</div> : null}
                               </div>
                             ) : null}
                           </div>
@@ -2553,7 +2525,7 @@ function BatchPredictionList({
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-[10px] font-semibold text-blue-600">#{item.version_index}</div>
-                  <h3 className="truncate text-sm font-bold text-slate-800">{item.title}</h3>
+                  <h3 className="truncate text-sm font-bold text-slate-800" title={item.title}>{item.title}</h3>
                 </div>
                 <span
                   className="rounded-full bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700"
@@ -2586,8 +2558,8 @@ function BatchPredictionList({
                   {seedItem && <span className="rounded bg-blue-50 px-1.5 py-0.5 font-semibold text-blue-600">#{seedItem.version_index}</span>}
                   {creation.created_at && <span>{formatDate(creation.created_at)}</span>}
                 </div>
-                <h3 className="truncate text-sm font-bold text-slate-800">{creation.title}</h3>
-                <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">{getCreationText(creation)}</p>
+                <h3 className="truncate text-sm font-bold text-slate-800" title={creation.title}>{creation.title}</h3>
+                <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500" title={getCreationText(creation) || undefined}>{getCreationText(creation)}</p>
                 {predictionError ? (
                   <p className="mt-2 text-xs font-semibold text-red-600" data-testid="script-prediction-error">
                           {toUserFacingErrorMessage(predictionError, "预测暂未完成，请稍后刷新")}
@@ -2664,8 +2636,8 @@ function CreationHistoryList({
                     {prediction ? <span>预估回报 {formatMetric(prediction?.roi_p50)}</span> : null}
                     {status ? <span data-testid="script-history-prediction-status">{getPredictionStatusLabel(status)}</span> : null}
                   </div>
-                  <h3 className="truncate text-sm font-bold text-slate-800">{creation.title}</h3>
-                  <p className="mt-1 line-clamp-1 text-xs leading-relaxed text-slate-500">{getCreationText(creation)}</p>
+                  <h3 className="truncate text-sm font-bold text-slate-800" title={creation.title}>{creation.title}</h3>
+                  <p className="mt-1 line-clamp-1 text-xs leading-relaxed text-slate-500" title={getCreationText(creation) || undefined}>{getCreationText(creation)}</p>
                   {predictionError ? (
                     <p className="mt-2 text-xs font-semibold text-red-600" data-testid="script-history-prediction-error">
                               {toUserFacingErrorMessage(predictionError, "预测暂未完成，请稍后刷新")}
@@ -2794,7 +2766,7 @@ function ReferenceAssetsPanel({
             </div>
           ) : null}
           <div className="absolute inset-x-0 bottom-0 bg-white/90 px-1.5 py-0.5 text-[9px] font-medium text-slate-600">
-            <span className="block truncate">{assetName}</span>
+            <span className="block truncate" title={assetName}>{assetName}</span>
           </div>
         </div>
         {selected ? <div className="absolute right-1.5 top-1.5 rounded-full bg-blue-600 px-1.5 py-0.5 text-[9px] font-bold text-white">已选</div> : null}
@@ -2893,7 +2865,7 @@ function ReferenceAssetsPanel({
               title="点击移除"
             >
               <ImageIcon className="h-3 w-3 shrink-0" />
-              <span className="truncate">{upload.label || "本地参考图"}</span>
+              <span className="truncate" title={upload.label || undefined}>{upload.label || "本地参考图"}</span>
             </button>
           ))}
         </div>
@@ -3107,7 +3079,7 @@ export function ImageStudioRealPage() {
         });
       }
     } catch (generateError) {
-      // The upstream may have accepted the task while the HTTP request
+      // The upstream may have accepted the task while the request
       // timed out. Re-read the durable job and keep its processing
       // placeholder visible instead of reporting a duplicate submission.
       const refreshed = await history.mutate().catch(() => undefined);
@@ -3364,11 +3336,11 @@ export function ImageStudioRealPage() {
             <div className="flex min-w-0 gap-1.5">
               <span className="inline-flex min-w-0 flex-1 items-center rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
                 <span className="mr-1 text-slate-400">商品</span>
-                <span className="truncate align-middle">{clipText(getOfferContextSummary(base.selectedOffer), 15)}</span>
+                <span className="truncate align-middle" title={getOfferContextSummary(base.selectedOffer)}>{clipText(getOfferContextSummary(base.selectedOffer), 15)}</span>
               </span>
               <span className="inline-flex min-w-0 flex-1 items-center rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
                 <span className="mr-1 text-slate-400">方向</span>
-                <span className="truncate align-middle">{clipText(getStrategyContextSummary(base.selectedStrategy), 15)}</span>
+                <span className="truncate align-middle" title={getStrategyContextSummary(base.selectedStrategy)}>{clipText(getStrategyContextSummary(base.selectedStrategy), 15)}</span>
               </span>
             </div>
 
@@ -3401,13 +3373,19 @@ export function ImageStudioRealPage() {
             ) : null}
 
             <textarea
-              rows={briefFocused || brief.trim() ? 4 : 1}
+              // Three rows while empty, not one: the placeholder is the derived
+              // context sentence (`围绕"…"补充画面主体、使用场景、构图和质感。`), which
+              // needs three lines at this rail's width. Collapsed to one row it
+              // measured scrollHeight 76px inside a clientHeight of 38px, so the
+              // reader saw only the first line of the guidance.
+              rows={briefFocused || brief.trim() ? 4 : 3}
               aria-label="图片描述"
               value={brief}
               onChange={(event) => setBrief(event.target.value)}
               onFocus={() => setBriefFocused(true)}
               onBlur={() => setBriefFocused(false)}
               placeholder={imageBriefPlaceholder}
+              title={imageBriefPlaceholder}
               maxLength={500}
               className="min-h-[40px] w-full resize-none rounded-lg border border-slate-200 px-3 py-2 text-sm leading-5 text-slate-800 outline-none transition-all duration-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
             />
@@ -3718,7 +3696,7 @@ export function ImageStudioRealPage() {
                       </div>
                       <div className="min-w-0">
                         <div className="text-[10px] font-medium text-slate-500">v{index + 1}{job.id === currentJob.id ? " · 当前" : ""}</div>
-                        <div className="max-w-[8rem] truncate text-[10px] text-slate-700">{clipText(getImageJobBrief(job), 18)}</div>
+                        <div className="max-w-[8rem] truncate text-[10px] text-slate-700" title={getImageJobBrief(job)}>{clipText(getImageJobBrief(job), 18)}</div>
                       </div>
                     </button>
                   ))}
@@ -3752,7 +3730,7 @@ export function ImageStudioRealPage() {
                         <div className="flex h-full items-center justify-center px-2 text-center text-[11px] font-medium text-slate-400">{getTaskStatusLabel(job.status)}</div>
                       )}
                     </div>
-                    <div className="mt-2 line-clamp-1 text-[11px] text-slate-600">
+                    <div className="mt-2 line-clamp-1 text-[11px] text-slate-600" title={canPreviewImageJob(job) ? getImageJobBrief(job) : undefined}>
                       {canPreviewImageJob(job) ? clipText(getImageJobBrief(job), 42) : getTaskStatusLabel(job.status)}
                     </div>
                     <div className="mt-1 text-[10px] text-slate-400">{formatDate(job.created_at)}</div>

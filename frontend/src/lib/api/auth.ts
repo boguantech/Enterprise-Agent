@@ -9,9 +9,12 @@ export interface MeResponse {
   id: string | null;
   email: string | null;
   is_active: boolean;
-  content_role: "super_admin" | "workspace_admin" | "content_user" | null;
-  content_enabled: boolean;
-  /** @deprecated Use content_role/content_enabled. */
+  content_role: "super_admin" | "workspace_admin" | "content_user" | "none" | null;
+  /** Domain-aware Content access derived by the backend from the Content role
+   *  plus the Workspace Content domain grant. The retired `content_enabled`
+   *  column is gone; use this field for every Content show/hide decision. */
+  content_access_enabled: boolean;
+  /** @deprecated Use content_role/content_access_enabled. */
   is_admin: boolean;
   is_global_admin: boolean;
   workspace_id: string | null;

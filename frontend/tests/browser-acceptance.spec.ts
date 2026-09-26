@@ -161,42 +161,9 @@ test.describe.serial("设置页 /settings", () => {
     expect((await respPromise).ok()).toBeTruthy();
   });
 
-  test("7. Oransim 参数读取真实 /settings/oransim", async ({ page }) => {
-    await page.goto(`${BASE}/settings`);
-    const respPromise = page.waitForResponse(
-      (r) => r.request().method() === "GET" && /\/api\/v1\/settings\/oransim/.test(r.url()),
-    );
-    await page.getByRole("button", { name: /Oransim/i }).click();
-    expect((await respPromise).ok()).toBeTruthy();
-  });
-
-  test("8. Oransim 运行状态不可达显示", async ({ page }) => {
-    await page.goto(`${BASE}/settings`);
-    const hp = page.waitForResponse(
-      (r) => r.request().method() === "GET" && /\/health\/oransim/.test(r.url()),
-    );
-    await page.getByRole("button", { name: /Oransim/i }).click();
-    expect((await hp).ok()).toBeTruthy();
-    await expect(page.locator("body")).toContainText(/Runtime Healthy|容器在线|unreachable|不可达/, { timeout: 5000 });
-  });
-
-  test("9. 版本检查读取真实 /settings/version", async ({ page }) => {
-    await page.goto(`${BASE}/settings`);
-    const respPromise = page.waitForResponse(
-      (r) => r.request().method() === "GET" && /\/api\/v1\/settings\/version/.test(r.url()),
-    );
-    await page.getByRole("button", { name: "内核系统升级" }).click();
-    expect((await respPromise).ok()).toBeTruthy();
-  });
-
-  test("10. 系统日志读取真实 /settings/logs", async ({ page }) => {
-    await page.goto(`${BASE}/settings`);
-    const respPromise = page.waitForResponse(
-      (r) => r.request().method() === "GET" && /\/api\/v1\/settings\/logs/.test(r.url()),
-    );
-    await page.getByRole("button", { name: "系统控制台日志" }).click();
-    expect((await respPromise).ok()).toBeTruthy();
-  });
+  // Tests for the retired Oransim runtime, console-log and version-check panels
+  // were removed with the panels themselves; the live settings sub-tabs are
+  // covered by settings-security-replay.spec.ts.
 });
 
 test.describe.serial("Content 页面骨架 + 飞书空态", () => {

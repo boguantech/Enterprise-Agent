@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { SkeletonCustom } from "@/components/ui/skeleton-custom";
 import { authApi } from "@/lib/api/auth";
+import { useGeneralStore } from "@/lib/store";
 import { creationsApi, type CreationResponse, type ReviewListResponse } from "@/lib/api/creations";
 import { getApiErrorMessage } from "@/lib/api/http";
 import { kolsApi, type KOLProfileResponse } from "@/lib/api/kols";
@@ -249,6 +250,7 @@ function CreationCard({
                   href={`/content/offers/${creation.offer_id}`}
                   onClick={(event) => event.stopPropagation()}
                   className="max-w-[180px] truncate rounded border border-violet-100 bg-violet-50 px-1.5 py-0.5 text-[11px] font-medium text-violet-700 hover:bg-violet-100"
+                  title={offerName || "商品详情"}
                 >
                   {offerName || "商品详情"}
                 </Link>
@@ -261,8 +263,8 @@ function CreationCard({
                 {getSourceLabel(sourceApp)}
               </span>
             </div>
-            <h3 className="line-clamp-2 max-h-11 overflow-hidden text-[15px] font-semibold leading-snug text-slate-800">{creation.title}</h3>
-            <p className="mt-1 line-clamp-2 max-h-10 overflow-hidden text-[13px] leading-5 text-slate-500">{content || "暂无正文内容"}</p>
+            <h3 className="line-clamp-2 max-h-11 overflow-hidden text-[15px] font-semibold leading-snug text-slate-800" title={creation.title}>{creation.title}</h3>
+            <p className="mt-1 line-clamp-2 max-h-10 overflow-hidden text-[13px] leading-5 text-slate-500" title={content || undefined}>{content || "暂无正文内容"}</p>
             {creation.source_note && <p className="mt-1.5 text-[11px] italic text-slate-400">{creation.source_note}</p>}
           </div>
 
@@ -424,7 +426,7 @@ function QueueView({
                 <div key={job.id} className="flex items-center gap-3 px-4 py-3.5">
                   <span className={`h-2 w-2 shrink-0 rounded-full ${review.dot}`} />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium text-slate-800">{jobTitle(job)}</div>
+                    <div className="truncate text-sm font-medium text-slate-800" title={jobTitle(job)}>{jobTitle(job)}</div>
                     <div className="mt-0.5 text-xs text-slate-400">
                       送审 {labelPublishStatus(job.review_status)} / 审批 {labelPublishStatus(job.approval_status)} / 通知 {labelPublishStatus(job.dispatch_status)}
                     </div>
@@ -544,7 +546,7 @@ function ReviewWorkspace({
                   <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">内容 {index + 1}</span>
                   <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-600">{labelPredictionStatus(item.prediction_status)}</span>
                 </div>
-                <h3 className="line-clamp-2 text-[15px] font-semibold leading-snug text-slate-900">{item.title}</h3>
+                <h3 className="line-clamp-2 text-[15px] font-semibold leading-snug text-slate-900" title={item.title}>{item.title}</h3>
                 <div className="mt-2 flex flex-wrap gap-3 text-xs text-slate-500">
                   <span>内容级预估回报：<b className="font-semibold text-slate-700">{formatBusinessScore(item.roi_p50)}</b></span>
                 </div>
@@ -694,7 +696,7 @@ function ControlRail({
                   selectedReviewBatchId === option.id ? "border-blue-200 bg-blue-50" : "border-slate-100 bg-slate-50 hover:border-slate-200"
                 }`}
               >
-                <span className="block truncate text-xs font-medium text-slate-700">{option.title}</span>
+                <span className="block truncate text-xs font-medium text-slate-700" title={option.title}>{option.title}</span>
                 <span className="mt-0.5 block text-[11px] text-slate-400">{option.count} 条内容待检查</span>
               </button>
             ))}
@@ -759,7 +761,10 @@ export default function CreationsPage() {
   const [actionError, setActionError] = useState<string | null>(null);
 
   const { data: me } = useSWR("auth-me", authApi.me);
-  const workspaceId = me?.workspace_id ?? null;
+  // Follow the Workspace selected in the sidebar switcher. Falling back to the
+  // identity's own Workspace keeps first paint working before the store hydrates.
+  const storeWorkspaceId = useGeneralStore((state) => state.currentWorkspace?.id ?? null);
+  const workspaceId = storeWorkspaceId ?? me?.workspace_id ?? null;
 
   const {
     data: creationsPage,

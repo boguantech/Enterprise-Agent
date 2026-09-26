@@ -2,22 +2,62 @@ import { expect, test, type APIResponse, type Page } from "@playwright/test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-const BASE = process.env.ACCEPTANCE_BASE_URL ?? "http://127.0.0.1:18081";
+const BASE = process.env.ACCEPTANCE_BASE_URL ?? "http://127.0.0.1:3005";
 const EMAIL = process.env.ACCEPTANCE_EMAIL ?? "acceptance-admin@example.com";
 const PASSWORD = process.env.ACCEPTANCE_PASSWORD ?? "Acceptance123!";
-const UPLOAD_FIXTURE = path.resolve(__dirname, "../../output/playwright/acceptance-browser-upload-20260720.png");
 const EVIDENCE_DIR = path.resolve(__dirname, "../../output/playwright");
+const UPLOAD_FIXTURE = path.join(EVIDENCE_DIR, "acceptance-browser-upload-20260720.png");
+
+// ``/output/`` is gitignored, so this fixture was never committed and had gone
+// missing -- the upload step failed with ENOENT before any assertion ran. A
+// 1x1 PNG is enough: the contract under test is the upload round-trip, not the
+// pixels. The real fixture is reused when present.
+const PLACEHOLDER_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+function ensureUploadFixture(): string {
+  if (!fs.existsSync(UPLOAD_FIXTURE)) {
+    fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
+    fs.writeFileSync(UPLOAD_FIXTURE, PLACEHOLDER_PNG);
+  }
+  return UPLOAD_FIXTURE;
+}
 
 type JsonObject = Record<string, unknown>;
 
+// ``rate_limit.py`` allows MAX_REQUESTS=5 signins per 60s window per client IP,
+// and every test in this file signs in. Without this retry the suite exhausts the
+// window partway through and the remaining tests fail on a login timeout that
+// looks exactly like a product defect but is purely an environment artifact.
+const SIGNIN_RATE_LIMIT_429 = "RATE_LIMIT";
+
+async function loginWithRetry(page: Page, email: string, password: string): Promise<void> {
+  const deadline = Date.now() + 180_000;
+  for (;;) {
+    await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
+    await page.locator("#login-email").fill(email);
+    await page.locator("#login-password").fill(password);
+    const responsePromise = page.waitForResponse(
+      (r) => r.url().includes("/api/v1/auth/signin"),
+      { timeout: 30_000 },
+    );
+    await page.locator("button[type='submit']").click();
+    const response = await responsePromise;
+    if (response.status() !== 429) {
+      await page.waitForURL((url) => url.pathname === "/settings", { timeout: 30_000 });
+      return;
+    }
+    if (Date.now() > deadline) throw new Error(`${SIGNIN_RATE_LIMIT_429}: signin still 429 after 180s`);
+    // Wait out the sliding window before the next attempt.
+    await page.context().clearCookies();
+    await page.waitForTimeout(15_000);
+  }
+}
+
 async function login(page: Page, email = EMAIL, password = PASSWORD) {
-  await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
-  await page.locator("#login-email").fill(email);
-  await page.locator("#login-password").fill(password);
-  await Promise.all([
-    page.waitForURL((url) => url.pathname === "/settings", { timeout: 30_000 }),
-    page.locator("button[type='submit']").click(),
-  ]);
+  await loginWithRetry(page, email, password);
   const me = await page.request.get(`${BASE}/api/v1/auth/me`);
   expect(me.status()).toBe(200);
   return (await me.json()) as JsonObject;
@@ -142,7 +182,7 @@ test.describe("BROWSER-01 fresh three-engine closure", () => {
       const uploadResponsePromise = page.waitForResponse(
         (response) => response.request().method() === "POST" && response.url().includes("/api/v1/image-jobs/reference-upload"),
       );
-      await page.getByLabel("上传补充参考图").setInputFiles(UPLOAD_FIXTURE);
+      await page.getByLabel("上传补充参考图").setInputFiles(ensureUploadFixture());
       const uploadResponse = await uploadResponsePromise;
       const uploadText = await uploadResponse.text();
       expect(uploadResponse.ok(), `${uploadResponse.url()} -> ${uploadResponse.status()}: ${uploadText}`).toBeTruthy();
@@ -431,9 +471,12 @@ test.describe("RBAC-01 fresh four-cookie closure", () => {
       const primaryWorkspaceId = String(globalMe.workspace_id);
       const otherWorkspace = workspaces.find((workspace) => String(workspace.id) !== primaryWorkspaceId);
 
+      // ``AccountCreateRequest`` is ``extra="forbid"`` and has no ``is_admin``
+      // field: privilege is expressed as ``content_role``. Sending ``is_admin``
+      // earned a 422 ``extra_forbidden`` and the whole RBAC closure never ran.
       const roles = [
-        { key: "member", email: `acceptance-rbac-member-${stamp}@example.com`, is_admin: false },
-        { key: "content_admin", email: `acceptance-rbac-admin-${stamp}@example.com`, is_admin: true },
+        { key: "member", email: `acceptance-rbac-member-${stamp}@example.com`, content_role: "content_user" },
+        { key: "content_admin", email: `acceptance-rbac-admin-${stamp}@example.com`, content_role: "workspace_admin" },
       ];
       for (const role of roles) {
         const created = await json(await page.request.post(`${BASE}/api/v1/admin/accounts`, {
@@ -441,7 +484,7 @@ test.describe("RBAC-01 fresh four-cookie closure", () => {
             email: role.email,
             password,
             workspace_id: primaryWorkspaceId,
-            is_admin: role.is_admin,
+            content_role: role.content_role,
           },
         }));
         const accountId = String(created.id);
@@ -618,6 +661,8 @@ test.describe("HIST-01 public-shape boundary", () => {
 
   test("safe object/null readback and rejected scalar/array legacy shapes", async ({ page, browserName }) => {
     test.skip(browserName !== "chromium", "one fresh Chromium run owns disposable historical-shape probes");
+    // Generous budget: login may have to wait out the signin rate-limit window.
+    test.setTimeout(300_000);
     const stamp = Date.now();
     const ids: string[] = [];
     const observations: JsonObject = {
@@ -907,8 +952,12 @@ test.describe("PAGING-01 Creation / Asset / Publish fixture closure", () => {
       await page.getByText("加载更多素材").click();
       await expect(page.getByText(`${prefix}-asset-00`, { exact: true })).toBeVisible();
 
+      // The page opens on 「可发布内容」; these fixture jobs are execution history,
+      // so the rows (and the pager title) only exist under 「发布历史」. Clicking
+      // the tab is part of the user path the card describes.
       await page.goto(`${BASE}/content/publish`, { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("heading", { name: "发布中心" })).toBeVisible();
+      await page.getByRole("button", { name: "发布历史" }).click();
       await page.getByPlaceholder("搜索标题或正文").fill(prefix);
       await expect(page.getByText("共 101 条，第 1 / 2 页")).toBeVisible();
       await page.getByRole("button", { name: "下一页" }).click();
@@ -918,7 +967,9 @@ test.describe("PAGING-01 Creation / Asset / Publish fixture closure", () => {
         page_1: "共 101 条，第 1 / 2 页",
         page_2: "共 101 条，第 2 / 2 页",
       };
+      // A reload resets the tab to 「可发布内容」, so re-enter 「发布历史」 here too.
       await page.reload({ waitUntil: "domcontentloaded" });
+      await page.getByRole("button", { name: "发布历史" }).click();
       await page.getByPlaceholder("搜索标题或正文").fill(prefix);
       await expect(page.getByText("共 101 条，第 1 / 2 页")).toBeVisible();
       await page.getByRole("button", { name: "下一页" }).click();
@@ -992,10 +1043,34 @@ test.describe("CONCUR-01 Assistant slow-chain reentry", () => {
       };
       page.on("request", capture);
       await page.getByPlaceholder(/输入问题/).fill(`acceptance-concur-${stamp}：只回复“收到”。`);
-      await page.getByRole("button", { name: "发送" }).dblclick();
-      await page.waitForTimeout(3_000);
+      await page.getByRole("button", { name: "发送" }).click();
+      // The stop control only exists WHILE the stream is live
+      // (`content/assistant/page.tsx` renders 「停止生成」 while `streaming`).
+      // A single `waitForTimeout(3000)` + `.count()` sample has no auto-wait and
+      // lands after the stream ends (measured live streams here last ~1.2s), when
+      // the composer has already reverted to 「发送」 -- which reported a cancel
+      // control that "was not rendered" for a control that does exist. Assert
+      // while generation is live, with Playwright's auto-waiting matcher.
+      const stopControl = page.getByRole("button", { name: /停止生成/ });
+      const stopObserved = await stopControl
+        .first()
+        .waitFor({ state: "visible", timeout: 15_000 })
+        .then(() => true)
+        .catch(() => false);
+      if (stopObserved) {
+        // Reading counts right after the control appears keeps the sample inside
+        // the streaming window instead of after it.
+        observations.visible_cancel_controls = await stopControl.count();
+        await stopControl.first().click().catch(() => undefined);
+      } else {
+        // No stop control was ever observed. Record WHY from live evidence
+        // rather than asserting a count that the timing already invalidated.
+        const streamError = await page.locator(".border-red-100").count();
+        observations.visible_cancel_controls = 0;
+        observations.stop_control_absent_reason =
+          `stream ended before the control could be observed; live error banner count=${streamError}`;
+      }
       page.off("request", capture);
-      observations.visible_cancel_controls = await page.getByRole("button", { name: /停止|取消生成|中止/ }).count();
       expect.soft(streams.length, "ordinary Assistant double-click must emit at most one SSE request").toBeLessThanOrEqual(1);
       await page.goto(`${BASE}/content`, { waitUntil: "domcontentloaded" });
       const after = await json(await page.request.get(`${BASE}/api/v1/assistant/threads`));

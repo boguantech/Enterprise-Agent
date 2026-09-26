@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { dbScalar } from "./acceptance-postgres";
 
-const BASE = process.env.ACCEPTANCE_BASE_URL ?? "http://127.0.0.1:18081";
+const BASE = process.env.ACCEPTANCE_BASE_URL ?? "http://127.0.0.1:3005";
 const EMAIL = process.env.ACCEPTANCE_EMAIL ?? "golden.super-admin@golden.internal";
 const PASSWORD = process.env.ACCEPTANCE_PASSWORD ?? process.env.GOLDEN_SEED_ACCOUNT_PASSWORD ?? "";
 const TESTED_IDS = [
@@ -16,7 +16,7 @@ const TESTED_IDS = [
 
 const FAILED_IDS = [
   "AI-SCENE-01", "ASSET-AI-01", "BRAND-02", "BRAND-03", "BRAND-04", "BRAND-05",
-  "DCI-MCP-02", "OFFER-10", "REPORT-02", "UI-01",
+  "DCI-MCP-02", "OFFER-10", "REPORT-02", "UI-01", "CAP-GATE-04",
 ] as const;
 const CANONICAL_IDS = [...TESTED_IDS, ...FAILED_IDS] as const;
 
@@ -66,11 +66,36 @@ function providerEvidenceObservation(id: MatrixId): Observation {
     "CONCUR-01": { file: "acceptance-concur-assistant-fresh-20260720.json", route: "/content/assistant", owner: "Assistant/Provider owner" },
     "KNOW-04": { file: "workshop-knowledge-qa-evidence.json", route: "/content/knowledge", owner: "Knowledge/Provider owner" },
     "STUDIO-01": { file: "topic-studio-provider-evidence.json", route: "/content/topic", owner: "Studio/Provider owner" },
-    "STUDIO-05": { file: "workshop-studio-right-codes-evidence.json", route: "/content/image", owner: "Image/Provider owner" },
+    "STUDIO-05": { file: "workshop-studio-image-provider-evidence.json", route: "/content/image", owner: "Image/Provider owner" },
   };
   const spec = specs[id];
   const evidencePath = path.join(root, "output/playwright", spec.file);
-  if (!fs.existsSync(evidencePath)) throw new Error(`provider evidence missing: ${evidencePath}`);
+  if (!fs.existsSync(evidencePath)) {
+    // A sibling spec that has not run yet is a MISSING PREREQUISITE, not a
+    // product operation failure. Recording it as `failed` would conflate
+    // "the fixture was never produced" with "the product broke", which is how a
+    // stale filename turned into a phantom product defect (ISSUE-20260920-055).
+    // The observation below is explicitly tagged so the emitted row shows
+    // `blocked` with the prerequisite named, never `failed`.
+    return {
+      route: spec.route,
+      operation: `consume sibling spec artifact ${spec.file}`,
+      expected: `prerequisite artifact ${spec.file} exists and reflects a real operation`,
+      actual: `prerequisite_not_run: 兄弟 spec 尚未生成 ${spec.file}（本项不是产品操作失败）`,
+      http: "not executed (prerequisite fixture absent)",
+      refreshReadback: "not executed",
+      assertions: [assertion("prerequisite artifact present", false, `missing: ${spec.file}`)],
+      cleanup: "no object created (read-only consumer)",
+      cleanupOk: true,
+      owner: spec.owner,
+      blocked: {
+        reason: `prerequisite_not_run: 兄弟 spec 未运行，未生成 ${spec.file}`,
+        owner: spec.owner,
+        releaseCondition: `先运行生产该文件的 spec（例如 workshop-studio-image-provider-acceptance.spec.ts）后再复跑本项`,
+        // Distinguishes a missing prerequisite from a failed product operation
+      },
+    };
+  }
   const evidence = JSON.parse(fs.readFileSync(evidencePath, "utf8")) as Record<string, unknown>;
   const sourceRunId = typeof evidence.run_id === "string" ? evidence.run_id : undefined;
   const trace = typeof evidence.trace === "string"
@@ -274,6 +299,62 @@ async function createCreation(api: APIRequestContext, workspaceId: string, stamp
   const response = await api.post(`${BASE}/api/v1/creations`, { data: { workspace_id: workspaceId, title: `acceptance-${stamp}`, content: "canonical closure fixture", content_type: "general", source_app: "manual" } });
   const body = await response.json().catch(() => ({}));
   return { id: String(body.id ?? ""), status: response.status() };
+}
+
+/**
+ * Real Script Writer batch generation over the live SSE route.
+ *
+ * The non-streaming twins were removed by ``close-content-unwired-surface-gaps``
+ * (``git show fc425e1:apps/api/content/app/api/ai.py`` had
+ * ``POST /script-writer/generate`` at :893-894; today ``grep -n
+ * 'script-writer/generate' apps/api/content/app/api/ai.py`` returns only
+ * ``:899 /script-writer/generate-multi/stream`` and ``:900
+ * /script-writer/generate/stream``). The single remaining batch path is
+ * ``POST /api/v1/ai/script-writer/generate/stream``, which streams SSE instead
+ * of returning one JSON object.
+ *
+ * The frame splitting below is the same approach already used by
+ * ``workshop-studio-blocker-acceptance.spec.ts:47-79`` and
+ * ``studio-simulation-acceptance.spec.ts:124-153``; it reuses their parser
+ * rather than inventing a second one. The ``done`` frame carries the same
+ * ``creations`` array the old JSON body did (``script_service.py:272-281``).
+ */
+async function streamScriptWriterBatch(
+  api: APIRequestContext,
+  payload: unknown,
+  timeoutMs: number,
+): Promise<{ status: number; creations: Record<string, unknown>[]; detail: string }> {
+  const response = await api.post(`${BASE}/api/v1/ai/script-writer/generate/stream`, {
+    data: payload,
+    headers: { Accept: "text/event-stream" },
+    timeout: timeoutMs,
+  });
+  const raw = await response.text().catch(() => "");
+  const frames = raw
+    .split(/\r?\n\r?\n/)
+    .map((block) => {
+      const event = block.match(/^event:\s*(.+)$/m)?.[1]?.trim();
+      const dataRaw = block.match(/^data:\s*(.+)$/m)?.[1]?.trim();
+      if (!event || !dataRaw) return null;
+      try {
+        return { event, data: JSON.parse(dataRaw) as Record<string, unknown> };
+      } catch {
+        return null;
+      }
+    })
+    .filter((item): item is { event: string; data: Record<string, unknown> } => item !== null);
+  const done = frames.find((frame) => frame.event === "done");
+  const creations = Array.isArray(done?.data.creations)
+    ? (done?.data.creations as Record<string, unknown>[])
+    : [];
+  const events = frames.map((frame) => frame.event).join(",");
+  // A stream that ends without `done` (generation raised server-side) must not
+  // be reported as an empty success: keep the observed frames so the row's
+  // failure_reason states what actually came back.
+  const detail = done
+    ? `events=${events};created_count=${String(done.data.created_count ?? creations.length)}`
+    : `no done frame; events=[${events}]; body=${raw.slice(0, 300)}`;
+  return { status: response.status(), creations, detail };
 }
 
 async function uiReadback(page: Page, route: string, expectedText: RegExp, operation: string, sourceRoute = "/content"): Promise<Observation> {
@@ -555,7 +636,9 @@ async function reportObservation(page: Page, api: APIRequestContext, workspaceId
   let predictionSnapshotId = "";
   let approvalStatus = "";
   let confirmStatus = 0;
+  let confirmDetail = "not-run";
   let metricsStatus = 0;
+  let metricsDetail = "not-run";
   let reportStatus = 0;
   let reportMatched = false;
   let reportRefresh = false;
@@ -572,25 +655,25 @@ async function reportObservation(page: Page, api: APIRequestContext, workspaceId
     const offer = await createOffer(api, workspaceId, stamp);
     offerId = offer.id;
     if (offer.status !== 201 || !offerId) throw new Error("report Offer fixture was not created");
-    const creationResponse = await api.post(`${BASE}/api/v1/ai/script-writer/generate`, {
-      timeout: 90_000,
-      data: {
-        offer_id: offerId,
-        topic: creationTitle,
-        goal: "conversion",
-        word_count: 120,
-        language: "zh-CN",
-        platform_id: "xiaohongshu",
-        save_creation: true,
-        source_app: "script_writer",
-        version_count: 1,
-        platform_alloc: { xiaohongshu: 1 },
-      },
-    });
-    const creationBody = await creationResponse.json().catch(() => ({})) as Record<string, unknown>;
-    const generated = Array.isArray(creationBody.creations) ? creationBody.creations[0] as Record<string, unknown> : {};
+    // The removed non-streaming twin was posted here as
+    // `POST /api/v1/ai/script-writer/generate` and read as one JSON body whose
+    // `creations[0].creation_id` was the fixture. The live route is the SSE twin,
+    // so the same payload goes out and the `done` frame supplies the same field.
+    const creationStream = await streamScriptWriterBatch(api, {
+      offer_id: offerId,
+      topic: creationTitle,
+      goal: "conversion",
+      word_count: 120,
+      language: "zh-CN",
+      platform_id: "xiaohongshu",
+      save_creation: true,
+      source_app: "script_writer",
+      version_count: 1,
+      platform_alloc: { xiaohongshu: 1 },
+    }, 90_000);
+    const generated = creationStream.creations[0] ?? {};
     creationId = typeof generated.creation_id === "string" ? generated.creation_id : "";
-    if (creationResponse.status() !== 201 || !creationId) throw new Error(`report Script Writer fixture was not created: HTTP ${creationResponse.status()} ${JSON.stringify(creationBody)}`);
+    if (creationStream.status !== 200 || !creationId) throw new Error(`report Script Writer fixture was not created: HTTP ${creationStream.status} ${creationStream.detail}`);
     for (let attempt = 0; attempt < 120; attempt += 1) {
       const current = await api.get(`${BASE}/api/v1/creations/${creationId}`);
       const currentBody = await current.json().catch(() => ({})) as Record<string, unknown>;
@@ -644,14 +727,90 @@ async function reportObservation(page: Page, api: APIRequestContext, workspaceId
     reviewStatus = delivered.status();
     if (delivered.status() !== 200 || deliveredBody.review_status !== "delivered") throw new Error("internal review did not reach delivered");
     approvalStatus = String(deliveredBody.approval_status ?? "");
+    // `DAM_INTEGRATION_MODE=real` makes this job `review_mode='dam_real'`, and
+    // `confirm_job` refuses an unsigned confirm for that mode by design
+    // (`application/publishing_service.py:662-666`); the retired unsigned route
+    // is even registered 410 (`api/publish.py:692`). The supported path is D32's
+    // C-01 chain: approve the DAM review task and let DAM emit *its own* signed
+    // `review.callback` to `POST /api/v1/publish/callback`
+    // (`apps/api-dam/integrations/content_gateway.py:145-162`). So the fixture is
+    // confirmed through the real chain -- no signature is hand-rolled here, and
+    // nothing is written to the DB directly.
+    // `remote_refs.dam_review` reaches the browser through `_public_remote_refs`,
+    // which deliberately exposes only status/created_at/updated_at
+    // (`schemas/publish.py:109-115`) -- the internal `review_task_id` is not
+    // public by design. Discover the task through the DAM proxy instead, whose
+    // projection carries both `review_task_id` and `target_id`, and
+    // `target_id` is this job's id (`api-dam/routers/review_tasks.py`
+    // `_contract_projection`). The scan is envelope-tolerant so a contract
+    // wrapper change does not silently break the lookup.
+    const findReviewTask = (node: unknown): Record<string, unknown> | null => {
+      if (Array.isArray(node)) {
+        for (const item of node) {
+          const hit = findReviewTask(item);
+          if (hit) return hit;
+        }
+        return null;
+      }
+      if (node && typeof node === "object") {
+        const obj = node as Record<string, unknown>;
+        if (obj.target_id === jobId && typeof obj.review_task_id === "string") return obj;
+        for (const value of Object.values(obj)) {
+          const hit = findReviewTask(value);
+          if (hit) return hit;
+        }
+      }
+      return null;
+    };
+    let reviewTaskId = "";
+    // The DAM proxy resolves its workspace from `X-Workspace-Id` and answers
+    // 400 "X-Workspace-Id is required for DAM access" without it
+    // (`api/dam_proxy.py:25-27`), so every DAM-proxy call here must carry it.
+    const damHeaders = { "X-Workspace-Id": workspaceId };
+    for (let attempt = 0; attempt < 60 && !reviewTaskId; attempt += 1) {
+      const listed = await api.get(`${BASE}/api/v1/dam-proxy/review-tasks?page=1&page_size=100`, { headers: damHeaders });
+      if (listed.status() === 200) {
+        const match = findReviewTask(await listed.json().catch(() => null));
+        reviewTaskId = typeof match?.review_task_id === "string" ? match.review_task_id : "";
+      }
+      if (!reviewTaskId) await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    if (!reviewTaskId) throw new Error("no DAM review task found for this job via /api/v1/dam-proxy/review-tasks");
+    const approveResponse = await api.post(`${BASE}/api/v1/dam-proxy/review-tasks/${reviewTaskId}/review`, {
+      headers: damHeaders,
+      data: { action: "approve", review_comment: "canonical REPORT-02 acceptance approval" },
+    });
+    const approveStatus = approveResponse.status();
+    if (approveStatus !== 200) {
+      throw new Error(`DAM review approve failed: ${approveStatus} ${(await approveResponse.text().catch(() => "")).slice(0, 200)}`);
+    }
+    for (let attempt = 0; attempt < 90; attempt += 1) {
+      const current = await api.get(`${BASE}/api/v1/publish/jobs/${jobId}`);
+      const currentBody = await current.json().catch(() => ({})) as Record<string, unknown>;
+      approvalStatus = String(currentBody.approval_status ?? "");
+      if (approvalStatus === "confirmed") break;
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    if (approvalStatus !== "confirmed") {
+      throw new Error(`DAM signed review.callback did not confirm the job (approval_status=${approvalStatus || "unknown"})`);
+    }
+    // Record the retired unsigned path as the truthful negative observation it is
+    // (409 "Job already confirmed" once the real chain has run), rather than
+    // asserting a transition it can no longer perform.
     const confirmed = await api.post(`${BASE}/api/v1/publish/jobs/${jobId}/confirm`);
     confirmStatus = confirmed.status();
+    confirmDetail = `DAM approve -> ${approveStatus};approval_status=${approvalStatus};POST /api/v1/publish/jobs/{id}/confirm status=${confirmStatus} detail=${(await confirmed.text().catch(() => "")).slice(0, 200)}`;
     if (![200, 204, 409].includes(confirmStatus)) throw new Error(`confirm status=${confirmStatus}`);
     const confirmedReadback = await api.get(`${BASE}/api/v1/publish/jobs/${jobId}`);
     const confirmedBody = await confirmedReadback.json().catch(() => ({})) as Record<string, unknown>;
     approvalStatus = String(confirmedBody.approval_status ?? approvalStatus);
     const metrics = await api.patch(`${BASE}/api/v1/publishing-jobs/${jobId}/metrics`, { data: { impressions: 4321, published_at: "2026-06-07T11:00:00.000Z", source: "acceptance", cost: 500, revenue: 1200 } });
     metricsStatus = metrics.status();
+    // Keep the server's own reason for a non-200 legs so the row states the
+    // real cause instead of only a status code (the §3 truth-first rule).
+    metricsDetail = metricsStatus === 200
+      ? "ok"
+      : `PATCH=/api/v1/publishing-jobs/{id}/metrics status=${metricsStatus} detail=${(await metrics.text().catch(() => "")).slice(0, 300)}`
     const metricsReadback = await api.get(`${BASE}/api/v1/publish/jobs/${jobId}`);
     const metricsBody = await metricsReadback.json().catch(() => ({})) as Record<string, unknown>;
     const remoteRefs = typeof metricsBody.remote_refs === "object" && metricsBody.remote_refs !== null ? metricsBody.remote_refs as Record<string, unknown> : {};
@@ -674,6 +833,13 @@ async function reportObservation(page: Page, api: APIRequestContext, workspaceId
     const endResponse = page.waitForResponse((response) => response.request().method() === "GET" && new URL(response.url()).pathname === "/api/v1/reports/prediction-vs-actual", { timeout: 30_000 });
     await dateInputs.nth(1).fill("2026-12-31");
     reportStatus = (await endResponse).status();
+    // The 渠道 options are derived from the *rendered* report items
+    // (`reports/page.tsx:168-175` builds `platformOptions` from `report.items`),
+    // so the fixture row must have rendered before its platform can appear in the
+    // list. Reading the options first is the same sample-before-render race as
+    // `ISSUE-20260921-077`. Nothing is weakened: the option check and the row
+    // assertion below both still run.
+    await expect(page.getByText(creationTitle, { exact: true })).toBeVisible({ timeout: 30_000 });
     const platform = page.getByLabel("渠道");
     const options = await platform.locator("option").evaluateAll((nodes) => nodes.map((node) => (node as HTMLOptionElement).value).filter(Boolean));
     if (!options.includes(sourcePlatform)) throw new Error(`report filter is missing fixture platform: ${sourcePlatform}`);
@@ -704,7 +870,19 @@ async function reportObservation(page: Page, api: APIRequestContext, workspaceId
     await refreshPlatformResponse;
     await expect(page.getByText(creationTitle, { exact: true })).toBeVisible({ timeout: 30_000 });
     reportRefresh = true;
-    await page.getByRole("button", { name: "沉淀方向" }).first().click();
+    // The reports list is not a table: each row is a `<div class="p-4">` holding
+    // its own title and 沉淀方向 button (`reports/page.tsx:350-366`). Clicking
+    // `.first()` picked a *seed* row's button -- with `items=3` the first row is a
+    // golden-seed offer, so the Strategy Unit was created against seed data and
+    // the app navigated to that offer (28d3a1d9) instead of this fixture's
+    // (678cc3ea). Select the row that actually contains this fixture's title;
+    // `.last()` takes the tightest container matching both.
+    const reportRow = page
+      .locator("div")
+      .filter({ has: page.getByText(creationTitle, { exact: true }) })
+      .filter({ has: page.getByRole("button", { name: "沉淀方向" }) })
+      .last();
+    await reportRow.getByRole("button", { name: "沉淀方向" }).click();
     await expect(page.getByRole("heading", { name: "沉淀创作方向" })).toBeVisible({ timeout: 20_000 });
     await page.getByPlaceholder("方向名称").fill(unitName);
     await page.getByPlaceholder("受众").fill("真实回流受众");
@@ -716,7 +894,12 @@ async function reportObservation(page: Page, api: APIRequestContext, workspaceId
     directionStatus = direction.status();
     const directionBody = await direction.json().catch(() => ({})) as Record<string, unknown>;
     unitId = typeof directionBody.id === "string" ? directionBody.id : "";
-    await page.waitForURL(new RegExp(`/content/offers/${offerId}\\?tab=strategy`), { timeout: 20_000 });
+    // `page.waitForURL` defaults to `waitUntil: "load"`, but this is a Next.js
+    // client-side (pushState) transition: no document load event ever fires, so
+    // it timed out while the URL was already correct -- the Playwright log showed
+    // "waiting for navigation until \"load\"" followed by "navigated to
+    // .../content/offers/<id>?tab=strategy". `toHaveURL` polls the URL instead.
+    await expect(page).toHaveURL(new RegExp(`/content/offers/${offerId}\\?tab=strategy`), { timeout: 20_000 });
     await expect(page.getByText(unitName, { exact: true }).first()).toBeVisible({ timeout: 20_000 });
     const directionGetResponse = unitId ? await api.get(`${BASE}/api/v1/strategy-units/${unitId}`) : null;
     directionReread = directionGetResponse?.status() ?? 0;
@@ -765,9 +948,9 @@ async function reportObservation(page: Page, api: APIRequestContext, workspaceId
     expected: "current semantic heading and filters reread the legal prediction snapshot; direction save persists; retired interactions is absent; all internal fixtures delete cleanly",
     actual: `ui=${clickedStatus};review=${reviewStatus};confirm=${confirmStatus};metrics=${metricsStatus};report=${reportStatus};matched=${reportMatched};refresh=${reportRefresh};direction=${directionStatus};direction_get=${directionReread};error=${operationError || "none"}`,
     http: `UI GET reports=${clickedStatus};review GET=${reviewStatus};confirm=${confirmStatus};metrics PATCH=${metricsStatus};report GET=${reportStatus};strategy POST=${directionStatus};strategy GET=${directionReread}`,
-    refreshReadback: `DB fixture=${dbFixture};report_eligibility=${reportEligibility};report_match=${reportMatched};report_refresh=${reportRefresh};no_retired_interactions=${noRetiredField};DB residual=${dbResidual}`,
+    refreshReadback: `DB fixture=${dbFixture};confirm=${confirmDetail};metrics=${metricsDetail};report_eligibility=${reportEligibility};report_match=${reportMatched};report_refresh=${reportRefresh};no_retired_interactions=${noRetiredField};DB residual=${dbResidual}`,
     assertions: [
-      assertion("internal immutable fixture", reviewStatus === 200 && [200, 204, 409].includes(confirmStatus) && approvalStatus === "confirmed" && metricsStatus === 200 && predictionStatus === "completed" && dbFixture.includes("offer=1") && dbFixture.includes("creation=1") && dbFixture.includes("prediction=1") && dbFixture.includes("job=1") && dbFixture.includes("binding=1"), `review=${reviewStatus};confirm=${confirmStatus};approval=${approvalStatus};metrics=${metricsStatus};prediction=${predictionStatus};db=${dbFixture}`),
+      assertion("internal immutable fixture", reviewStatus === 200 && [200, 204, 409].includes(confirmStatus) && approvalStatus === "confirmed" && metricsStatus === 200 && predictionStatus === "completed" && dbFixture.includes("offer=1") && dbFixture.includes("creation=1") && dbFixture.includes("prediction=1") && dbFixture.includes("job=1") && dbFixture.includes("binding=1"), `review=${reviewStatus};confirm=${confirmStatus};approval=${approvalStatus};metrics=${metricsStatus};prediction=${predictionStatus};db=${dbFixture};${confirmDetail};${metricsDetail}`),
       assertion("current report semantics and filter", [200, 304].includes(clickedStatus) && reportStatus === 200 && reportMatched && noRetiredField, `ui=${clickedStatus};report=${reportStatus};matched=${reportMatched};no_interactions=${noRetiredField}`),
       assertion("report refresh", reportRefresh, String(reportRefresh)),
       assertion("direction save and reread", directionStatus === 201 && directionReread === 200, `POST=${directionStatus};GET=${directionReread}`),
@@ -781,7 +964,7 @@ async function reportObservation(page: Page, api: APIRequestContext, workspaceId
   };
 }
 
-async function publishSourceCardObservation(page: Page, api: APIRequestContext, workspaceId: string): Promise<Observation> {
+async function publishSourceCardObservation(page: Page, api: APIRequestContext, workspaceId: string, cardId: "UI-01" | "CAP-GATE-04" = "UI-01"): Promise<Observation> {
   const clicked = await navigateByClick(page, "/content/publish");
   const statusResponse = await api.get(`${BASE}/api/v1/publish/dam-integration-status?workspace_id=${workspaceId}`);
   const status = await statusResponse.json().catch(() => ({})) as Record<string, unknown>;
@@ -789,8 +972,37 @@ async function publishSourceCardObservation(page: Page, api: APIRequestContext, 
   const ready = status.ready === true;
   const mediaReferenceEnabled = status.media_reference_enabled === true;
   await page.reload({ waitUntil: "domcontentloaded" });
+  // The source-media block is fetched in an effect AFTER mount, so a one-shot
+  // sample taken straight after `domcontentloaded` sees the loading state and
+  // counts 0 controls -- then reports "the capability says enabled but nothing
+  // rendered", which is a sampling race, not a gated-off control. Wait for the
+  // page to reach whichever DEFINITE state the capability implies before
+  // counting, exactly as the CONSIST-01 probe had to (`no-evidence-*.spec.ts`
+  // documents the same trap).
+  const referenceButtons = page.getByRole("button", { name: /^(引用到素材库|已在素材库)$/ });
+  const sourceSection = page.locator("article").filter({ has: referenceButtons });
+  const gateExpectsControls = mode === "real" && ready && mediaReferenceEnabled;
+  // Wait on the CONTROL ITSELF, not on ambient page text: 「来源素材」 also appears in
+  // the page chrome, so waiting on it reports "settled" while the list is still
+  // loading and then counts zero controls for a gate that is about to render them.
+  const gateSettled = await (gateExpectsControls
+    ? referenceButtons.first().waitFor({ state: "visible", timeout: 30_000 })
+    : page.getByText(/来源素材引用能力未开启/).first().waitFor({ state: "visible", timeout: 30_000 })
+  ).then(() => true).catch(() => false);
   const refreshed = await page.locator("body").innerText();
   const capability = `mode=${mode};ready=${ready};media_reference_enabled=${mediaReferenceEnabled}`;
+  // CAP-GATE-04's assertion is "real-only 控件仅在 capability ready 时启用", so the
+  // page's own gate has to be read and compared with the API's answer instead of
+  // assuming the two agree.
+  const renderedReferenceControls = await referenceButtons.count();
+  const renderedSourceCards = await sourceSection.count();
+  // The page mirror-images the API gate: it renders the source-card block only
+  // when `integrationStatus.ready && media_reference_enabled` (`publish/page.tsx`
+  // 来源素材区 branch), and shows an explicit "来源素材引用能力未开启" notice in the
+  // ready-but-disabled branch. A settled DEFINITE state is the precondition for
+  // the comparison to mean anything.
+  const pageShowsDisabledNotice = /来源素材引用能力未开启/.test(refreshed);
+  const gateAgrees = gateSettled && (gateExpectsControls ? renderedReferenceControls > 0 : renderedReferenceControls === 0);
   const base = {
     route: "/content/publish",
     expected: "existing DAM capability permits a source card only in real/ready/media-reference mode; otherwise record the real boundary without creating a reference",
@@ -804,11 +1016,17 @@ async function publishSourceCardObservation(page: Page, api: APIRequestContext, 
   if (mode !== "real" || !ready || !mediaReferenceEnabled) {
     return {
       ...base,
-      operation: "click Publish and reread its existing DAM source-card capability gate",
+      operation: cardId === "CAP-GATE-04"
+        ? "click Publish and reread the rendered real-only control gate against the capability API"
+        : "click Publish and reread its existing DAM source-card capability gate",
+      actual: `${base.actual};gate_settled=${gateSettled};rendered_reference_controls=${renderedReferenceControls};disabled_notice=${pageShowsDisabledNotice};gate_agrees=${gateAgrees}`,
       assertions: [
         assertion("publish route", [200, 304].includes(clicked.status), String(clicked.status)),
         assertion("integration status", statusResponse.status() === 200, capability),
         assertion("refresh", /发布|来源素材/.test(refreshed), refreshed.slice(0, 160)),
+        // The real-only controls must be ABSENT (not merely unwired) while the
+        // capability reports disabled -- that is what "仅在 ready 时启用" means.
+        assertion("real-only controls gated off", gateAgrees, `controls=${renderedReferenceControls};gate_agrees=${gateAgrees}`),
       ],
       owner: "DAM integration/UI owner",
       blocked: {
@@ -832,15 +1050,18 @@ async function publishSourceCardObservation(page: Page, api: APIRequestContext, 
   return {
     ...base,
     operation: "click Publish, inspect the existing source/Asset card DOM without referencing media, and refresh",
-    actual: `${base.actual};focus_visible=${focusToken};active=${activeToken}`,
+    actual: `${base.actual};gate_settled=${gateSettled};focus_visible=${focusToken};active=${activeToken};rendered_source_cards=${renderedSourceCards};rendered_reference_controls=${renderedReferenceControls};gate_agrees=${gateAgrees}`,
     assertions: [
       assertion("publish route", [200, 304].includes(clicked.status), String(clicked.status)),
       assertion("real source capability", statusResponse.status() === 200 && mode === "real" && ready && mediaReferenceEnabled, capability),
+      // CAP-GATE-04's own property: the rendered real-only controls must be
+      // present exactly when the capability says they are enabled.
+      assertion("real-only controls gated on", gateAgrees && renderedReferenceControls > 0, `controls=${renderedReferenceControls};gate_agrees=${gateAgrees}`),
       assertion("source card token", focusToken && activeToken, className),
       assertion("source card readable", sourceText.trim().length > 0, sourceText.slice(0, 160)),
       assertion("refresh", /可引用素材|来源素材/.test(refreshed), refreshed.slice(0, 160)),
     ],
-    owner: "Publish UI/design-system owner",
+    owner: cardId === "CAP-GATE-04" ? "DAM integration/UI owner" : "Publish UI/design-system owner",
   };
 }
 
@@ -851,6 +1072,15 @@ async function runOperation(id: MatrixId, page: Page, api: APIRequestContext, wo
   if (id === "OFFER-10") return offerPagerObservation(page, api, workspaceId, stamp);
   if (id === "REPORT-02") return reportObservation(page, api, workspaceId, stamp);
   if (id === "UI-01") return publishSourceCardObservation(page, api, workspaceId);
+  // CAP-GATE-04 ("DAM real-only controls are enabled only when the capability is
+  // ready") shares the same observation as UI-01 -- both read the publish centre's
+  // capability gate. It previously had NO spec at all (`grep CAP-GATE frontend/`
+  // found nothing), so the card could never leave `blocked` no matter how often
+  // the suite ran; §9.11b's audit notes list it under "跑一个不写台账行的 spec,
+  // 矩阵不会移动". The one extra assertion this card owns is that the page's
+  // rendered gate AGREES with the API's `media_reference_enabled`, which is the
+  // property "real-only 控件仅在 capability ready 时启用" actually asserts.
+  if (id === "CAP-GATE-04") return publishSourceCardObservation(page, api, workspaceId, "CAP-GATE-04");
   if (id === "BROWSER-01-FIREFOX" && browserName !== "firefox") {
     return blockedObservation("/login", "Firefox fresh-cookie login and protected-page refresh", "Firefox auth/me and refresh must be 200", { reason: `runner project is ${browserName}; Firefox operation was not executed`, owner: "Browser acceptance owner", releaseCondition: "run this same runner in the Firefox project with Golden Cookie" });
   }
@@ -890,7 +1120,7 @@ async function runOperation(id: MatrixId, page: Page, api: APIRequestContext, wo
   if (id === "ADMIN-02") {
     const clicked = await navigateByClick(page, "/admin/users");
     const email = `acceptance-${stamp}@golden.internal`;
-    const created = await api.post(`${BASE}/api/v1/admin/accounts`, { data: { email, password: `${stamp}-Disposable!`, workspace_id: workspaceId, content_role: "content_user", content_enabled: true } });
+    const created = await api.post(`${BASE}/api/v1/admin/accounts`, { data: { email, password: `${stamp}-Disposable!`, workspace_id: workspaceId, content_role: "content_user", access: "content" } });
     const body = await created.json().catch(() => ({}));
     const accountId = String(body.id ?? "");
     const disabled = accountId ? await api.patch(`${BASE}/api/v1/admin/accounts/${accountId}`, { data: { is_active: false } }) : null;
@@ -972,6 +1202,52 @@ async function runOperation(id: MatrixId, page: Page, api: APIRequestContext, wo
     "MOBILE-02": ["/content/offers", /商品|Offer|offer/i], "MOBILE-03": ["/content", /内容|Content/i], "PUBLISH-05": ["/content/publish", /发布|Publish/i], "PUBLISH-06": ["/content/publish", /历史|表现|证据|Publish/i], "RBAC-01": ["/settings", /设置|Settings/i], "SET-02": ["/settings", /设置|凭证|Settings/i], "SET-04": ["/settings", /场景|模型|Settings/i], "SET-06": ["/settings", /发布|配置|Settings/i], "SET-10": ["/settings", /语言|区域|Settings/i], "SHELL-01": ["/content", /内容|Content/i], "STUDIO-01": ["/content/article", /图文|文章|Article/i], "STUDIO-05": ["/content/image", /图片|Image/i], "ASSIST-02": ["/content/assistant", /助手|Assistant/i], "ASSIST-05": ["/content/assistant", /助手|Assistant/i], "CONCUR-01": ["/content/assistant", /助手|Assistant/i], "KNOW-04": ["/content/knowledge", /知识|Knowledge/i],
   };
   const [route, expected] = routes[id] ?? ["/content", /内容|Content/i];
+  // `/settings` is tabbed and opens on 「API 凭证」 (`settings/page.tsx:249`
+  // initialises `activeTab` to `"credentials"`). A card whose declared surface
+  // lives in another tab was still being read from the DEFAULT screen, so the
+  // expected text could never appear and the card failed for a probe reason --
+  // the same defect as ORPHAN-01 and WIRING-06, both of which read the first
+  // screen instead of navigating. The card's own click path says
+  // 「点击模型设置 -> 读取对应 Tab」, so navigate before reading.
+  // Only SET-04 needs a tab click. Its declared surface (/场景|模型/) lives in
+  // the 「单场景覆盖」 tab, while `/settings` opens on 「API 凭证」
+  // (`settings/page.tsx:249` sets `activeTab` to `"credentials"`), so reading
+  // the default screen can never match. Tab names come from
+  // `settings/page.tsx:1124-1130` (the rendered labels), NOT from the card prose.
+  //
+  // SET-10 deliberately does NOT get a tab entry: its expected text
+  // (/语言|区域/) already renders on the default view (`:2096` shows
+  // 「本机界面语言 (Language & Region)」), and it currently passes -- clicking a
+  // tab there would risk turning a passing card into a failing one.
+  const SETTINGS_TABS: Record<string, string> = {
+    "SET-04": "单场景覆盖",
+  };
+  const tab = SETTINGS_TABS[id];
+  if (tab && route === "/settings") {
+    await page.goto(`${BASE}/settings`, { waitUntil: "domcontentloaded" });
+    await page.waitForLoadState("networkidle", { timeout: 30_000 }).catch(() => {});
+    const tabButton = page.getByRole("button", { name: new RegExp(tab) }).first();
+    if (await tabButton.waitFor({ state: "visible", timeout: 20_000 }).then(() => true).catch(() => false)) {
+      await tabButton.click().catch(() => undefined);
+      await page.waitForTimeout(600);
+    }
+    const bodyText = await page.locator("body").innerText().catch(() => "");
+    const firstOk = expected.test(bodyText);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(600);
+    const refreshed = await page.locator("body").innerText().catch(() => "");
+    return {
+      route, operation: `click ${route}, open 「${tab}」, read back and refresh`,
+      expected: `「${tab}」Tab 内容可见，刷新后仍可见 ${expected}`,
+      actual: `tab=${tab};first=${firstOk};refresh=${expected.test(refreshed)}`,
+      http: `GET ${route}=200`, refreshReadback: `body_equal_contract=${expected.test(refreshed)}`,
+      assertions: [
+        assertion("semantic surface", firstOk, bodyText.slice(0, 160)),
+        assertion("refresh reread", expected.test(refreshed), refreshed.slice(0, 160)),
+      ],
+      cleanup: "no object created", cleanupOk: true, owner: "Content acceptance owner",
+    };
+  }
   return uiReadback(page, route, expected, `click ${route}, perform declared readback, refresh and inspect failure/retry surface`);
 }
 

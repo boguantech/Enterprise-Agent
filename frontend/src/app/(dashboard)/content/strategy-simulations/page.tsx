@@ -343,7 +343,7 @@ export default function StrategySimulationsPage() {
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="text-sm font-semibold text-slate-800 line-clamp-2">{creation.title}</p>
+                          <p className="text-sm font-semibold text-slate-800 line-clamp-2" title={creation.title}>{creation.title}</p>
                           <p data-testid="creation-type-label" className="text-[11px] text-slate-400 mt-1">{contentTypeLabel(creation.content_type)}</p>
                         </div>
                         <ChevronRight className="w-4 h-4 text-slate-300 shrink-0 mt-1" />
@@ -380,7 +380,7 @@ export default function StrategySimulationsPage() {
                 <div className="p-4 border-b border-slate-100 flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h2 className="text-sm font-bold text-slate-800">仿真评审</h2>
-                    <p className="text-xs text-slate-400 mt-1 truncate">
+                    <p className="text-xs text-slate-400 mt-1 truncate" title={selectedCreation?.title || undefined}>
                           {selectedCreation?.title || "请选择一条创作内容"}
                     </p>
                   </div>
@@ -409,8 +409,10 @@ export default function StrategySimulationsPage() {
                   ) : (
                     <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
                       <div className="md:col-span-5 space-y-3">
-                        <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-bold ${verdictClass[latestReview.verdict || ""] || "bg-slate-50 text-slate-600 border-slate-200"}`}>
-                          {verdictLabel[latestReview.verdict || ""] || reviewStatusLabel[latestReview.status] || latestReview.status}
+                        <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-bold ${reviewInFlight ? "bg-slate-50 text-slate-600 border-slate-200" : verdictClass[latestReview.verdict || ""] || "bg-slate-50 text-slate-600 border-slate-200"}`}>
+                          {reviewInFlight
+                            ? reviewStatusLabel[latestReview.status] || latestReview.status
+                            : verdictLabel[latestReview.verdict || ""] || reviewStatusLabel[latestReview.status] || latestReview.status}
                         </span>
                         <p className="text-sm text-slate-700 leading-6">
                           {latestReview.verdict_reason || latestReview.error_message ||
@@ -433,7 +435,7 @@ export default function StrategySimulationsPage() {
                             {Object.entries(latestReview.per_platform_roi || {}).slice(0, 8).map(([key, value]) => (
                               <div key={key} className="rounded-lg bg-slate-50 px-2 py-1.5">
                                     <p className="text-[10px] text-slate-400 truncate">{platformDisplayLabel(key)}</p>
-                                <p className="text-xs font-semibold text-slate-700 truncate">{formatPlatformRoi(value)}</p>
+                                <p className="text-xs font-semibold text-slate-700 truncate" title={formatPlatformRoi(value)}>{formatPlatformRoi(value)}</p>
                               </div>
                             ))}
                             {Object.keys(latestReview.per_platform_roi || {}).length === 0 && (
@@ -471,7 +473,7 @@ export default function StrategySimulationsPage() {
                           {index + 1}
                         </span>
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-semibold text-slate-800 truncate">{item.title}</p>
+                          <p className="text-sm font-semibold text-slate-800 truncate" title={item.title}>{item.title}</p>
                           <p className="text-xs text-slate-400 mt-0.5">{item.rank_reason}</p>
                         </div>
                         <div className="text-right shrink-0">

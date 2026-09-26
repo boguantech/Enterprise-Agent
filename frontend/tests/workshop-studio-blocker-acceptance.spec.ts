@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext } from "@playwright/test";
 import * as fs from "fs";
 import * as path from "path";
 
-const BASE = process.env.ACCEPTANCE_BASE_URL ?? "http://127.0.0.1:18081";
+const BASE = process.env.ACCEPTANCE_BASE_URL ?? "http://127.0.0.1:3005";
 const EMAIL = process.env.ACCEPTANCE_EMAIL ?? "acceptance-admin@example.com";
 const PASSWORD = process.env.ACCEPTANCE_PASSWORD ?? "Acceptance123!";
 const AUTH_STATE = path.join(__dirname, ".workshop-studio-blocker-auth.json");
@@ -32,6 +32,46 @@ async function apiJson<T = unknown>(
   }
   if (method === "delete") return undefined as T;
   return (await response.json()) as T;
+}
+
+/**
+ * The non-streaming batch twins (``/api/v1/apps/script-writer/generate`` and
+ * ``/api/v1/ai/script-writer/generate``) were removed by
+ * ``close-content-unwired-surface-gaps``; the streaming twin below is the
+ * single remaining batch path (it is what ``appsApi.streamScriptWriterBatch``
+ * calls). This probe must speak to that live route, so it posts the same
+ * payload and reads the ``done`` frame instead of a JSON body.
+ */
+async function streamScriptWriterBatch(
+  request: APIRequestContext,
+  payload: unknown,
+  timeoutMs: number,
+): Promise<{ status: number; creations: ApiObject[] }> {
+  const response = await request.post(`${BASE}/api/v1/ai/script-writer/generate/stream`, {
+    data: payload,
+    headers: { Accept: "text/event-stream" },
+    timeout: timeoutMs,
+  });
+  if (!response.ok()) {
+    expect(response.ok(), `POST /api/v1/ai/script-writer/generate/stream returned ${response.status()}: ${await response.text()}`).toBeTruthy();
+  }
+  const raw = await response.text();
+  const frames = raw
+    .split(/\r?\n\r?\n/)
+    .map((block) => {
+      const event = block.match(/^event:\s*(.+)$/m)?.[1]?.trim();
+      const dataRaw = block.match(/^data:\s*(.+)$/m)?.[1]?.trim();
+      if (!event || !dataRaw) return null;
+      try {
+        return { event, data: JSON.parse(dataRaw) as ApiObject };
+      } catch {
+        return null;
+      }
+    })
+    .filter((item): item is { event: string; data: ApiObject } => item !== null);
+  const done = frames.find((frame) => frame.event === "done");
+  const creations = Array.isArray(done?.data.creations) ? (done?.data.creations as ApiObject[]) : [];
+  return { status: response.status(), creations };
 }
 
 test.beforeAll(async ({ browser }) => {
@@ -78,7 +118,7 @@ test.describe("workshop Studio blocker replay", () => {
       offerId = stringField(offer, "id");
       (evidence.requests as ApiObject[]).push({ method: "POST", path: "/api/v1/offers", status: 201, id: offerId });
 
-      const batch = await apiJson<ApiObject>(request, "post", "/api/v1/apps/script-writer/generate", {
+      const batch = await streamScriptWriterBatch(request, {
         offer_id: offerId,
         topic: `${runId} unsupported platform audit`,
         goal: "seeding",
@@ -90,13 +130,13 @@ test.describe("workshop Studio blocker replay", () => {
         source_app: "script_writer",
         version_count: 1,
       }, 180_000);
-      const creations = batch.creations as ApiObject[];
+      const creations = batch.creations;
       expect(creations).toHaveLength(1);
       creationId = stringField(creations[0], "creation_id");
       (evidence.requests as ApiObject[]).push({
         method: "POST",
-        path: "/api/v1/apps/script-writer/generate",
-        status: 201,
+        path: "/api/v1/ai/script-writer/generate/stream",
+        status: batch.status,
         creation_id: creationId,
         prediction_task_id: stringField(creations[0], "prediction_task_id"),
       });

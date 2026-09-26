@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const BASE = process.env.ACCEPTANCE_BASE_URL ?? "http://127.0.0.1:18081";
+const BASE = process.env.ACCEPTANCE_BASE_URL ?? "http://127.0.0.1:3005";
 // Golden Seed credentials are loaded by scripts/golden-acceptance.ps1 from the
 // private Docker secret volume. ACCEPTANCE_PASSWORD remains a compatibility
 // override for existing CI runners, but is not required for local replay.

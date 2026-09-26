@@ -25,7 +25,7 @@ test("Content four-page implementation files and admin guard exist", () => {
   const contentLayoutClient = read("frontend/src/app/(dashboard)/content/content-admin-layout-client.tsx");
   assert.match(contentLayout, /ContentAdminLayoutClient/, "content layout should delegate its client-side access state");
   assert.match(contentLayoutClient, /authApi\.me/, "content access should derive from authApi.me");
-  assert.match(contentLayoutClient, /content_enabled/, "content access should use the canonical Content enablement field");
+  assert.match(contentLayoutClient, /content_access_enabled/, "content access should use the canonical domain-aware enablement field");
   assert.match(contentLayoutClient, /无权限|没有权限/, "content access should render a stable denied state");
 
   const dashboardLayout = read("frontend/src/app/(dashboard)/layout.tsx");
@@ -72,7 +72,8 @@ test("Assistant page uses controlled POST SSE helper and memory/thread APIs", ()
   const stream = read("frontend/src/lib/request/stream.ts");
 
   assert.match(stream, /ReadableStream/, "stream helper should use ReadableStream");
-  assert.match(stream, /content_token/, "stream helper should reuse content_token auth");
+  assert.match(stream, /credentials:\s*["']include["']/, "stream helper should reuse the HttpOnly Cookie session");
+  assert.doesNotMatch(stream, /content_token|Authorization\s*:/, "stream helper must not forward browser bearer tokens");
   assert.match(api, /contentApiStream/, "assistant API should use controlled stream helper");
   assert.match(page, /assistantApi\.listRoles/, "assistant page should list roles");
   assert.match(page, /assistantApi\.createThread/, "assistant page should create threads");

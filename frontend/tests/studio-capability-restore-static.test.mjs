@@ -8,8 +8,8 @@ const read = (relativePath) => fs.readFileSync(path.join(repoRoot, relativePath)
 
 test("login defaults to the real acceptance account", () => {
   const source = read("frontend/src/app/(auth)/login/page.tsx");
-  assert.match(source, /useState\("acceptance-admin@example\.com"\)/);
-  assert.match(source, /useState\("Acceptance123!"\)/);
+  assert.match(source, /\[email, setEmail\] = useState\(""\)/);
+  assert.match(source, /\[password, setPassword\] = useState\(""\)/);
 });
 
 test("studio controls are visible without internal scrollboxes or disclosure widgets", () => {

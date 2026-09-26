@@ -4,12 +4,13 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Shield, Key, Mail, Loader2 } from "lucide-react";
 import { authApi } from "@/lib/api/auth";
+import { landingPathFor } from "@/lib/route-access";
 import { getApiErrorMessage } from "@/lib/api/http";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("acceptance-admin@example.com");
-  const [password, setPassword] = useState("Acceptance123!");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [needsSetup, setNeedsSetup] = useState(false);
   const [checkingSetup, setCheckingSetup] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
@@ -39,13 +40,14 @@ export default function LoginPage() {
     setError("");
 
     try {
-      const authResult = needsSetup
-        ? await authApi.setup({ email, password, password_confirm: password })
-        : await authApi.signin({ email, password });
-      if (authResult.access_token) localStorage.setItem("auth_token", authResult.access_token);
+      const me = await (needsSetup
+        ? authApi.setup({ email, password, password_confirm: password })
+        : authApi.signin({ email, password }));
       localStorage.setItem("user_email", email);
 
-      router.push("/settings");
+      // /settings alone is global-admin-only, so land each account on the first
+      // area its own session can open instead of a refusal page.
+      router.push(landingPathFor(me));
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, "登录失败，请检查邮箱、密码或后端状态"));
     } finally {
@@ -84,7 +86,7 @@ export default function LoginPage() {
               htmlFor="login-email"
               className="block text-sm font-medium text-slate-700 mb-1.5"
             >
-              Email Address
+              邮箱地址
             </label>
             <div className="relative">
               <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-slate-400" />
@@ -102,20 +104,12 @@ export default function LoginPage() {
 
           {/* Password */}
           <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label
-                htmlFor="login-password"
-                className="block text-sm font-medium text-slate-700"
-              >
-                Password
-              </label>
-              <a
-                href="#"
-                className="text-xs text-blue-600 hover:text-blue-700 transition-colors"
-              >
-                Forgot Password?
-              </a>
-            </div>
+            <label
+              htmlFor="login-password"
+              className="block text-sm font-medium text-slate-700 mb-1.5"
+            >
+              密码
+            </label>
             <div className="relative">
               <Key className="absolute left-3 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-slate-400" />
               <input
@@ -139,10 +133,10 @@ export default function LoginPage() {
             {isLoading ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                {needsSetup ? "Creating Account..." : "Signing In..."}
+                {needsSetup ? "正在创建账号..." : "正在登录..."}
               </>
             ) : (
-              needsSetup ? "Create Admin Account" : "Sign In"
+              needsSetup ? "创建管理员账号" : "登录"
             )}
           </button>
         </form>
@@ -150,7 +144,7 @@ export default function LoginPage() {
         {/* Footer */}
         <div className="mt-8 text-center border-t border-slate-100 pt-6">
           <p className="text-xs text-slate-400">
-            Powered by Next.js & Tailwind CSS. Secure login.
+            基于 Next.js 与 Tailwind CSS 构建，登录会话受保护。
           </p>
         </div>
       </div>

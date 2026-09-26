@@ -4,6 +4,7 @@ import { FormEvent, useMemo, useRef, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { Edit3, Plus, RefreshCw, Search, Trash2, Users, X } from "lucide-react";
 import { authApi } from "@/lib/api/auth";
+import { useGeneralStore } from "@/lib/store";
 import { Pager } from "@/components/ui/pager";
 import {
   kolsApi,
@@ -102,7 +103,10 @@ export default function KolsPage() {
   const { mutate: mutateSWR } = useSWRConfig();
 
   const { data: me } = useSWR("auth-me", authApi.me);
-  const workspaceId = me?.workspace_id ?? null;
+  // Follow the Workspace selected in the sidebar switcher. Falling back to the
+  // identity's own Workspace keeps first paint working before the store hydrates.
+  const storeWorkspaceId = useGeneralStore((state) => state.currentWorkspace?.id ?? null);
+  const workspaceId = storeWorkspaceId ?? me?.workspace_id ?? null;
 
   const profileKey = ["kol-profiles", query, platform, niche, activeFilter, profilePage];
   const relationKey = workspaceId ? ["kol-relations", workspaceId, relationStatus, relationPage] : null;
@@ -436,7 +440,7 @@ export default function KolsPage() {
                           <td className="px-4 py-3 text-slate-600">{statusLabel(relation.status)}</td>
                           <td className="px-4 py-3 text-slate-600">{relation.is_preferred ? "是" : "否"}</td>
                           <td className="px-4 py-3 text-slate-600">{relation.fit_score ?? "-"} / {relation.average_roi_p50 ?? "-"}</td>
-                          <td className="max-w-xs truncate px-4 py-3 text-slate-600">{relation.notes || "-"}</td>
+                          <td className="max-w-xs truncate px-4 py-3 text-slate-600" title={relation.notes || undefined}>{relation.notes || "-"}</td>
                           <td className="px-4 py-3 text-right">
                             <RowActions onEdit={() => setRelationDialog(relation)} onDelete={() => deleteRelation(relation)} />
                           </td>

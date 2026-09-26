@@ -37,13 +37,12 @@
 
 ---
 
-## 3. 网络请求与双 Token 鉴权纪律
+## 3. 网络请求与 Content Cookie 鉴权纪律
 
 - **统一请求层**：
   所有与后端的 API 交互必须通过 [request.ts](file:///c:/Users/24965/Desktop/reset/frontend/src/lib/request.ts) 中暴露的 Axios 实例（`damApi` 或 `contentApi`），禁止使用未经拦截器包装的原生 `fetch` 或自建 Axios 实例。
-- **双 Token 独立维持**：
-  由于 DAM 和 Content 在过渡期属于独立双服务运行，前端必须在本地 `localStorage` 分别维护 `dam_token` 和 `content_token`。
-  请求拦截器会自动根据前缀注入对应 Token。在处理 `401` 未授权错误时，拦截器将自动清除失效凭证并重定向到 `/login`。
+- **统一 Content Cookie**：
+  浏览器仅使用 Content HttpOnly Cookie。现有 `damApi` 经 Content `dam-proxy` 访问 DAM，服务 HMAC 仅在后端使用；不得在 localStorage 保存或向 DAM 发送 bearer/token。401 由既有拦截器处理并引导重新登录。
 
 ---
 

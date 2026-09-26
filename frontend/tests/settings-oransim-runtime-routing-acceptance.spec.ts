@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 
-const BASE = process.env.ACCEPTANCE_BASE_URL ?? "http://127.0.0.1:18081";
+const BASE = process.env.ACCEPTANCE_BASE_URL ?? "http://127.0.0.1:3005";
 const EMAIL = process.env.ACCEPTANCE_EMAIL ?? process.env.GOLDEN_SEED_ADMIN_EMAIL ?? "acceptance-admin@example.com";
 const PASSWORD = process.env.ACCEPTANCE_PASSWORD ?? process.env.GOLDEN_SEED_ACCOUNT_PASSWORD ?? "Acceptance123!";
 const DENIED_EMAIL = process.env.ACCEPTANCE_DENIED_EMAIL;
@@ -30,7 +30,7 @@ async function signIn(page: Page, email = EMAIL, password = PASSWORD) {
   // Wait for hydration/setup-status before editing controlled inputs; filling
   // during hydration is overwritten by the initial React state.
   await page.waitForLoadState("networkidle");
-  await expect(page.locator("button[type='submit']")).toHaveText("Sign In", { timeout: 30_000 });
+  await expect(page.locator("button[type='submit']")).toHaveText("登录", { timeout: 30_000 });
   await page.locator("#login-email").fill(email);
   await page.locator("#login-password").fill(password);
   await expect(page.locator("#login-email")).toHaveValue(email);

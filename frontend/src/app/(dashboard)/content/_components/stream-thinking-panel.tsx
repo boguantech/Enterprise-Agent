@@ -35,7 +35,7 @@ export function StreamThinkingPanel({
       >
         <span className="inline-flex min-w-0 items-center gap-2 font-semibold text-slate-700">
           {active ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-slate-400" /> : null}
-          <span className="truncate">{title}</span>
+          <span className="truncate" title={title}>{title}</span>
         </span>
         <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>

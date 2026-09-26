@@ -15,6 +15,7 @@ import {
   Type,
 } from "lucide-react";
 import { authApi } from "@/lib/api/auth";
+import { useGeneralStore } from "@/lib/store";
 import { brandsApi, type BrandKitResponse } from "@/lib/api/brands";
 import { getApiErrorMessage } from "@/lib/api/http";
 import { SkeletonCustom } from "@/components/ui/skeleton-custom";
@@ -118,8 +119,8 @@ function BrandKitSummary({
           </span>
           <span className="text-xs font-medium" style={{ color: colorSurface.mutedForeground }}>更新：{formatDate(kit.updated_at)}</span>
         </div>
-        <h3 className="truncate text-2xl font-semibold tracking-tight">{title}</h3>
-        <p className="mt-2 line-clamp-2 text-sm leading-6" style={{ color: colorSurface.mutedForeground }}>{compactVoice(subtitle)}</p>
+        <h3 className="truncate text-2xl font-semibold tracking-tight" title={title}>{title}</h3>
+        <p className="mt-2 line-clamp-2 text-sm leading-6" style={{ color: colorSurface.mutedForeground }} title={subtitle || undefined}>{compactVoice(subtitle)}</p>
       </div>
 
       <div className="p-5">
@@ -176,7 +177,7 @@ function BrandSpec({
             ))}
           </span>
         ) : null}
-        <span className="truncate text-sm font-semibold text-slate-800">{value}</span>
+        <span className="truncate text-sm font-semibold text-slate-800" title={value}>{value}</span>
       </div>
     </div>
   );
@@ -188,7 +189,10 @@ export default function BrandListPage() {
   const [searchQuery, setSearchQuery] = useState("");
 
   const { data: me } = useSWR("auth-me", authApi.me);
-  const workspaceId = me?.workspace_id ?? null;
+  // Follow the Workspace selected in the sidebar switcher. Falling back to the
+  // identity's own Workspace keeps first paint working before the store hydrates.
+  const storeWorkspaceId = useGeneralStore((state) => state.currentWorkspace?.id ?? null);
+  const workspaceId = storeWorkspaceId ?? me?.workspace_id ?? null;
 
   const bundleState = useSWR(
     workspaceId ? ["brandkits-for-workspace", workspaceId] : null,
@@ -290,7 +294,7 @@ export default function BrandListPage() {
               </div>
               <div className="mt-4 rounded-lg bg-slate-50 px-3 py-3 text-sm">
                 <div className="text-xs font-semibold text-slate-400">当前企业</div>
-                <div className="mt-1 truncate font-semibold text-slate-800">{workspaceName}</div>
+                <div className="mt-1 truncate font-semibold text-slate-800" title={workspaceName}>{workspaceName}</div>
               </div>
               <div className="mt-3 rounded-lg bg-slate-50 px-3 py-3 text-sm">
                 <div className="text-xs font-semibold text-slate-400">最近更新</div>

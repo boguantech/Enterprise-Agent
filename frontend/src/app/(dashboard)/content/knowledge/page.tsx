@@ -18,6 +18,7 @@ import {
 import { appsApi, type KBQAAskResponse as KnowledgeAskResponse } from "@/lib/api/apps";
 import { Pager } from "@/components/ui/pager";
 import { authApi } from "@/lib/api/auth";
+import { useGeneralStore } from "@/lib/store";
 import { getApiErrorMessage, toUserFacingErrorMessage } from "@/lib/api/http";
 import {
   knowledgeApi,
@@ -83,8 +84,8 @@ function KnowledgeCard({
             <span className="text-xs text-slate-400">{sourceLabels[item.source_type] ?? "知识"}</span>
             {item.confidence != null && <span className="text-xs text-slate-400">{Math.round(item.confidence * 100)}%</span>}
           </div>
-          <h3 className="font-semibold text-slate-900 truncate">{localizeKnowledgeText(item.title)}</h3>
-          <p className="text-sm text-slate-500 line-clamp-3 mt-1 whitespace-pre-wrap">
+          <h3 className="font-semibold text-slate-900 truncate" title={localizeKnowledgeText(item.title)}>{localizeKnowledgeText(item.title)}</h3>
+          <p className="text-sm text-slate-500 line-clamp-3 mt-1 whitespace-pre-wrap" title={localizeKnowledgeText(item.content_raw) || undefined}>
             {localizeKnowledgeText(item.content_raw) || "无正文"}
           </p>
         </div>
@@ -149,7 +150,10 @@ export default function KnowledgePage() {
   const [qaError, setQaError] = useState<string | null>(null);
 
   const { data: me } = useSWR("auth-me", authApi.me);
-  const workspaceId = me?.workspace_id ?? null;
+  // Follow the Workspace selected in the sidebar switcher. Falling back to the
+  // identity's own Workspace keeps first paint working before the store hydrates.
+  const storeWorkspaceId = useGeneralStore((state) => state.currentWorkspace?.id ?? null);
+  const workspaceId = storeWorkspaceId ?? me?.workspace_id ?? null;
 
   const { data: offersPage } = useSWR(
     workspaceId ? ["knowledge-offers", workspaceId] : null,

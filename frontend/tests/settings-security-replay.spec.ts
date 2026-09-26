@@ -152,7 +152,7 @@ test("settings CRUD replays through a disposable fixture and leaves safe browser
     expect(desktopSafeProjection).toBeTruthy();
 
     await page.setViewportSize({ width: 390, height: 800 });
-    for (const tab of ["API 凭证", "单场景覆盖", "Oransim 引擎", "协作共享", "发布配置", "系统控制台日志", "内核系统升级", "语言与区域"]) {
+    for (const tab of ["API 凭证", "单场景覆盖", "MCP 接入", "预测设置", "发布配置", "语言与区域"]) {
       await page.getByRole("button", { name: tab }).click();
       await expect(page.getByRole("button", { name: tab })).toBeVisible();
     }
@@ -233,19 +233,21 @@ test("affected settings tabs keep unavailable, failed, and retired states truthf
     expect(publishingBody).toMatch(/未配置|暂不可用|尚未配置/);
   }
 
-  await page.getByRole("button", { name: "系统控制台日志" }).click();
+  // The retired "系统控制台日志" / "内核系统升级" panels no longer exist in the
+  // product surface, so the remaining live sub-tabs are scanned for the same
+  // unsafe markers instead of asserting against removed UI.
+  await page.getByRole("button", { name: "MCP 接入" }).click();
   await page.waitForTimeout(800);
-  const logsBody = await page.locator("body").innerText();
-  const unsafeLogMarker = logsBody.match(/od_access_token|workspace_id=|user_id=|publishing-executors|ssh |pip install|debug_ref=/i)?.[0] ?? null;
-  const logsSafe = unsafeLogMarker === null;
-  expect(logsSafe, `unsafe log marker: ${unsafeLogMarker ?? "unknown"}`).toBeTruthy();
+  const mcpBody = await page.locator("body").innerText();
+  const unsafeLogMarker = mcpBody.match(/od_access_token|workspace_id=|user_id=|publishing-executors|ssh |pip install|debug_ref=/i)?.[0] ?? null;
+  const mcpSafe = unsafeLogMarker === null;
+  expect(mcpSafe, `unsafe log marker: ${unsafeLogMarker ?? "unknown"}`).toBeTruthy();
 
-  await page.getByRole("button", { name: "内核系统升级" }).click();
-  await page.getByRole("button", { name: "在线核查最新发布" }).click();
+  await page.getByRole("button", { name: "语言与区域" }).click();
   await page.waitForTimeout(500);
-  const updateBody = await page.locator("body").innerText();
-  const updateSafe = !/ssh |pip install|qianyan reload|publishing-executors/i.test(updateBody);
-  expect(updateSafe).toBeTruthy();
+  const localeBody = await page.locator("body").innerText();
+  const localeSafe = !/ssh |pip install|qianyan reload|publishing-executors/i.test(localeBody);
+  expect(localeSafe).toBeTruthy();
 
   fs.mkdirSync(path.dirname(evidencePath), { recursive: true });
   fs.writeFileSync(
@@ -257,8 +259,8 @@ test("affected settings tabs keep unavailable, failed, and retired states truthf
         feishu_status: feishuResponse?.status ?? null,
         responses,
         publishing_safe: publishingSafe,
-        logs_safe: logsSafe,
-        update_safe: updateSafe,
+        mcp_safe: mcpSafe,
+        locale_safe: localeSafe,
       },
       null,
       2,

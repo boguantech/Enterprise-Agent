@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   FileCheck,
   CheckCircle,
@@ -9,28 +9,40 @@ import {
   User,
   Clock,
   ChevronRight,
-  Eye,
   Download,
   Info,
   Sparkles,
   AlertCircle,
 } from "lucide-react";
-import { damService, DamReviewTask } from "@/lib/api/dam";
+import { damService } from "@/lib/api/dam";
+import { getApiErrorMessage } from "@/lib/api/http";
+import { openDamDownload, resolveDamDownloadUrl } from "@/lib/dam-download";
+import { useGeneralStore } from "@/lib/store";
 
 interface AuditItem {
   id: string;
   title: string;
-  submittedBy: string;
   submittedAt: string;
-  type: "script" | "proposal" | "media";
+  type: "script" | "proposal" | "media" | "finished_video";
   summary: string;
-  details: any;
+  details: {
+    fileName?: string;
+    fileSize?: string | number;
+  };
   target_id: string;
   target_type: string;
+  status: "pending_review" | "approved" | "rejected";
+  sourceDomain?: string;
+  sourceSubmissionId?: string;
+  snapshotHash?: string;
+  snapshotSchemaVersion?: string;
+  taskVersion?: number;
+  resourceVersion?: number;
+  attachmentRefs?: Array<{ filename?: string; role?: string; size?: number; availability?: string }>;
 }
 
 export default function AuditsPage() {
-  const [activeTab, setActiveTab] = useState<"script" | "proposal" | "media">("script");
+  const [activeTab, setActiveTab] = useState<"script" | "proposal" | "media" | "finished_video">("script");
   const [audits, setAudits] = useState<AuditItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -39,51 +51,104 @@ export default function AuditsPage() {
   const [showRejectForm, setShowRejectForm] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  const workspaceId = typeof window !== "undefined" ? localStorage.getItem("current_workspace_id") || "" : "";
+  const workspaceId = useGeneralStore((state) => state.currentWorkspace?.id || "");
+
+  const loadAudits = useCallback(async () => {
+    if (!workspaceId) return;
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await damService.getReviewTasks({
+        workspace_id: workspaceId,
+        status: "pending_review",
+        page: 1,
+        page_size: 100,
+      });
+
+      const transformed: AuditItem[] = response.data.map((task) => ({
+        id: task.id,
+        title: task.title || task.display_title || `${task.target_type} - ${task.target_id}`,
+        submittedAt: new Date(task.created_at).toLocaleString("zh-CN"),
+        type: task.target_type as AuditItem["type"],
+        summary: task.summary || task.display_summary || `待审核的 ${task.target_type}`,
+        details: {
+          fileName: task.attachment_refs?.[0]?.filename,
+          fileSize: task.attachment_refs?.[0]?.size,
+        },
+        target_id: task.target_id,
+        target_type: task.target_type,
+        status: task.status,
+        sourceDomain: task.source_domain,
+        sourceSubmissionId: task.source_submission_id || undefined,
+        snapshotHash: task.snapshot_hash,
+        snapshotSchemaVersion: task.snapshot_schema_version || undefined,
+        taskVersion: task.task_version,
+        resourceVersion: task.resource_version,
+        attachmentRefs: task.attachment_refs,
+      }));
+
+      setAudits(transformed);
+    } catch (err) {
+      console.error("Failed to load review tasks:", err);
+      setError("加载审核任务失败，请检查权限后重试");
+    } finally {
+      setLoading(false);
+    }
+  }, [workspaceId]);
 
   // 加载审核任务
   useEffect(() => {
-    if (!workspaceId) return;
+    void Promise.resolve().then(loadAudits);
+  }, [loadAudits]);
 
-    const loadAudits = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-        const response = await damService.getReviewTasks({
-          workspace_id: workspaceId,
-          status: "pending",
-          page: 1,
-          page_size: 100,
-        });
-
-        // 转换后端数据到前端格式
-        const transformed: AuditItem[] = response.data.map((task) => ({
-          id: task.id,
-          title: `${task.target_type} - ${task.target_id}`,
-          submittedBy: task.workspace_id,
-          submittedAt: new Date(task.created_at).toLocaleString("zh-CN"),
-          type: task.target_type as "script" | "proposal" | "media",
-          summary: `待审核的 ${task.target_type}`,
-          details: {},
-          target_id: task.target_id,
-          target_type: task.target_type,
-        }));
-
-        setAudits(transformed);
-      } catch (err) {
-        console.error("Failed to load review tasks:", err);
-        setError("加载审核任务失败，请刷新重试");
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadAudits();
-  }, [workspaceId]);
+  const handleSelectAudit = async (item: AuditItem) => {
+    setSelectedAudit(item);
+    setShowRejectForm(false);
+    try {
+      const detail = await damService.getReviewTaskDetail(workspaceId, item.id);
+      setSelectedAudit((current) => current?.id === item.id ? {
+        ...current,
+        title: detail.display_title || current.title,
+        summary: detail.display_summary || current.summary,
+        sourceDomain: detail.source_domain || current.sourceDomain,
+        sourceSubmissionId: detail.source_submission_id || current.sourceSubmissionId,
+        snapshotHash: detail.snapshot_hash || current.snapshotHash,
+        snapshotSchemaVersion: detail.snapshot_schema_version || current.snapshotSchemaVersion,
+        taskVersion: detail.task_version || current.taskVersion,
+        resourceVersion: detail.resource_version || current.resourceVersion,
+        attachmentRefs: detail.attachment_refs || current.attachmentRefs,
+        details: {
+          ...current.details,
+          fileName: detail.attachment_refs?.[0]?.filename || current.details.fileName,
+          fileSize: detail.attachment_refs?.[0]?.size || current.details.fileSize,
+        },
+      } : current);
+    } catch (err) {
+      console.error("Failed to load review task detail:", err);
+      triggerToast("审核详情暂不可用，请稍后重试。\n");
+    }
+  };
 
   const triggerToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 2500);
+  };
+
+  /**
+   * Resolve the review target's file through the shared download decision.
+   *
+   * The endpoint is picked from the review task's own `target_type`, so the
+   * same object downloads from the same endpoint here as it does on `/dam`
+   * (`media`) or `/dam/videos` (`finished_video`). Targets without a file
+   * payload (script/proposal) get a stable reason instead of a guessed route.
+   */
+  const handleDownloadTarget = async (item: AuditItem) => {
+    if (!workspaceId) return;
+    try {
+      openDamDownload(await resolveDamDownloadUrl(workspaceId, item.target_type, item.target_id));
+    } catch (error) {
+      triggerToast(getApiErrorMessage(error, "当前任务未返回可用的下载地址。"));
+    }
   };
 
   const handleApprove = async (id: string) => {
@@ -132,12 +197,13 @@ export default function AuditsPage() {
         <div className="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-lg flex items-center gap-2">
           <AlertCircle className="w-5 h-5 flex-shrink-0" />
           <span className="text-sm">{error}</span>
+          <button type="button" onClick={() => void loadAudits()} className="ml-auto rounded-md border border-red-200 px-2 py-1 text-xs font-semibold hover:bg-red-100">重试</button>
         </div>
       )}
 
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">统一审核中心</h1>
+        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">审核中心</h1>
         <p className="text-sm text-slate-500 mt-1">
           作为 Workspace Admin，在此一站式审批从 Content 域推送的脚本与策划大纲，以及 DAM 域提审的成品视频。
         </p>
@@ -149,11 +215,12 @@ export default function AuditsPage() {
           { id: "script", name: "待审核脚本", count: audits.filter(a => a.type === "script").length },
           { id: "proposal", name: "待审核方案", count: audits.filter(a => a.type === "proposal").length },
           { id: "media", name: "待审核素材", count: audits.filter(a => a.type === "media").length },
+          { id: "finished_video", name: "待审核成片", count: audits.filter(a => a.type === "finished_video").length },
         ].map((tab) => (
           <button
             key={tab.id}
             onClick={() => {
-              setActiveTab(tab.id as any);
+              setActiveTab(tab.id as AuditItem["type"]);
               setSelectedAudit(null);
               setShowRejectForm(false);
             }}
@@ -191,20 +258,15 @@ export default function AuditsPage() {
               <div
                 key={item.id}
                 onClick={() => {
-                  setSelectedAudit(item);
-                  setShowRejectForm(false);
+                  void handleSelectAudit(item);
                 }}
                 className={`p-4 hover:bg-slate-50 transition-all flex items-center justify-between cursor-pointer ${
                   selectedAudit?.id === item.id ? "bg-slate-50/80 border-l-4 border-blue-600" : ""
                 }`}
               >
                 <div className="space-y-1.5 min-w-0">
-                  <h3 className="font-bold text-slate-800 text-sm truncate">{item.title}</h3>
+                  <h3 className="font-bold text-slate-800 text-sm truncate" title={item.title}>{item.title}</h3>
                   <div className="text-xs text-slate-400 flex items-center gap-3">
-                    <span className="flex items-center gap-1">
-                      <User className="w-3.5 h-3.5" />
-                      {item.submittedBy}
-                    </span>
                     <span className="flex items-center gap-1">
                       <Clock className="w-3.5 h-3.5" />
                       {item.submittedAt}
@@ -225,84 +287,54 @@ export default function AuditsPage() {
                 {/* Header */}
                 <div className="border-b border-slate-50 pb-4">
                   <div className="text-[10px] font-bold text-blue-600 uppercase tracking-wider mb-1">
-                    {selectedAudit.type === "script" ? "拍摄分镜脚本" : selectedAudit.type === "proposal" ? "策划方案提审" : "素材审批"}
+                    {selectedAudit.type === "script"
+                      ? "拍摄分镜脚本"
+                      : selectedAudit.type === "proposal"
+                        ? "策划方案提审"
+                        : selectedAudit.type === "finished_video"
+                          ? "成片审批"
+                          : "素材审批"}
                   </div>
                   <h2 className="text-base font-bold text-slate-800">{selectedAudit.title}</h2>
                   <p className="text-xs text-slate-400 mt-2">{selectedAudit.summary}</p>
+                  <div className="mt-3 inline-flex rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-700">
+                    {selectedAudit.status === "pending_review" ? "等待审核" : selectedAudit.status === "approved" ? "审核通过" : "已驳回"}
+                  </div>
                 </div>
 
                 {/* Details rendering based on type */}
                 <div className="text-xs space-y-4">
-                  {selectedAudit.type === "script" && (
-                    <div className="space-y-3">
-                      <h4 className="font-bold text-slate-700 flex items-center gap-1">
-                        <Sparkles className="w-3.5 h-3.5 text-blue-500" />
-                        <span>脚本分镜表</span>
-                      </h4>
-                      <div className="border border-slate-100 rounded-lg overflow-hidden divide-y divide-slate-50">
-                        {selectedAudit.details.scenes.map((sc: any) => (
-                          <div key={sc.scene_no} className="p-3 bg-slate-50/50 space-y-1">
-                            <div className="font-bold text-slate-700">分镜 {sc.scene_no} ({sc.duration})</div>
-                            <p className="text-slate-500 mt-0.5">{sc.narration}</p>
-                            <div className="text-[10px] text-slate-400 mt-1">B-roll: {sc.b_roll}</div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
+                  <div className="grid grid-cols-2 gap-3 rounded-lg border border-blue-100 bg-blue-50/50 p-3">
+                    <div><span className="text-slate-400 block">来源域</span><span className="font-semibold text-slate-700">{selectedAudit.sourceDomain || "未返回"}</span></div>
+                    <div><span className="text-slate-400 block">任务版本</span><span className="font-semibold text-slate-700">v{selectedAudit.taskVersion || 1}</span></div>
+                    <div className="col-span-2"><span className="text-slate-400 block">来源提交</span><span className="font-mono text-[10px] text-slate-700 break-all">{selectedAudit.sourceSubmissionId || selectedAudit.target_id}</span></div>
+                    <div className="col-span-2"><span className="text-slate-400 block">快照哈希</span><span className="font-mono text-[10px] text-slate-700 break-all">{selectedAudit.snapshotHash || "未返回"}</span></div>
+                    <div><span className="text-slate-400 block">快照版本</span><span className="font-semibold text-slate-700">{selectedAudit.snapshotSchemaVersion || "未返回"}</span></div>
+                    <div><span className="text-slate-400 block">资源版本</span><span className="font-semibold text-slate-700">v{selectedAudit.resourceVersion || 1}</span></div>
+                  </div>
                   {selectedAudit.type === "proposal" && (
                     <div className="space-y-3">
                       <h4 className="font-bold text-slate-700">策划方案详情</h4>
                       <div className="space-y-2.5 bg-slate-50 p-3.5 rounded-lg border border-slate-100">
-                        <div>
-                          <span className="text-slate-400 block mb-0.5">目标人群:</span>
-                          <span className="text-slate-700 font-semibold">{selectedAudit.details.targetAudience}</span>
-                        </div>
-                        <div>
-                          <span className="text-slate-400 block mb-0.5">营销目标:</span>
-                          <span className="text-slate-700 font-semibold">{selectedAudit.details.objectives}</span>
-                        </div>
-                        <div className="border-t border-slate-200/50 pt-2.5 mt-2 flex items-center justify-between">
+                        <div className="flex items-center justify-between">
                           <div className="flex items-center gap-1.5 overflow-hidden">
                             <FileText className="w-4 h-4 text-slate-400 shrink-0" />
-                            <span className="font-semibold text-slate-700 truncate">{selectedAudit.details.fileName}</span>
+                            <span className="font-semibold text-slate-700 truncate" title={selectedAudit.details.fileName}>{selectedAudit.details.fileName}</span>
                             <span className="text-[10px] text-slate-400">({selectedAudit.details.fileSize})</span>
                           </div>
-                          <button
-                            onClick={() => triggerToast(`已成功下载策划附件 ${selectedAudit.details.fileName}`)}
-                            className="text-blue-600 hover:text-blue-800 hover:underline font-bold text-xs shrink-0 flex items-center gap-0.5"
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                            <span>下载大纲</span>
-                          </button>
                         </div>
                       </div>
                     </div>
                   )}
 
-                  {selectedAudit.type === "media" && (
+                  {(selectedAudit.type === "media" || selectedAudit.type === "finished_video") && (
                     <div className="space-y-3">
                       <h4 className="font-bold text-slate-700">成片参数信息</h4>
                       <div className="space-y-2.5 bg-slate-50 p-3.5 rounded-lg border border-slate-100">
-                        <div className="grid grid-cols-2 gap-3">
-                          <div>
-                            <span className="text-slate-400 block mb-0.5">视频长度:</span>
-                            <span className="text-slate-700 font-semibold">{selectedAudit.details.duration}</span>
-                          </div>
-                          <div>
-                            <span className="text-slate-400 block mb-0.5">分辨率:</span>
-                            <span className="text-slate-700 font-semibold">{selectedAudit.details.resolution}</span>
-                          </div>
-                        </div>
-                        <div>
-                          <span className="text-slate-400 block mb-0.5">关联脚本:</span>
-                          <span className="text-slate-700 font-semibold">{selectedAudit.details.associatedScript}</span>
-                        </div>
                         <div className="border-t border-slate-200/50 pt-2.5 mt-2 flex items-center justify-between">
-                          <span className="text-[10px] text-slate-400">成片下载通道已就绪</span>
+                          <span className="text-[10px] text-slate-400">下载需通过当前合同授权</span>
                           <button
-                            onClick={() => triggerToast(`已成功下载成品视频 ${selectedAudit.details.videoUrl}`)}
+                            onClick={() => void handleDownloadTarget(selectedAudit)}
                             className="text-blue-600 hover:text-blue-800 hover:underline font-bold text-xs flex items-center gap-0.5"
                           >
                             <Download className="w-3.5 h-3.5" />

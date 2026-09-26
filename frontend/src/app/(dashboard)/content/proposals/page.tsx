@@ -25,7 +25,7 @@ export default function ProposalsPage() {
         <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
           正在确认管理员登录态...
         </div>
-      ) : error || !me?.content_enabled ? (
+      ) : error || !me?.content_access_enabled ? (
         <div className="rounded-xl border border-red-100 bg-red-50 p-6 text-sm text-red-700">
           当前账号无权查看此说明页。
         </div>

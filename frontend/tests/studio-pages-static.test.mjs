@@ -58,3 +58,14 @@ test("shared studio component honors strategy_unit_id query and image references
   assert.match(source, /suggestReferences/, "image studio should use backend reference suggestions");
   assert.match(source, /scope_type:\s*"offer"/, "image studio reference assets should come from offer-scoped Content assets");
 });
+
+test("studio option catalogues come from the API, never a silent shipped fallback", () => {
+  const source = read("frontend/src/app/(dashboard)/content/_components/studio-real-pages.tsx");
+  // Built-in option lists masked API outages with possibly-stale values.
+  assert.doesNotMatch(source, /SHIPPED_PLATFORM_OPTIONS/);
+  assert.doesNotMatch(source, /SHIPPED_PERSONA_OPTIONS/);
+  assert.doesNotMatch(source, /SHIPPED_STRUCTURE_OPTIONS/);
+  assert.doesNotMatch(source, /SHIPPED_GOAL_OPTIONS/);
+  assert.match(source, /topicPlatformsUnavailable/);
+  assert.match(source, /scriptOptionsUnavailable/);
+});
