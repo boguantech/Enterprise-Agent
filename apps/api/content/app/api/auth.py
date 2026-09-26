@@ -25,7 +25,7 @@ from app.schemas.auth import (
     SignInRequest,
 )
 
-from app.libs.rate_limit import check_rate_limit
+from app.libs.rate_limit import check_rate_limit, subject_key
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -124,7 +124,10 @@ async def setup(body: SetupRequest, response: Response, db: AsyncSession = Depen
 
 @router.post("/signin", response_model=MeResponse)
 async def signin(body: SignInRequest, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
-    check_rate_limit(request)
+    # Bound per transport identity AND per targeted account. The account bucket
+    # is what makes the throttle real: rotating X-Forwarded-For buys a fresh IP
+    # bucket but not a fresh budget for the account being guessed.
+    check_rate_limit(request, route="signin", subject=subject_key(str(body.email), namespace="email"))
     try:
         user = await auth_service.authenticate(db, str(body.email), body.password)
     except ValueError as e:
@@ -231,7 +234,9 @@ async def change_password(body: ChangePasswordRequest, request: Request, db: Asy
 
 @router.post("/forgot-password", response_model=MessageResponse)
 async def forgot_password(body: ForgotPasswordRequest, request: Request, db: AsyncSession = Depends(get_db)):
-    check_rate_limit(request)
+    check_rate_limit(
+        request, route="forgot-password", subject=subject_key(str(body.email), namespace="email")
+    )
     # Short-circuit when no mail provider is configured. Without this,
     # the user sees a green "reset link sent" toast and waits forever
     # for an email that never arrives — the URL only ever lands in the
@@ -263,7 +268,12 @@ async def forgot_password(body: ForgotPasswordRequest, request: Request, db: Asy
 
 @router.post("/reset-password", response_model=MessageResponse)
 async def reset_password(body: ResetPasswordRequest, request: Request, db: AsyncSession = Depends(get_db)):
-    check_rate_limit(request)
+    # Keyed on the reset token, not the email: this endpoint takes no email, and
+    # the token is the only subject the caller presents. It is hashed by
+    # subject_key, so the limiter's memory holds no usable reset link.
+    check_rate_limit(
+        request, route="reset-password", subject=subject_key(body.token, namespace="reset")
+    )
     if body.new_password != body.password_confirm:
         raise HTTPException(400, "Passwords do not match")
     try:

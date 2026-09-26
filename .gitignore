@@ -33,6 +33,13 @@
 !/apps/api/content/alembic/**
 !/apps/api/content/tests/
 /apps/api/content/tests/*
+# Test bootstrap: pins DATABASE_URL/SECRET_KEY/ENVIRONMENT so the suite cannot
+# bind to an ambient business database or to a real deployment's secrets.
+!/apps/api/content/tests/conftest.py
+# Auth rate-limit regression tests (X-Forwarded-For bypass + per-account bucket).
+!/apps/api/content/tests/test_auth_rate_limit.py
+# wave1 security: carries the ENVIRONMENT/SECRET_KEY fail-closed assertions.
+!/apps/api/content/tests/test_wave1_security.py
 !/apps/api/content/tests/test_phase_f_publish_executors.py
 !/apps/api/content/tests/test_phase_g_draft_first_executors.py
 !/apps/api/content/tests/test_phase_g_plus_dam_account_tasks.py
@@ -88,6 +95,10 @@
 /skills/
 /seed/
 /golden-secrets/
+# Golden Seed database dumps written by scripts/golden-seed.ps1. Private
+# database snapshots; the root compose bind-mounts this into postgres at
+# /golden-seed-data and /golden-seed-backup.
+/golden-seeds/
 # Demo media cache: real CC-licensed images fetched by
 # scripts/demo-assets-fetch.ps1. Kept out of git (size + licence hygiene); the
 # seeder reads it read-only and the snapshot archives it.
