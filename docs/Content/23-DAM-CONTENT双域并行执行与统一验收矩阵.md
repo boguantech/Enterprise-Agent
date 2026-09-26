@@ -1,8 +1,14 @@
 # DAM / Content 双域并行执行与统一验收矩阵
 
+## 2026-09-08 统一验收口径
+
+所有环境 binding manifest 都是一次性 ETL；默认 dry-run，active global-admin 原子 apply，不接受 `expected_sha256`，不计算或保存 manifest hash。数据库 binding/capability projection 是运行时唯一事实；导入后文件或外部摘要缺失不构成运行时 blocker。下文历史 `[B-ID-DATA]` 以当前 projection 复读结果为准。HMAC 双向密钥与 S3/OSS secret 仍为服务运行时必需配置。
+
+对象存储统一 `upload_url + fields` 与 S3-compatible adapter；MinIO 仅用于本地真实验收，阿里云通过 endpoint/凭据/bucket/region 切换。网络限流由入口网关承担；DAM 不依赖 Redis，复用 PostgreSQL、RequestReceipt、outbox 与 `folder_download_tasks`。普通文件/文本差异和种子数据的 hash 门禁为重点反模式；除用户明确要求外，新增或主动使用 hash/sha256 须先询问授权，仅限安全、完整性、幂等目的。
+
 ## 2026-08-11 continuation evidence handoff
 
-Content evidence bundle fresh：后端全量 `451 passed, 8 skipped`、定向 DAM/RBAC/Settings `86 passed`、OpenAPI `220/301` exact、focused lint/typecheck、前端静态 `19 passed`/typecheck/build、真实 PostgreSQL/compose smoke、真实 Cookie super_admin 第二 Workspace Settings 保存/刷新/恢复和 Content 页面点击均通过。联合 handoff 仍只交付证据与 blocker：真实 manifest、DAM provider/IAM/secret、观测阈值演练、四角色 Cookie、D/C 流量和 G3-G5 未签署；compat/stub/static 不计入联合完成。
+Content evidence bundle fresh：后端全量 `451 passed, 8 skipped`、定向 DAM/RBAC/Settings `86 passed`、OpenAPI `220/301` exact、focused lint/typecheck、前端静态 `19 passed`/typecheck/build、真实 PostgreSQL/compose smoke、真实 Cookie super_admin 第二 Workspace Settings 保存/刷新/恢复和 Content 页面点击均通过。联合 handoff 交付数据库 binding/capability projection、DAM provider/IAM/secret、观测阈值演练、四角色 Cookie、D/C 流量和 G3-G5 的证据；manifest 文件和外部摘要不属于联合门槛，compat/stub/static 不计入联合完成。
 
 ## 2026-08-11 分层验收矩阵（当前执行口径）
 
@@ -61,7 +67,7 @@ Content evidence bundle fresh：后端全量 `451 passed, 8 skipped`、定向 DA
 | 标记 | 含义 | 勾选规则 |
 | --- | --- | --- |
 | `[P]` 或 Content 未标记任务 | 可依据冻结合同独立并行 | 本域代码和本域测试通过即可勾选 |
-| `[B-ID-DATA]` | 等待真实 binding manifest/双 Workspace 数据 | Content 模型、迁移、解析器、导入器和 stub 测试可完成；真实数据导入与 G3 验收保持未勾选 |
+| `[B-ID-DATA]` | 等待数据库 binding/capability projection 或双 Workspace 数据 | Content 模型、迁移、解析器、导入器和测试可完成；缺少导入文件或外部摘要不形成 blocker |
 | `[B-CONTENT]` | DAM 实现等待 Content provider | 可以完成 stub 测试，真实 provider 验收不得提前勾选 |
 | `[B-DAM]` | Content 实现等待 DAM provider | 可以完成 consumer/stub 测试，真实 provider 验收不得提前勾选 |
 | `[B-DAM-IAM]` | 等待 DAM 权威账号、成员、角色、凭证和管理 provider | Content 权限收紧、安全 DTO/UI 已完成；版本化 path、strict projection/command DTO、撤销语义和 provider fixture 未冻结前，consumer/stub/TaskRun 对账不得猜协议实现，真实统一写入和多租户 G5 不得通过 |
@@ -73,14 +79,14 @@ Blocked 是允许的交付状态，必须记录缺失 provider、环境、owner 
 
 | 工作流 | Content Agent 可立即并行 | DAM Agent 可立即并行 | 真实阻塞点 | 联合完成证据 |
 | --- | --- | --- | --- | --- |
-| 合同与安全 | Content tasks 1.*、2.*、4.* | DAM tasks 1.*、2.* | 真实 binding manifest、双方 OpenAPI | 绑定导入审计、固定 HMAC 向量、签名篡改、双 Workspace、OpenAPI 无差异 |
+| 合同与安全 | Content tasks 1.*、2.*、4.* | DAM tasks 1.*、2.* | 数据库 binding projection、双方 OpenAPI | 绑定导入审计、固定 HMAC 向量、签名篡改、双 Workspace、OpenAPI 无差异 |
 | 审批链路 | Content tasks 2.*、4.1～4.8 | DAM tasks 3.*、4.1～4.8、5.1～5.6 | DAM 4.9 等 Content C-01；Content 9.5 等 DAM D-01/D-02 | 不可变 hash、重复提交、approve/reject、失败不通过、callback replay |
 | 素材软引用 | Content tasks 5.* | DAM tasks 6.1～6.9 | DAM 5.7/6.10 等 Content C-02/consumer；Content 9.5 等 D-03～D-05 | 幂等 Asset、短 URL 不落库、标签独立、删除/恢复/reconciliation |
 | 成片关联 | Content tasks 6.* | DAM tasks 7.1～7.9 | DAM 7.10 等 Content C-03/C-04/consumer；Content 9.5 等 D-06～D-08 | verified script、approved+available、单主成片、无第三次审批、preflight |
 | 前端 | Content tasks 7.* | DAM tasks 8.* | 真实 provider 与登录环境 | 两端无第二 client/mock/fallback，完整 loading/error/denied/terminal 状态 |
 | 账号/权限/设置 | Content tasks 11.*（`/settings` global-admin guard、同页 Workspace 模型设置 Tab、超管切换业务隔离、三类固定 Content 角色与 `content_enabled` 门禁） | DAM identity/auth tasks（权威账号、成员、`dam_role`、`content_enabled`、凭证 provider） | DAM IAM 管理合同、邀请 provider、真实迁移数据 | 系统设置 403、模型设置按 Workspace 隔离、超管切换后业务越权 403、normal_user 域访问拒绝、三类角色边界、统一用户管理、分域凭证/角色、撤销传播和对账 |
-| 生产运行 | Content tasks 8.*、9.1～9.4 | DAM tasks 9.*、10.1～10.4 | secret、真实 binding manifest、真实 PostgreSQL/OSS/worker、两个 Workspace | 单域 runtime/security/migration evidence bundle |
-| 联合验收 | Content tasks 9.5～9.7 | DAM tasks 10.5～10.10 | 上述单域 Gate 全部通过 | 真实 API+browser+failure+canary+rollback 证据 |
+| 生产运行 | Content tasks 8.*、9.1～9.4 | DAM tasks 9.*、10.1～10.4 | secret、数据库 binding projection、真实 PostgreSQL/OSS/worker、两个 Workspace | 单域 runtime/security/migration evidence bundle |
+| 联合验收 | Content tasks 9.5～9.7 | DAM tasks 10.5～10.10 | 上述单域 Gate 全部通过 | 真实 API+browser+有限故障矩阵证据；429 由 worker 合同测试覆盖；部署 rollback 属稳定生产运维阶段 |
 
 ## 5. Gate 顺序
 
@@ -90,7 +96,7 @@ Blocked 是允许的交付状态，必须记录缺失 provider、环境、owner 
 | G0.5 身份/设置合同冻结 | 22/23 号合同与两个 domain change 可读 | 系统设置（平台默认/Provider/安全策略）与 Workspace 模型设置（超级管理员切换后维护）分层；双层超管作用域、三类固定 Content 角色/`content_enabled` 门禁和 IAM 管理 fixture 无冲突 | 先修原有 specs/tasks，不开放统一写入口 |
 | G1 Content 独立审计 | Content 非外部实现完成 | binding 模型/迁移/strict manifest dry-run+import、审计、Content tests、OpenAPI、frontend、双租户 stub、strict validate 通过 | 只回到 Content change 修复 |
 | G2 DAM 独立审计 | DAM `[P]` 实现完成 | DAM tests、migration、worker、OpenAPI、frontend、双租户 stub、strict validate 通过 | 只回到 DAM change 修复 |
-| G3 Provider 合同 | G1、G2 通过，真实双 Workspace binding manifest 与 provider 环境就绪 | 先原子导入并复读 binding，再完成 D-01～D-08 与 C-01～C-04 双向真实合同测试 | 保留 blocked evidence，不得走 compatibility success |
+| G3 Provider 合同 | G1、G2 通过，双 Workspace binding projection 与 provider 环境就绪 | 先复读数据库 projection，再完成 D-01～D-08 与 C-01～C-04 双向真实合同测试 | 保留 blocked evidence，不得走 compatibility success |
 | G4 三链路 E2E | G3 通过 | 三条 happy path 与 retry/replay/cross-tenant/deletion/reconciliation 全绿 | 定位 owner 后只修对应 domain，重新跑受影响 Gate |
 | G5 Canary/生产签署 | G4、两个 domain change、运行安全、rollback drill 通过 | 统一管理、设置隔离、分域凭证、撤销传播和 canary 租户隔离满足阈值，umbrella sign-off | 停止新命令、保留 pending/terminal 事实并回滚 |
 
@@ -100,7 +106,7 @@ G1 与 G2 可以完全并行，完成顺序不构成依赖。Content binding 的
 
 每个 domain evidence bundle 至少包含：
 
-1. change 名称、commit/构建镜像、OpenAPI hash、contract fixture hash。
+1. change 名称、commit/构建镜像、OpenAPI 对象级 diff、contract fixture 对象级 diff。
 2. 未完成/blocked task、责任 owner、解除条件和预计重跑 Gate。
 3. migration upgrade/recovery、真实 PostgreSQL、worker crash recovery 结果。
 4. 单元、集成、契约、双 Workspace 越权、安全和前端 build 结果。
@@ -118,7 +124,7 @@ Content auditor 不替 DAM task 打勾，DAM auditor 不替 Content task 打勾�
 - 两个 domain change 的身份/设置任务完成：统一管理页真实可用，DAM 权威身份与 Content 投影可对账，两域凭证分离，Content/DAM 角色分别生效，平台设置仅 global admin 可管理。
 - 双方 OpenAPI、固定 HMAC 向量、provider/consumer contract test 无差异。
 - 素材、审批、成片三链路真实 API 与浏览器 E2E 全部通过。
-- retry、replay、乱序、跨租户、源删除、reconciliation、worker 恢复和 rollback 全部通过。
+- retry、replay、乱序、跨租户、源删除、reconciliation、worker 恢复和 stale-version no-regression 全部通过。
 - real mode 不存在失败后 compatibility confirm、内联 mock 或 simulated success。
 - umbrella canary 和最终生产签署完成后，才删除临时 compatibility 路径并归档对应 change。
 
@@ -128,7 +134,7 @@ Content auditor 不替 DAM task 打勾，DAM auditor 不替 Content task 打勾�
 | --- | --- | --- | --- |
 | G0 合同冻结 | Content 侧通过 | 双方合同 owner | Content fixture、HMAC 向量、OpenSpec strict 已通过；仍需 `[B-DAM]` 导入并 diff DAM OpenAPI |
 | G1 Content 独立实现 | 部分通过 | Content Agent | SQLite 全量、隔离 PostgreSQL migration/新镜像 health/OpenAPI/binding/TaskRun recovery、定向 D/C stub、前端 typecheck/build 已通过；全仓 frontend lint 仍被 DAM-owned 页面 9 个既有 error 阻塞，Content 触及文件 0 error |
-| `[B-ID-DATA]` | blocked | Content 运维 + DAM identity data owner | 提供 `content-dam-bindings.v1` 的两个真实 Workspace/Actor 行、外带 SHA-256 和 active global-admin 导入 actor |
+| `[B-ID-DATA]` | blocked | Content 运维 + DAM identity data owner | 提供 `content-dam-bindings.v1` 的两个真实 Workspace/Actor 行和 active global-admin 导入 actor |
 | `[B-DAM]` | blocked | DAM team | 提供 strict DAM OpenAPI、base URL、D-01～D-08 provider、outbox C-01/C-02 consumer 与 C-03/C-04 consumer；不得用 Content stub 代替 |
 | `[B-SECRET]` | blocked | 双域运维 | secret store 注入 current/previous key，完成轮换、过期 key、signature/replay 告警 |
 | `[B-DAM-IAM]` | blocked | DAM identity/auth owner | 交付版本化 IAM path、strict projection/command DTO、撤销/凭证语义和 provider fixture；Content 已完成本域权限/安全 DTO/UI，合同冻结后才在单一 DAM adapter/TaskRun 上实现 consumer 与对账，真实写入后再复读 |
@@ -173,11 +179,11 @@ Content auditor 不替 DAM task 打勾，DAM auditor 不替 Content task 打勾�
 | Content 全量回归 | Content-owned 通过 | 显式异步 SQLite `451 passed, 8 skipped`；真实 PostgreSQL 一次性库 `alembic upgrade head` + migration/constraint/lock `3 passed`，数据库已删除 |
 | OpenAPI / quality | Content-owned 通过 | `/api/v1/*` runtime 与快照 `220 paths / 301 schemas` exact；focused ruff 通过；5 个 DAM 核心模块 mypy 通过；前端 static `19 passed`、typecheck/build 26 routes 通过 |
 | 安全观测 | Content 子项通过，生产告警 blocked | replay/signature/cross-tenant/drift/backlog/dead-letter 脱敏结构化事件有测试；真实阈值、通知路由、触发/恢复演练缺失，标 `[B-OBS]` |
-| 真实 binding manifest | blocked `[B-ID-DATA]` | 未发现带 out-of-band SHA-256 的 `content-dam-bindings.v1` 与两个真实 Workspace/Actor；禁止使用显式 mock fixture 标绿。解除后按 `import-dam-bindings --expected-sha256 ... --apply` dry-run/apply/复读 |
+| 真实 binding manifest（历史） | 历史 `[B-ID-DATA]`，以当前 projection 复验为准 | 当时未发现数据库 projection；禁止使用显式 mock fixture 标绿。当前不要求保留输入文件或外部摘要 | 复验 `import-dam-bindings` 的 dry-run/apply 结果及数据库 projection |
 | DAM provider / IAM contract | blocked `[B-DAM]` + `[B-DAM-IAM]` | 未交付 strict DAM OpenAPI、D/C provider、版本化 IAM projection/command 与 provider fixture；不得由 Content 猜 alias 或新增 client |
 | Cookie / 双 Workspace / G3-G5 | blocked `[J]` | 当前仅 1 个启用 super_admin；已完成其第二 Workspace 两字段保存→刷新→恢复继承子项，缺四角色真实 Cookie、真实 DAM 流量、secret 与联合 Gate 证据 |
 
-本节最新结果只更新 Content-owned readiness，不关闭任何外部 Gate；在真实 manifest、provider、IAM、secret、观测和四角色 Cookie 齐备前，不得声明三链路联合生产、canary/rollback 签署或 archive。
+本节最新结果只更新 Content-owned readiness，不关闭仍存在的外部 Gate；在 provider、IAM、secret、观测和四角色 Cookie 齐备前，不得声明三链路联合生产、canary/rollback 签署或 archive。数据库 projection 已存在时，不因输入文件或外部摘要缺失而阻塞。
 
 ## 12. 2026-08-24 Provider capability governance Content-owned fresh acceptance
 
@@ -190,4 +196,133 @@ Content auditor 不替 DAM task 打勾，DAM auditor 不替 Content task 打勾�
 | `PROVIDER-REAL-03` | Provider 实际生效的素材、场景与 Assistant 业务链路 | Golden Provider 配置已由现有 Fernet 封装注入 | 浏览器点击场景选择、素材上传/识别和 Assistant 发送；复读真实请求、SSE/tool start-end、持久化结果、失败分支和清理结果 | **Content-owned 通过**；Codex/Right Codes 使用既有 resolver、adapter、Asset/TaskRun/Assistant 链路，不以配置存在或静态按钮代替真实调用 |
 | `CONTENT-CONFIRM-04` | 用户确认内容进入待发布/发布任务 | Golden Workspace 内容与现有 review channel；不创建 Content 审批中心 | 浏览器打开发布前确认，提交用户确认；复读发布任务状态和页面刷新结果；确认没有本地 Provider 审批表单、隐藏自审、伪造外部审批事实 | **Content-owned 通过**；Content 只保留确认事实和待发布状态，未来 DAM/工作流审批仍属外部 Gate |
 
-本节验收后的矩阵口径：Provider 治理 change 的 Content-owned 任务、真实 Golden Cookie/RBAC、安全投影、授权撤销、实际 Provider 业务调用和“用户确认→待发布”已形成通过证据；DAM 真实 provider、IAM manifest、secret、D/C 流量、观测演练以及联合 G3-G5 仍保持 `[B-DAM]` / `[B-DAM-IAM]` / `[B-SECRET]` / `[J]` 阻塞，不得因为本节通过而归档 DAM 联合 change 或宣称三链路生产完成。
+本节验收后的矩阵口径：Provider 治理 change 的 Content-owned 任务、真实 Golden Cookie/RBAC、安全投影、授权撤销、实际 Provider 业务调用和“用户确认→待发布”已形成通过证据；DAM provider/IAM contract、运行时 secret、观测演练以及联合 G3-G5 仍保持 `[B-DAM]` / `[B-DAM-IAM]` / `[B-SECRET]` / `[J]` 阻塞，数据库 binding projection 与 D/C 流量已有独立证据。不得因为本节通过而归档 DAM 联合 change 或宣称三链路生产完成。
+
+## 2026-09-09 DAM fresh real rerun
+
+| 检查项 | 角色 | 结果 | 备注 |
+| --- | --- | --- | --- |
+| C-01 approve 双 Workspace | source/clone workspace_admin | 通过 | 真实 HttpOnly Cookie；两条 PublishingJob 均 `confirmed`，dispatch=`not_requested` |
+| D-03～D-05 素材软引用 | source workspace_admin | 通过 | MinIO 上传/confirm；重复引用返回同一 Content Asset；跨 Workspace 读取 403 |
+| D-06～D-08 成片关联 | source workspace_admin | 通过 | C-04 来源校验、D-02 审批、D-06 列表、D-07 详情、D-08 短时访问均通过 |
+| C-02 deletion/replay | service worker | 通过 | 删除 204；Content receipt=`applied`；相同事件重放返回 duplicate |
+| C-01 reject、timeout/429/5xx/永久 4xx 有限矩阵、stale-version no-regression | 联合 | 未完成 | 本次真实运行未覆盖，保持 Gate blocked；不以 stub 或历史死信替代 |
+| 四角色三浏览器、IAM、观测、canary/rollback | 联合 | 未完成 | 仍需真实外部配置与签署 |
+| C-01 reject | source workspace_admin | 通过 | 新建真实 PublishingJob，DAM reject 回调后 Content `approval_status=rejected`，dispatch 保持 `not_requested` |
+| C-01 重复/迟到终态回调 | Content API | 部分通过 | 真实日志观察同一终态视频回调重复投递返回 409，未覆盖原事件 payload 的人工重放与 local Compose stop/recovery，Gate 保持 blocked |
+
+## 2026-09-09 当前裁决（supersedes gate interpretation only）
+
+| 范围 | 当前口径 | 验收影响 |
+| --- | --- | --- |
+| 浏览器 | Chromium 为当前必需真实 Cookie 路径；Firefox/WebKit 作为可选覆盖 | 不再作为 DAM 验收阻塞 |
+| IAM / Cookie | Golden Seed 的真实 projection、四类角色与 HttpOnly Cookie 作为联合输入 | 不等待另一个外部 IAM provider 账号交付；仍须有实际权限与跨 Workspace 证据 |
+| 监控 / Canary / rollback 授权 | 归入稳定生产后的运维阶段 | 当前不配置、不打勾、不作为实现 Gate；稳定生产测试后再接入 |
+| OpenSpec 任务编号 | 当前 change 任务只到 11.4 | 不虚构 12.7；后续若有新 change，按其自身 tasks 编号推进 |
+
+该裁决不把未运行的故障矩阵、provider diff 或浏览器写入路径标记为通过；仅删除已明确取消的外部阻塞，历史记录保留可审计。
+
+| 10.5 OpenAPI/provider diff | DAM + Content | 通过 | Live 37/245 path probes, frozen fixture comparison, strict DAM tests 15/15, and real dual-Workspace C-01～C-04 traffic; C-03 parameter label is a route-template naming difference only |
+| 10.8 Chromium Cookie matrix | Golden source/clone admin+user, super_admin | 通过 | Existing fresh Chromium evidence uses real HttpOnly Cookie and dam-proxy; Firefox/WebKit are optional and non-blocking |
+
+
+
+
+
+## 2026-09-10 task closure
+
+4.9 与 10.7 真实证据已闭合。429 仅保留 worker 错误分类合同测试；Content outage 使用 Compose stop/start 验证 outbox 恢复；stale-version 使用真实旧 callback 验证终态和版本不回退。部署 rollback 不再作为实现阻塞。
+
+## 2026-09-12 审计阻塞重验矩阵
+
+### 2026-09-12 independent audit code closure
+
+| 检查项 | 当前状态 | 证据边界 |
+|---|---|---|
+| D-01/write Actor | 已修复，待真实复核 | body Actor 与 canonical query 同时受 HMAC 覆盖；DAM 重新检查 capability |
+| RequestReceipt replay/idempotency | 已修复，待真实复核 | 既有 receipt 提交、安全响应和 401/409 冲突合同；未新增账本 |
+| Tag dimension/option envelope | 已修复，待真实复核 | 既有 `contract_ok`，提交后读取同一数据 |
+
+| 检查项 | 目标事实 | 证据与结论 |
+|---|---|---|
+| Compose 数据库一致性 | Content API、Content worker 使用同一 Compose PostgreSQL URL，宿主 `DATABASE_URL` 不参与 worker 配置 | Compose 配置回读、容器环境回读、同库 schema 复核；通过后才允许 real-mode API |
+| 独立 worker/readiness | worker 由仓库内 `Dockerfile.browser` 构建，写入新鲜 heartbeat 与 instance，API 等待 healthy/readiness | worker 日志、readiness JSON、API `/health`；保持 real-mode fail-closed |
+
+### 独立审计 13.2–13.4 真实复核
+
+| 检查项 | 结果 | 证据 |
+|---|---|---|
+| D-01/write Actor | 通过 | `real_joint_acceptance.py` source/clone C-01 confirmed/delivered，跨 Workspace 403 |
+| RequestReceipt replay/idempotency | 通过 | DAM 56 passed/2 skipped；C-02 deletion receipt `applied`，duplicate replay=true |
+| Tag envelope | 通过 | `contract_ok` 与 JSON-safe receipt；DAM targeted 15 passed |
+| migration/OpenAPI | DAM Alembic `011`；DAM source/live runtime 均 `36 paths`；Content live/static 245 paths exact diff 0 | DAM migration upgrade/repeat 已通过；同一 runtime source/live object diff 0；旧 host/stale-image 48 项 metadata 差异仅作历史记录 |
+| 测试环境隔离 | DAM/Content 命令固定工作目录、`PYTHONPATH` 和目标 DB，不连接宿主 `ship` | 统一命令输出与脱敏 DB 目标；通过后才采纳测试结果 |
+| DAM 旧运行面 | JWT/注册/Workspace 写路由未挂载；IAM HTTP 写操作稳定返回 `CONTENT_IAM_AUTHORITY` | live route 枚举与拒绝回归；迁移能力保留 |
+| 发布门禁 | 10.9、10.10 | 延期，不配置、不勾选、不作为本轮实现阻塞 |
+
+### 2026-09-12 independent audit final matrix
+
+| 检查项 | 状态 | 真实证据 / 边界 |
+|---|---|---|
+| `/creations` page_size 50/100 | 真实运行通过 | Content 新镜像、Compose PostgreSQL、Golden HttpOnly Cookie；历史 prediction status 归一化后 200 |
+| KB QA 跨 Workspace | 真实运行通过 | source admin 请求 clone offer 返回 403，未进入模型 provider |
+| folder worker | 已验证 / 镜像外部阻塞 | 当前源码挂载既有依赖镜像，以真实 PostgreSQL/MinIO `--once` 运行并确认无 pending；新 immutable image 受包源阻塞 |
+| S3/AI 错误合同 | 已修复、已验证 | 明确 NotFound 与 retryable/terminal；DAM 56 passed/2 skipped；外部 AI provider 未宣称成功 |
+| DAM OpenAPI exact diff | 真实通过 | 当前 source/live runtime 36 paths；对象级 diff 0。fresh immutable image rebuild 的包源 timeout 仅为部署残余风险 |
+
+### 2026-09-12 continuation verification
+
+| 检查项 | 结果 | 事实与边界 |
+|---|---|---|
+| OpenSpec / Compose 配置 | 真实通过 | `openspec validate implement-dam-side-content-integration --strict`、`docker compose config --quiet` |
+| DAM/Content 回归 | 真实通过 | DAM `56 passed, 2 skipped`；Content `530 passed, 8 skipped`；DAM PostgreSQL 迁移/并发 `2 passed`；Content PostgreSQL `3 passed` |
+| Content real HTTP | 真实通过 | Golden Cookie 下 `/creations?page_size=50`、上传策略、创建/送审 200/201；跨 Workspace Offer/KB QA 403 |
+| Chromium Golden Cookie | 真实通过 | 四角色 + super_admin `5 passed (7.3s)`；Firefox/WebKit 可选 |
+| fresh image rebuild | 外部阻塞 | Content/DAM 构建均实际尝试；Docker Hub metadata/package source timeout，保留现有 healthy 容器，不以旧镜像宣称 immutable rebuild |
+| DAM OpenAPI exact parity | 真实通过 | 当前 source/live runtime 36 paths；对象级 diff 0；fresh immutable image rebuild 的包源 timeout 仅为部署残余风险 |
+
+## 2026-09-13 技术债复审实施矩阵
+
+| 检查项 | 当前状态 | 主线程动作与证据门槛 |
+|---|---|---|
+| DAM scripts/media 真实写操作 | 未验证 | 复用 `damService`/Content proxy 接通创建、拍摄状态、审核、删除；静态测试 + Chromium 请求证据 |
+| media-script/FinishedVideo DTO | 未验证 | 使用 `script_submission_ids`、`review_status`、`availability` 和独立 download 路由；typecheck + HTTP 复读 |
+| migration 011 downgrade | 未验证 | 真实 PostgreSQL 同时覆盖 DAM/Content 关系、重复升级及保护性 downgrade/forward-fix |
+| outbox 事务与错误分类 | 待复核 | claim 提交后事务外 HTTP，`lease_token` 条件更新；429/408/5xx/network retry，永久 4xx terminal |
+| dam-worker/folder-worker 健康 | 未验证 | 复用 readiness/任务事实，记录停止、恢复、积压、dead-letter，不新增状态库 |
+| fresh OpenAPI/provider diff | 历史证据不可用 | fresh current-source runtime 与 live 做对象级 diff；旧 stale-image 48 项只保留历史 |
+| handover 审计入口 | 待修正文档 | 顶部指向 round2，independent 报告标注为历史来源 |
+| 发布门禁 10.9/10.10 | 延期 | 不配置、不勾选、不作为本轮实现阻塞 |
+
+## 2026-09-13 current-source audit closure
+
+| 检查项 | 当前状态 | 证据与边界 |
+|---|---|---|
+| DAM scripts/media/videos 操作 | 已修复并验证 | 页面调用既有 `damService`/Content proxy；无合同的文件夹创建、批量下载控件已移除；静态 195/195、typecheck 通过 |
+| media-script/FinishedVideo DTO | 已修复并验证 | `script_submission_ids`、`review_status`、`availability` 与独立 download 路由一致 |
+| Content media/video DELETE proxy | 已修复并验证 | typed adapter 与 proxy 返回真实 204；Content fixture+adapter 18 passed |
+| DAM outbox/gateway/OpenAPI 定向回归 | 已验证 | 13 passed；短事务 claim、lease 分类和 DAM OpenAPI baseline 通过 |
+| Compose/OpenSpec | 已验证 | `docker compose config --quiet`、`openspec validate ... --strict` 通过 |
+| 发布门禁 10.9/10.10 | 延期 | 用户明确排除，本轮不配置、不勾选 |
+
+前文 2026-09-13 “未验证”表格为实施前记录；本节为当前源码最终状态。shooting-status 写入仍因 DAM Script 模型无持久字段而保持延期，不发送伪请求。
+
+## 2026-09-13 current debt implementation handoff
+
+| 工作包 | Owner/复用边界 | 当前状态 | 实施与验收 |
+|---|---|---|---|
+| AUTH/ACTOR/IDEMPOTENCY | Content auth/deps、现有 DAM HMAC dependency、RequestReceipt | 待实施 | persisted role；media PATCH body Actor；Script safe replay；撤销/重放/跨 Workspace 真实测试 |
+| WORKER/STORAGE | UploadTask、FolderDownloadTask、现有 worker 与 S3 adapter | 待实施 | lease/expiry、短事务、503 retryable、crash recovery；不新增队列/Redis |
+| ERROR/LOG | DAM 统一 envelope/meta、现有 redaction helper | 待实施 | 所有错误 meta 完整，日志无 storage key/异常正文/traceback |
+| FRONTEND | 现有 contentApi/damApi、页面、身份读取、列表请求 | 待实施 | 登录无预填；settings super_admin-only；错误/空态、视频回读、文件夹层级、Brand Kit 部分失败 |
+| DEPLOY/DATA | 现有 Dockerfile/Compose/Golden Seed | 待实施/环境阻塞 | frontend non-root；recreate 后 MinIO 9001；干净/reset DB verify |
+| DOC/CONTRACT | proposal/design/delta/main spec/tasks/evidence/handover/matrix | 文档已统一 | current Content 247/DAM 36；旧数量只保留历史 |
+| 10.9/10.10 | 联合运维 | 延期 | 不配置、不勾选、不修改 |
+
+实施任务以 `openspec/changes/implement-dam-side-content-integration/tasks.md` 13.10.2～13.10.15 为唯一当前顺序；详细触发条件和残余风险见 `docs/audits/technical-debt-audit-20260913-current.md`。
+
+## 2026-09-13 implementation closure note
+
+已完成路线 B 代码接线与本地验证：DAM 视觉任务仅经 Content HMAC `visual-tags` 执行，复用 `asset_tagging/vision_llm`、LLMConfig、场景、Workspace 授权和视觉 adapter；DAM 不含视觉密钥/provider/model 默认。UploadTask/FolderDownloadTask 使用 migration 012 租约，AI/folder 外部 I/O 与短事务分离，MediaTag source 为 `vision_llm`。媒体关联 PATCH 使用 body Actor；Script CRUD 保存 RequestReceipt 安全响应；storage provider transient error 为 503 retryable；异常 envelope 含 request/correlation/contract metadata；reconcile 日志脱敏。登录页空字段，设置页仅 super_admin 请求全局凭据，素材/成片错误态与上传回读、Brand Kit 部分失败、文件夹 prefix 层级和 frontend non-root 已接线。
+
+验证：DAM 全量 58 passed/2 skipped；Content DAM 合同 5 passed；frontend typecheck 与 DAM/Content 静态集合通过；OpenSpec strict 与 compileall 通过。真实 Compose 当前仍为旧容器（MinIO 9001 运行映射尚未复读，DAM/Content 镜像未重建）；Golden Seed clean reset、migration 012 upgrade/repeat/downgrade、真实 MinIO/HttpOnly Cookie/Chromium 需部署窗口复跑，故 13.10.13/13.10.15 保持未完成。发布门禁 10.9/10.10 继续延期。

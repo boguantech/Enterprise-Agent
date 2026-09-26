@@ -39,7 +39,7 @@ DAM 不负责：
 | DAM | Content | Partnership | Content 读取 DAM 素材能力 |
 | Content | DAM | Partnership | Content 发布选题/脚本到 DAM 审核 |
 | OSS/MinIO | DAM | Infrastructure Dependency | 对象存储由基础设施提供 |
-| AI Vision Service | DAM | Generic Subdomain | Qwen-VL 等视觉服务由外部提供 |
+| AI Vision Service | Content/DAM 协作 | Generic Subdomain | 视觉 provider 必须由唯一治理链路选择；当前 DAM 直连 DashScope/qwen-vl-plus 与 Golden Seed/权限体系脱节，路线待决 |
 
 ### 1.3 核心业务规则
 

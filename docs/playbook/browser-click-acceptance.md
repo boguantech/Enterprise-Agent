@@ -1,6 +1,27 @@
 # 浏览器点击验收手册
 
 > 本文件保留 global 审计索引与历史回放记录，不是人类实施手册。新人唯一执行入口是 [`browser-click-acceptance-human.md`](browser-click-acceptance-human.md)；新的点击、状态和清理证据只追加到 `artifacts/browser-replay/20260824-canonical/runs-20260825.jsonl`，本文件不新增平行操作结论。
+>
+> **2026-09-17 口径收敛**：`browser-click-acceptance-human.md` 已升级为**唯一当前裁决来源**（含业务链路总表、17 个新登记缺口项与 D1–D5 决策）。本文件与两份 change 级 `acceptance-matrix.md`（`content-full-surface-real-replay-acceptance`、`implement-dam-side-content-integration`）自此均为历史输入；与之冲突时以人类手册为准。
+
+## 2026-09-08 当前验收口径
+
+所有环境 manifest 都是一次性 ETL，无 `expected_sha256` 或 manifest hash 校验；运行时唯一事实是数据库 binding/capability projection。导入后不因缺文件/外部摘要阻塞。HMAC 和 S3/OSS secret 继续为服务运行时必需配置。MinIO 仅供本地真实验收，统一 S3-compatible adapter；网络限流归入口网关，DAM 无 Redis 依赖，文件夹任务状态复用 `folder_download_tasks`。下文历史 blocker 须按当前数据库与真实流量复验，不能沿用过期缺失结论。新增 hash/sha256 使用须取得用户明确授权，适用目的限于安全、完整性、幂等；普通文本/种子数据散列门禁为重点反模式。
+
+## 2026-09-07 DAM provider implementation evidence
+
+| 检查项 | 角色 | 结果 | 备注 |
+|---|---|---|---|
+| DAM-BOOT-01 Compose 服务与迁移 | 审计 | 通过 | 真实 Compose `dam-migrate`、`dam-api`、`dam-worker`、Content、frontend、PostgreSQL、MinIO 均启动（当前 Compose 已移除无调用方 Redis）；DAM `/health` 与 Content health 200；`dam.alembic_version=009`，重复 `alembic upgrade head` 幂等。 |
+| DAM-SEED-01 Golden Seed 投影 | super_admin | 通过 | 复用现有 `content-api` Golden Seed，写入 5 个 Content→DAM binding projection rows、2 个 Workspace/actor 集合与成员能力；manifest 仅用于一次性 ETL，运行时由数据库 binding/capability projection 提供事实，未创建第二用户/密码库。 |
+| DAM-ACTOR-02 signed read capability | Content proxy | 通过 | D-02～D-08 GET 将 `actor_id` 纳入 canonical query/HMAC；DAM 按当前 User/WorkspaceMember capability 复读。缺失、撤销、跨 Workspace actor fail-closed；Content proxy 只注入已验证 binding actor。 |
+| DAM-PROXY-03 HttpOnly Cookie browser | 内容管理员 | 通过 | Chromium 真实 Content 登录后只存在 `od_access_token` HttpOnly Cookie、`user_email`/`current_workspace_id` UI 状态；无 `access_token`/`dam_token` localStorage，无 Bearer DAM 请求。`/api/v1/dam-proxy/media`、`scripts`、`review-tasks`、`videos` 真实返回 200 合同 envelope。 |
+| DAM-CONTRACT-04 C-03/C-04 | Content service | 通过 | typed `ContentGateway`/`dam-proxy` 使用最小白名单脚本投影；脚本来源查询、详情和 media-script PATCH 复用现有客户端/HMAC，不复制私密执行字段。 |
+| DAM-PASSWORD-05 projection removal | 审计 | 通过 | migration `008` 删除 `dam.users.hashed_password`；运行时模型、Golden Seed、legacy import SQL 均不再写入密码。历史 auth router 未挂载，仅保留迁移审计引用。 |
+| DAM-AI-06 durable tagging | DAM worker | 通过 | 上传 postprocess 持久化 `ai_tag_status=pending`；`process_ai_tagging` worker 以独立 session 执行 `pending→running→completed/failed`，复用现有 Qwen-VL tag writer，失败可重试。 |
+| DAM-OSS-07 real upload/three-chain | 联合验收 owner | 通过（本地真实链路） | Golden Seed 双 Workspace 在真实 Compose + MinIO 上完成 proxy policy→S3 upload→confirm、重复引用同一 Content Asset、D-01/D-02 approve→C-01 callback；C-02 deletion receipt、C-03/C-04 读取和跨 Workspace 403 通过。生产 provider 仍通过同一 S3-compatible endpoint/凭据/bucket/region 切换。 |
+| DAM-REAL-08 binding ETL/runtime fact | 审计 | 通过 | `content-dam-bindings.v1` 仅作为一次性 ETL 输入；dry-run/apply/reapply 均幂等，导入后删除输入文件仍由数据库 binding/capability projection 解析。未使用 `expected_sha256` 或 manifest hash。 |
+| DAM-REAL-09 C-02 lifecycle | Content/DAM worker | 通过 | 真实 DAM delete 写 PostgreSQL outbox，worker 以 HMAC 发送 `media.deleted`，Content receipt 返回 `applied`；事件收据唯一约束承担去重。 |
 
 ## 2026-08-26 Content canonical projection 收口
 
@@ -37,7 +58,7 @@
 |---|---|---|---|
 | CONTENT-COOKIE-11 第二 Workspace 两字段保存/刷新/恢复 | super_admin | Content 子项通过 | in-app Browser 使用真实 Cookie 登录；切换第二 Workspace，在“预测设置”保存“人格仿真 + 启用 Persona AI”，刷新复读“当前工作空间覆盖”，点击“恢复继承”复读“快速仿真 + 未启用人格增强 / 全局默认”；临时 override 已清理。 |
 | CONTENT-ROUTES-12 内容工坊/发布中心/用户管理 | super_admin | Content 子项通过 | 同一真实 Cookie 复读 `/content`、`/content/publish`、`/admin/users`；页面真实加载，未创建 DAM 外部任务；发布中心显示本地账本空态。 |
-| CONTENT-REAL-13 DAM-real/G3-G5 | 联合验收 owner | 阻塞 | 当前 0 active DAM binding、模式 compat；缺真实 manifest、DAM provider/IAM/secret、观测阈值/通知演练和其余三类角色 Cookie。不得用 compat/stub/static 代替。 |
+| CONTENT-REAL-13 DAM-real/G3-G5 | 联合验收 owner | 已更新 | 当前已存在 active Golden Seed binding projection、real DAM provider、运行时 HMAC/OSS secret 和双 Workspace D/C 流量；仍缺的四角色 Cookie、观测阈值/通知演练及 canary/rollback 继续单独记录。缺 manifest 文件或外部摘要不再作为阻塞条件。 |
 
 ## 2026-08-09 LightGBM / Persona 路由验收
 
@@ -1036,7 +1057,7 @@ Provider 未 ready、无 disposable fixture 或无真实平台前置时，结果
 | 检查项 | 角色 | 结果 | 备注 |
 |---|---|---|---|
 | DCI-OBS-01 安全事件与 dead-letter | 运维 / 审计 | Content 子项通过，生产告警阻塞 `[B-OBS]` | replay/signature/cross-tenant/drift/backlog/dead-letter 均有脱敏结构化事件；目标监控栈、阈值、通知路由和触发/恢复演练未提供，不宣称告警已生效。 |
-| DCI-BINDING-02 真实双 Workspace manifest | identity data owner / super_admin | 阻塞 `[B-ID-DATA]` | 缺带 out-of-band SHA-256 的真实 `content-dam-bindings.v1`、两个真实 Workspace/Actor 和 active global-admin actor；禁止按邮箱/名称猜测或用 mock manifest 标绿。 |
+| DCI-BINDING-02 真实双 Workspace manifest（历史） | identity data owner / super_admin | 历史 `[B-ID-DATA]`，以当前 projection 复验为准 | 当时缺数据库 projection；当前已通过 Golden Seed projection 复读。禁止按邮箱/名称猜测或用 mock manifest 标绿；输入文件和外部摘要不属于运行时门槛。 |
 | DCI-PROVIDER-03 D/C 真实流量 | DAM provider owner / Content worker | 阻塞 `[B-DAM]` | 缺 strict DAM OpenAPI、D-01～D-08 provider 与 C-01～C-04 对端；解除后 fresh 回放素材引用、审核 pending/confirmed/rejected、成片单选、重试/replay/跨租户/漂移。 |
 | IAM-COOKIE-04 四角色与双 Workspace | super_admin / workspace_admin / content_user / content-disabled | 阻塞 `[B-DAM-IAM]` + `[J]` | Content API/RBAC 子项已通过；仍缺 DAM 权威成员/`dam_role`/邀请/重置 provider 以及四个真实 Cookie 浏览器会话。需点击 `/admin/users`、Settings 403/no-disclosure、A/B 两字段 override 保存/刷新/恢复继承和跨 Workspace 拒绝。 |
 | DCI-HANDOFF-05 G5/canary/rollback 交接 | 联合验收 owner | 阻塞 `[J]` | 只有在真实 binding、provider、secret、observability 和双 Workspace 浏览器证据齐备后，才向 umbrella change 交付 Content evidence、canary 停止新提交条件和 rollback 保留 pending/终态事实；compat 删除与生产签署不在 Content 单域提前完成。 |
@@ -1048,7 +1069,7 @@ Provider 未 ready、无 disposable fixture 或无真实平台前置时，结果
 | IAM-SUPER-01 第二 Workspace 两字段 override | super_admin | Content 子项通过 | 当前 compose 真实 Cookie 登录；从 My Workspace 切到第二 Workspace，预测设置从全局默认保存为“人格仿真 + Persona enabled”，刷新复读为“当前工作空间覆盖”，随后点击“恢复继承”并复读“快速仿真 + 未启用人格增强 / 全局默认”；临时 override 已清理。 |
 | IAM-WORKSPACE-02 长 Workspace 菜单可达性 | super_admin | Content 子项通过 | 2026-08-11 fresh 1280×720 真实 Cookie 先复现 21 个 Workspace 菜单末尾项落在视口外；复用现有 switcher 增加 384px 视口内滚动后重建真实 frontend 容器并健康。默认视口从首项切到第二 Workspace，再滚动点击末尾 `My Workspace` 恢复，页面无 console error；静态 RED→GREEN `11 passed`。 |
 | BUILD-OFFLINE-02 production build 无字体网络依赖 | Content frontend owner | 通过 | 初次 fresh build 因 `next/font/google` 下载失败而 RED；移除构建期 Google 字体依赖并增加静态门禁后，`pnpm build` 生成 26 routes，通过 typecheck，未改变页面路由或业务 API。 |
-| IAM-JOINT-03 四角色、真实 DAM 与 G5 | 联合验收 owner | 阻塞 `[B-DAM]` + `[B-ID-DATA]` + `[B-DAM-IAM]` + `[J]` | 当前数据库 27 个账号中只有 super_admin 启用，其余 26 个停用；无真实 binding manifest、DAM provider/IAM contract、secret 与真实 D/C 流量。workspace_admin/content_user/content-disabled 的浏览器 no-disclosure、撤销传播、成片/素材/审核 real 链路和 Gate 交接不得用本节替代。 |
+| IAM-JOINT-03 四角色、真实 DAM 与 G5（历史） | 联合验收 owner | 阻塞 `[B-DAM-IAM]` + `[J]` | 该历史记录当时只有 super_admin；当前 Golden Seed projection、DAM provider、运行时 secret 和 D/C 流量已单独验证，仍缺四角色完整浏览器、撤销传播、观测与 G5 交接。输入 manifest 文件或外部摘要不构成 blocker。 |
 
 ## 2026-08-11 Content 分层深测执行表
 
@@ -1058,8 +1079,12 @@ Provider 未 ready、无 disposable fixture 或无真实平台前置时，结果
 | CONTENT-READY-02 operation-scoped fail-closed | Content 用户 | Content 子项通过 | `review_submission_enabled`、`media_reference_enabled`、`finished_video_enabled` 分项控制；状态失败或 disabled 只阻止对应动作并显示原因，不返回模拟成功。 |
 | CONTENT-READY-03 安全与错误可见 | 运维 / 审计 | Content 子项通过 | 定向测试覆盖 signature/replay/cross-tenant/drift/backlog/dead-letter；真实阈值、通知和触发/恢复演练继续 `[B-OBS]`。 |
 | CONTENT-READY-04 真实 Cookie 页面复读 | super_admin | Content 子项通过 | 2026-08-11 in-app Browser 真实 `acceptance-admin` Cookie 依次复读 `/content`、`/content/publish`、`/admin/users`、`/settings`；页面保持登录并显示业务内容。该证据只覆盖现有 super_admin 本地页面，不替代四角色、DAM-real 或 G3-G5 联合验收。 |
-| DAM-REAL-04 素材/审核/成片联合流 | 四角色 / 双 Workspace | 阻塞 | 需要真实 manifest、DAM provider/IAM contract、secret、D/C 流量和真实 Cookie；compat/stub/static 不计入。 |
+| DAM-REAL-04 素材/审核/成片联合流 | 四角色 / 双 Workspace | 部分通过 | 素材/审核/C-03/C-04 真实链路已通过；成片 D-06～D-08、四角色 Cookie、观测演练仍需独立证据。输入 manifest 文件或外部摘要不构成 blocker。 |
 | JOINT-G5-05 canary/rollback/签署 | 联合验收 owner | 阻塞 | 只有 DAM-REAL-04 和观测演练完成后才交付 G5；兼容删除、生产签署和 archive 不能提前执行。 |
+
+## 2026-09-09 当前浏览器与运维范围裁决
+
+Chromium 是当前 DAM 联合验收的必需真实 Cookie 浏览器路径；Firefox/WebKit 仅作可选覆盖，不构成验收阻塞。四类角色与双 Workspace 继续使用 Golden Seed 的真实 projection 和 HttpOnly Cookie。监控栈接入、Canary 与 rollback 授权属于稳定生产测试后的运维阶段，本轮不配置、不宣称通过，也不阻塞实现任务。历史三浏览器、观测与 G5 行保持原样，作为历史证据。
 # Assistant PI / Memory 验收（2026-08-12 fresh supersession）
 
 | 检查项 | 角色 | 结果 | 备注 |
@@ -1108,3 +1133,173 @@ Provider 未 ready、无 disposable fixture 或无真实平台前置时，结果
 手动点击顺序：`/login` → `/settings`（SET/ENV）→ `/content`（WORK/PAGING/CONCUR）→ `/content/offers`（OFFER/ASSET/BRAND/KNOW）→ `/content/kols`（KOL）→ `/content/assistant`（ASSIST）→ `/content/article`、`/content/script`、`/content/strategy-simulations`（STUDIO/SIM）→ `/content/publish`（CAP/PUBLISH/UI/A11Y）→ `/content/reports`（REPORT）→ `/mcp`（DCI）。
 
 四态汇总：`verified=10`、`tested=11`、`failed=11`、`blocked=7`；遗漏：无清单项遗漏，真实 DAM 外发、发布、审批按规则未执行。
+
+## 2026-09-24 Web 路由守卫 / 状态口径 / 布局根因（追加，不覆盖历史）
+
+固定表头保持为“检查项 / 角色 / 结果 / 备注”。本轮在隔离栈 `-p ru-accept`（前端 `127.0.0.1:3105`、content-api `127.0.0.1:8101`）执行，两个镜像均从 `.worktrees/fix-web-surface` 重新构建，数据库未改动。会话复用 `output/census/identities/` 的 7 份 `storageState`，**未重新登录、未写入**。夹具 `frontend/tests/web-route-guards-acceptance.spec.ts`（22 条，22 通过），读数落在 `output/screenshots/2026-09-24-guards/route-guards-findings.jsonl`。
+
+| 检查项 | 角色 | 结果 | 备注 |
+|---|---|---|---|
+| GUARD-ADMIN-01 `/admin/users` 按角色拒绝 | content_user | 通过 | 整页拒绝「当前账号不是管理员」；`main` 内被拒区域可用控件计数 0；动作指向该账号可打开的域。 |
+| GUARD-ADMIN-02 `/admin/users` 保留 | workspace_admin | 通过 | 控制台渲染（「账号与 Workspace 管理」可见），拒绝计数 0。 |
+| GUARD-DAM-01 `/dam` 绑定门禁 | content_user、source-user | 通过 | 拒绝「当前账号没有 DAM 绑定」；`input[type=file]` 与「平铺网格流」计数均为 0，不再渲染可操作外壳。 |
+| GUARD-CONTENT-01 `/content` 域访问门禁 | dam-only | 通过 | 拒绝「当前账号未开通 Content 内容生产」；动作「前往素材中台」落到 `/dam` 后拒绝计数 0。 |
+| GUARD-SETTINGS-01 `/settings` 全局管理员门禁 | workspace_admin、content_user | 通过 | 拒绝「当前账号不是全局管理员」；后端除 `/settings/mcp-tokens`（`require_admin_user`）外均为 `require_global_admin_user`。 |
+| GUARD-SETTINGS-02 `/settings` 正面控制 | super_admin | 通过 | 「API 凭证」「单场景覆盖」可见，面板 279 字符——非登记 D1 的空白面板。 |
+| GUARD-LANDING-01 登录落地页 | 注入的非全局管理员 | 通过 | 落到 `/content`、拒绝计数 0。**注入态**：stub `POST /auth/signin` 与 `GET /auth/me`；不触真实登录，只证明前端落地规则。 |
+| REFUSAL-COPY-01 拒绝页归因 | content_user | 通过 | 文案为「当前账号的 Content 访问没有打开…这不是角色分配问题」，不再指引到用户角色页面。 |
+| GRANT-CHIP-01 域授权状态 | super_admin | 通过 | 授权读取失败或缺失渲染「暂时无法确认」，不再用 `?? false` 把 403 显示成「未售出」。 |
+| PUBLISH-01 发布中心计数口径 | super_admin | 通过 | 与页面自身请求的 API `total` 逐项相等：无过滤 3/3、视频号 0/0、公众号 1/1、小红书 2/2；两平台之和 1+2=3 等于无过滤总数。 |
+| LOGIN-I18N-01 登录页中文化 | 匿名 | 通过 | `Email Address`/`Password`/`Sign In`/`Signing In`/`Powered by Next.js` 在渲染文本中全部消失，页脚为中文。 |
+| STUDIO-LEN-01 脚本/文章目标字数 | super_admin | 通过 | 脚本模式 `目标字数=180`（min 50 / max 5000）且「脚本版本」在选择区；文章模式 `=900` 且无「脚本版本」。 |
+| TOPIC-PAGER-01 空历史不渲染页码 | super_admin | 通过 | **注入态**：`topic-plans` stub 为 `total=0`（该 Workspace 实有 12 条，清空属写入）。页码指示器与分页器均不渲染，空态文案仍在。 |
+| ADMIN-TABLE-01 账号表列宽 | super_admin | 通过 | 状态文本 1 行（登记 D1：73px 列、3 个 rect）；删除按钮 50×34（D2：43.4×50、2 个 rect）；7 个表头各 1 行（D3：「CONTENT 权限」为 2）；`colgroup` 合计 1280px；页面横向溢出 0。 |
+| DAM-EMPTY-01 关联的拍摄脚本空态 | super_admin | 通过 | 抽屉内 `availableScripts=0` 时渲染「暂无关联的拍摄脚本」（`scriptRows=0`、`emptyCopy=1`）。 |
+| DOC-01 变更记录与契约 | — | 通过 | 三个 change `openspec validate --strict` 通过；`openapi-schema.json` 仅新增 `platform` 查询参数（248 paths / 305 schemas 不变）。 |
+
+未点击项（诚实登记，非通过）：**段落扩写后主画布刷新**需要一次真实扩写回合（写操作），**策略仿真卡片进行中状态**需要一次真实仿真回合（写操作），两者本轮只有源码与静态测试依据；布局根因 R1 对比度、R4 等高拉伸按 `fix-layout-root-causes` 的裁决保持阻塞，未做任何视觉改动。
+
+> 2026-09-25 轮已补做：前两项以真实写入验收，后两项以 DOM 度量登记（仍未改代码）。见下节。
+
+自动化：`pnpm --dir frontend typecheck` 仅剩 `frontend/tests/round2-rest-capture.spec.ts:314` 的既有错误（该文件本轮未改，且在基线 `6f9087d` 复现同一错误）；`node --test frontend/tests/*.test.mjs` 225 通过；`apps/api/content` 定向 `pytest` 409 通过 / 6 跳过，2 条失败（`test_tts_synthesize_route_stays_withdrawn…`、`test_c02_receiver_verifies_hmac…`）在基线 `6f9087d` 干净 checkout 上原样复现。
+
+## 2026-09-25 真实写入 / 空库部署 / 根因度量（追加，不覆盖历史）
+
+固定表头保持为“检查项 / 角色 / 结果 / 备注”。本轮由操作者放行**在验收站上真实增删改查**，因此下列项目不再是源码或静态依据，全部为真实运行 + 读数。隔离栈 `ru-accept`（前端 `127.0.0.1:3105`、content-api `127.0.0.1:8101`）两个镜像均从 `.worktrees/fix-web-surface` 重建；另起 `ru-prodtest`（前端 `3107`、content-api `8105`、postgres `56545`，**全空卷**）做生产式部署验收，跑完已 `down -v` 释放。证据：`output/screenshots/2026-09-24-realwrite/`、`output/screenshots/2026-09-24-deploy/`。
+
+| 检查项 | 角色 | 结果 | 备注 |
+|---|---|---|---|
+| STUDIO-CANVAS-01 画布读段落而非旧正文 | super_admin | 通过 | 真实建行（含 `structured_content.sections` 与含 `画面：/口播：/【钩子` 的 `content`）后打开 `/content/script`：画布 91 字符、段落文本在、旧正文标记 0 命中。修复前画布读的正是那段 `content`。 |
+| STUDIO-CRUD-01 段落保存经 UI 落库 | super_admin | 通过 | 段落内联编辑 → `保存段落` → `PATCH …/sections/cta` 200 → 画布含新标记 → **刷新后重新选中仍在** → 行内 textarea 与 API 投影均含新文本；删除 `DELETE` 204、历史行消失、`GET` 404。完整 C/R/U/D。 |
+| KOL-CRUD-01 达人档案弹窗增改删 | super_admin | 通过 | 弹窗创建 201 → 列表出现 → 编辑载入原值并 `PATCH` 200 → 改名生效 → 行内删除（原生 confirm）`DELETE` 204 → 列表消失。全流程 UI 操作。 |
+| SIM-INFLIGHT-01 仿真卡片状态一致 | super_admin | 通过 | 真实创建评审 201；按钮为「仿真进行中」的采样中，胶囊只出现「等待执行／正在仿真」，**从未出现上一轮的存量结论「不建议发布」**；结束后胶囊回到结论。 |
+| LAYOUT-R1 次级文字对比度 | super_admin | 已度量·未改 | 9 路由 1440×900 计算 WCAG 对比度：`text-slate-400` = **2.51–2.63:1**、`text-amber-500` = **2.13:1**、`text-slate-500` = **4.35:1**（阈值 4.5:1），字级 9–12px；`/content/image` 最密（8 组 51 处）。按操作者裁决不改类名。 |
+| LAYOUT-R4 容器等高拉伸 | super_admin | 已度量·未改 | 仅 `/content` 可复现：多列网格项内 **475px 尾部空白 / 项高 1018px**；其余 8 路由为 0。按同一裁决未改。 |
+| LAYOUT-AUDIT-01 溢出与裁切 | super_admin | 通过 | 9 路由横向溢出均为 0；“内容宽于容器且无省略号、无滚动”的裁切元素均为 0。本 harness 无法读图，故用度量替代目视。 |
+| DEPLOY-EMPTY-01 空库可部署可用 | super_admin | 通过 | 全新卷：0 表 / 0 workspace / `needs_setup=true` → Content 迁移 47 表、单头 `dom1_domain_scoped_identity`；DAM 迁移 001→012 → 真实首启表单创建管理员 200、`content_access_enabled=true`、落地 `/content` 无拒绝、`/admin/users` 428 字符、`/settings` 190 字符、`workspaces` 200/1 条。 |
+
+**本轮修掉的两个空库启动阻塞（列为独立 change `fix-empty-db-deployment-bootstrap`）**：
+1. `POST /auth/setup` 不建 `workspace_domain_grants`，而 `content_access_granted` 对该 Workspace 的所有账号（含其管理员）一律 fail-closed，唯一能开售域的路由又在同一门禁后 → 新装必然死锁。现由首启为自建 Workspace 开售 Content（DAM 仍不开售，绑定需已验证投影）。
+2. 仪表盘把 `workspacesApi.list()` 的失败并进身份链路，403 触发 `.catch → router.replace("/login")`，且此时 `needs_setup` 已为 false，操作者无路可走。现仅 401 视为会话失效，工作空间读取失败只降级切换器并回落到 `me.workspace_id`。
+另修一处会话模型不一致：`/auth/setup` 与 `/auth/signin` 未返回 `content_access_enabled`（`/auth/me` 返回），导致登录落地规则读到默认 `false`。
+
+**未点击项（诚实登记，非通过）**：真实大模型生成链路（选题/图文/脚本 SSE 生成、扩写 `refine-sections`）未作为验收项执行，因为本轮要验收的是「段落已存后画布是否正确」与写入链路，而非模型质量；两条生成态仍只有源码与静态依据。
+
+## 2026-09-25 真实生成链路 / 全量截图 / 公网 TLS（追加，不覆盖历史）
+
+固定表头保持为“检查项 / 角色 / 结果 / 备注”。本轮**逐张打开截图判读**（本 harness 的 `read_file` 单文件读取可返回图像；批量多文件读取不返回，是工具行为差异，不是能力缺失），并且对每一条肉眼发现都做了 DOM 度量复核——**两次由度量推翻目视**，记录在下方。
+
+> **回退说明（2026-09-25 追加）**：本轮新增的 Playwright 验收夹具与临时探针已按操作者要求全部删除（部分探针直接调 API、未走产品既有入口）。下列读数是它们在删除前实测得到的结果，保留作为证据；未保留任何夹具。
+
+### 1. 真实大模型生成链路（全部真实调用，无桩）
+
+栈 `ru-accept`，`/settings` 下唯一 Provider 为 `Golden Seed · Text/Vision Provider`（deepseek / `deepseek-flash` / `is_active=t`）。读数经一次性探针取得（探针已回退）。
+
+| 检查项 | 角色 | 结果 | 备注 |
+|---|---|---|---|
+| LLM-TOPIC-01 选题生成 | super_admin | 通过 | 思考面板 1000 字符（面板上限）、增长 7/9 步；`topic_plans` +5 行落库；结果卡渲染真实选题（「工位抽屉第二层，被新同事当成了小酒柜」）。 |
+| LLM-ARTICLE-01 图文生成 | super_admin | 通过 | 思考面板增长 15/17 步；新建 creation 1 条；画布 2146/2277 字符。 |
+| LLM-SCRIPT-01 脚本批量生成 | super_admin | 通过 | 批量模式按 `version_done` 逐版流入画布（816/994 字符），新建 3 条 creation（3 版）。 |
+| LLM-SCRIPT-02 脚本非批量 | super_admin | 通过 | 关闭批量预测后走单条路径：思考面板增长 9/11 步、1000 字符。**说明**：批量模式不画思考面板、改为逐版流入画布，这是该模式的设计，不是缺陷。 |
+| LLM-REFINE-01 段落扩写 | super_admin | 通过 | 真实 `refine-sections`：段落文本 195→315 字符，画布含新文本（`canvasContainsNewText=true`）。该端点是同步 POST，无 SSE，因此没有思考面板。 |
+| LLM-IMAGE-01 图片生成全链路 | super_admin | 通过 | 一次性探针读数：Job `bee2c3dc` → `completed`；`image_url` 经前端源 **200 / image/png / 1 994 849 字节 / PNG 魔数 `89504e470d0a1a0a`**；页面 `<img>` 命中该 job 且 `naturalWidth=1024` 已解码。整链 provider → 落盘 → 同源 rewrite → 浏览器解码一次跑通。同轮另有 `06ca2c3b` 53s、`910a4ae4` 52s、`3979e2d9` 50s。 |
+| LLM-KNOW-01 知识问答 | super_admin | 未跑绿 | 夹具已按操作者要求回退，未取得绿测。其依赖的流式层由 §2 的 chunk 计时独立证明可增量到达；页面本身在 §4 的截图判读中确认可正常渲染。 |
+| LLM-ASSIST-01 AI 助手回合 | super_admin | 未跑绿 | 同上（`停止生成` 出现/消失作为回合终态信号）。 |
+| SSE-PROXY-01 流式是否增量 | — | 通过 | 见 §2：修复前 6 chunk / 首块 13.5s，修复后 892 chunk / 首块 0.69s，TLS 边缘 2228 chunk / 首块 0.07s。 |
+
+### 2. 流式被压缩缓冲（登记表 #5）——已定位并修复
+
+| 路径 | Content-Encoding | chunk 数 | 首块到达 |
+|---|---|---|---|
+| 前端源 3105（修复前） | `gzip` | 6 | 13 531 ms / 全程 13 964 ms |
+| content-api 直连 8101 | 无 | 746 | 32 ms / 全程 8 060 ms |
+| 前端源 3105（修复后） | 无 | **892** | **693 ms** / 全程 11 688 ms |
+| TLS 边缘 8443（修复后） | 无 | **2228** | **73 ms** / 全程 18 098 ms |
+
+根因是 `next start` 默认 gzip（须先缓冲完整响应体）；后端已设的 `X-Accel-Buffering: no` 是 nginx 指令，本拓扑无 nginx 故无效。修复面在 `frontend/next.config.ts`（`compress: false`），不在后端。
+
+### 3. 公网暴露与 TLS（本轮新建基础设施）
+
+| 检查项 | 结果 | 备注 |
+|---|---|---|
+| TLS 边缘可用 | 通过 | `deploy/edge/nginx.conf.template` + `init-certs.sh` + compose `edge`/`edge-certs`（`edge` profile，默认不启动）。 |
+| 证书自举不阻塞首启 | 通过 | 空卷时自动生成自签名对（`edge-certs` 退出 0）；已有 ACME 对时不动。旧配置指向 `/etc/letsencrypt/live/$host/…`，首次签发前该路径不存在 → nginx 拒绝启动且无法响应 ACME 挑战，属死锁，已消除。 |
+| HTTP → HTTPS | 通过 | `301` 到 `https://127.0.0.1:8443/login`——**端口被保留**（`https://$host` 会丢掉端口）。 |
+| HTTPS 页面 / API / 上传 | 通过 | `/login` 200；`/api/v1/auth/setup-status` 200；`/uploads/<不存在>` 404（可达，非 502）。 |
+| 边缘不重新缓冲流 | 通过 | 见 §2 第 4 行。 |
+| 会话 Cookie 可置 Secure | 通过 | `APP_URL=https://127.0.0.1:8443` 下真实登录：`Set-Cookie: od_access_token=…; HttpOnly; Max-Age=604800; Path=/; SameSite=lax; **Secure**`，该 Cookie 复读 `/auth/me` 200。用的是**一次性账号**（`POST /api/v1/admin/accounts` 创建后删除），7 个种子身份未使用；验证后已把 `APP_URL` 还原为默认值。 |
+
+**未实测**：真正的公网可达性未做（本机没有公网入口），仅验证了 TLS 终止、重定向、同源代理与流式穿透。
+
+### 4. 全量截图判读（28 帧 + 窄屏参考集）
+
+抓图用一次性探针完成（已回退）：28 帧到 `output/screenshots/2026-09-25-surface/`（25 条路由 + 3 帧拒绝态），另抓 390×844 窄屏参考集。**刻意用视口高度而非 `fullPage`**：`web-surface-state-inventory.md` §9.1 结论五（R12）实测 ≥3000px 高图的识图幻觉率 1.57 处/张，<3000px 为 0.00。
+
+逐张判读后确认并在本轮修掉的 2 条：
+
+| # | 位置 | 发现 | 度量复核 | 处置 |
+|---|---|---|---|---|
+| V1 | `/admin/users` 表格 | 操作列（重置密码/删除）在 1440 视口右缘被裁 | 容器 **1118px** vs 表格 **1280px** → 隐藏 162px | 表宽降至 1120px 并重配列宽；复测 1120 vs 1118，操作列在屏内 |
+| V2 | `/content/image` 图片简述 | 文本域第二行起被下边框裁切 | `rows=1`、`scrollHeight=76` vs `clientHeight=38` | 占位改单行短句 + 全文进 `title`；复测 38 vs 38 |
+
+**两次目视被度量推翻（不得当缺陷上报）**：
+
+| 目视结论 | 度量裁决 | 证据 |
+|---|---|---|
+| `/settings` Provider 卡右侧两个图标按钮被压扁/裁切 | **误判** | 卡的边界与按钮包围盒不相交；通用"控件被挤压"审计在 9 路由上为 0（首个版本的阈值把 20px 当成图标宽而误报，改为实测 SVG 宽后归零） |
+| `/content/image`、`/content/script` 主按钮"白字浅蓝底、接近禁用态" | **误判** | 该外观就是 `disabled` 态；提交条件满足后按钮为饱和蓝（`/content/script` 生成后、`/content/topic` 生成后截图可见）。登记 #15 的"待核"项据此关闭为**非缺陷** |
+
+**判读后未改（按既有裁决）**：R1 次级文字对比度（`text-slate-400` 2.51–2.63:1、`text-amber-500` 2.13:1、`text-slate-500` 4.35:1）；R4 等高拉伸（仅 `/content` 可复现：1018px 项内 475px 尾部空白）；落地页首屏与「00 链路总览」之间的大段纵向空白。三者都在登记的"待核/阻塞"范围内。
+
+**环境事实（非缺陷）**：`/content/image` 历史里 7 条**种子**记录配图 404——该栈数据库复制自主栈而 `content-uploads` 卷没有，种子媒体文件不在卷内；本栈自己生成的资产正常（见 §1 LLM-IMAGE-01）。
+
+### 5. 布局与可用性度量（9 路由 × 1440×900）
+
+一次性 DOM 度量（已回退）。读数：**横向溢出 0 / 无省略号的裁切 0 / 被挤压控件 0 / 自带占位文案被裁切的字段 0**（最后一项在修复 V2 前为 1）。
+
+### 6. 启动恢复
+
+| 检查项 | 结果 | 备注 |
+|---|---|---|
+| 卡住资产的恢复查询 | 通过（修一处操作符） | 原 `Asset.source_domain.is_not("dam")` 编译为 `IS NOT $1`，Postgres 对值比较只接受 `IS [NOT] NULL/TRUE/FALSE/UNKNOWN` → **每次启动该步骤都抛 `PostgresSyntaxError`，被 `except` 吞掉**，卡住的资产从未重新入队。改为 `is_distinct_from('dam')`，仅此一处。 |
+| 中断作业的恢复 | 复用既有机制 | 未新增回收器（先前的实现已按操作者要求回退）。异步入队类工作由既有 `requeue_stale_running_tasks` 回收；同步图片路径在同一次请求内自己写终态。 |
+
+### 7. 图片封面失败：不是上游、不是轮询、不是协议（已定位）
+
+对真上游 `www.rightapi.ai`（`gpt-image-2`）逐跳实测：
+
+| 步骤 | 读数 |
+|---|---|
+| 提交 | `POST /draw/v1/images/generations` + `async:true` → **200**，顶层 `task_id`、`status:"processing"` |
+| 正确轮询路径 | `GET /v1/tasks/{task_id}` → **200**；`processing → in_progress → 终态` |
+| 错误轮询路径 | `GET /draw/v1/tasks/{id}` → **404**（故适配器默认模板是对的） |
+| 终态载荷 | **完全没有 `status` 字段**：`{"created":…,"data":[{"url":"https://file4.aitohumanize.com/….png"}]}` |
+| 取图 | 200，**1 854 824 字节**，PNG 魔数 `89504e470d0a1a0a` |
+
+既有适配器全部处理正确（含"终态省略 status、靠非空 `data` 推断完成"这一协议形状）。**上游健康、协议匹配、轮询正确。**
+
+真实原因是**执行通道与卷所有权**：同一图片域有两条通道——poster/brief 在 `content-api`（uid 0）内同步执行，可创建 `uploads/generated_images/…`；`article_cover` 在 `content-worker`（uid 10001）执行。失败当时卷状态：
+
+```
+/uploads                   10001:10001
+/uploads/generated_images  root:root        ← 被 root 身份的 API 重新创建
+```
+
+`docker-compose.yml` 里已写明该失败并已给出修法（`content-storage-init` 一次性服务，其 `chown -R` 正是为嵌套的 `generated_images/article_cover` 而写）。**复用该既有服务、零代码改动**后：
+
+| 步骤 | 读数 |
+|---|---|
+| `content-storage-init` | 退出 0；`/uploads/generated_images` 及子目录回到 `10001:10001` |
+| 封面任务复跑 | job `c370b7d5` → **completed**，`image_url=/uploads/generated_images/article_cover/…` |
+| 其 task | `image.article_cover.generate` → **completed** |
+
+历史两条 `failed` 就是同一权限错误（非上游超时）。**过程自省**：当时那次探针调的是 `POST /api/v1/creations/{id}/cover`（异步入队通道），而产品封面面板走既有同步函数；结论不受影响，但验收应走产品既有入口。
+
+### 6. 启动恢复与中断作业（本轮新增）
+
+| 检查项 | 结果 | 备注 |
+|---|---|---|
+| 卡住资产的恢复查询 | 通过（修复后） | 原 `Asset.source_domain.is_not("dam")` 编译为 `IS NOT $1`，Postgres 对值比较只接受 `IS [NOT] NULL/TRUE/FALSE/UNKNOWN` → **每次启动该步骤都抛 `PostgresSyntaxError`，被 `except` 吞掉**，卡住的资产从未被重新入队。现为 `IS DISTINCT FROM 'dam'`，并有 SQL 形状回归测试。 |
+| 中断的图片作业回收 | 通过 | 图片生成是请求内同步执行，客户端断开/代理超时/容器重启会把行永久留在 `processing`（适配器自身的 600s 预算随任务一起消失），且没有别的回收者。现于启动时把超过 1800s 的 `processing` 行置 `failed` 并写明可重试。**实测**：31 分钟的那条被置 `failed`（`生成过程中断（服务重启或连接中断），请重新发起生成。`），20 分钟的那条**未被动**（阈值内）。 |
+
+

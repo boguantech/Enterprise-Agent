@@ -134,12 +134,11 @@
 | 6 | strategy-units | 15 | `/api/v1/content/strategy-units/*` |
 | 7 | topic-plans | 3 | `/api/v1/content/topic-plans/*` |
 | 8 | creations | 15 | `/api/v1/content/creations/*` |
-| 9 | ai | 4 | `/api/v1/content/ai/*` |
-| 10 | apps | 17 | `/api/v1/content/apps/*` |
+| 9 | ai | 8 | `/api/v1/content/ai/*` |
+| 10 | apps | 14 | `/api/v1/content/apps/*` |
 | 11 | assets | 15 | `/api/v1/content/assets/*` |
 | 12 | image-jobs | 9 | `/api/v1/content/image-jobs/*` |
 | 13 | videos | 3 | `/api/v1/content/videos/*` |
-| 14 | tts | 1 | `/api/v1/content/tts/*` |
 | 15 | publish | 12 | `/api/v1/content/publish/*` |
 | 16 | media-providers | 12 | `/api/v1/content/media-providers/*` |
 | 17 | memories | 5 | `/api/v1/content/memories/*` |
@@ -316,23 +315,31 @@ Offer ROI 配置字段属于正式 Offer 契约，必须在 `POST /offers`、`PA
 | POST | `/creations/{id}/clone` | 克隆 |
 | DELETE | `/creations/batch` | 批量删除 |
 
-### 9. ai — AI服务（4 endpoints）
+### 9. ai — AI服务（8 endpoints）
+
+> 2026-09-20 收敛：`GET /ai/status` 已移除（无任何前端或后端调用方）。端点清单以运行中应用的 `/openapi.json` 为准。
+> 注：KOL 相关 5 条路由挂在 `/ai/*` 前缀下（`app/api/ai.py`），在此一并列出。
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/ai/status` | AI服务状态 |
 | POST | `/ai/infer-offer-knowledge` | 从Offer信息推断知识 |
 | POST | `/ai/infer-offer-knowledge-stream` | 流式推断（SSE） |
 | POST | `/ai/extract-text` | 从素材提取文字 |
+| GET | `/ai/kol-profiles` | 达人档案列表 |
+| GET/PATCH/DELETE | `/ai/kol-profiles/{kol_profile_id}` | 达人档案详情/更新/删除 |
+| GET/POST | `/ai/workspace-kol-relations` | Workspace 达人合作关系 |
+| GET/PATCH/DELETE | `/ai/workspace-kol-relations/{relation_id}` | 合作关系详情/更新/删除 |
+| POST | `/ai/script-writer/generate/stream` | 脚本批量生成流式（SSE，`ai` 前缀下的同义路径） |
 
-### 10. apps — 应用（17 endpoints）
+### 10. apps — 应用（14 endpoints）
+
+> 2026-09-20 收敛：`POST /apps/topic-studio/run`（非流式孪生）、`POST /apps/asset-tagging/content-forms`、`POST /apps/asset-tagging/campaign-types` 的 **HTTP 路由**已移除。前者的流式版仍保留；后两者的**应用层函数必须保留** —— `app/adapters/prompt_builder.py` 与 MCP `get_app_config("asset_tagging")` 直接 import 调用，不依赖 HTTP 暴露面。
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | GET | `/apps/llm-options` | 获取LLM选项 |
 | GET | `/apps/topic-studio/context-preview` | 话题工坊上下文预览 |
 | POST | `/apps/topic-studio/run/stream` | 话题生成流式（SSE） |
-| POST | `/apps/topic-studio/run` | 话题生成（非流式） |
 | GET | `/apps/kb-qa/styles` | KB问答风格列表 |
 | POST | `/apps/kb-qa/ask` | KB问答提问 |
 | POST | `/apps/kb-qa/ask/stream` | KB问答流式（SSE） |
@@ -340,12 +347,10 @@ Offer ROI 配置字段属于正式 Offer 契约，必须在 `POST /offers`、`PA
 | GET | `/apps/script-writer/personas` | 脚本工坊角色列表 |
 | GET | `/apps/script-writer/structures` | 脚本结构列表 |
 | GET | `/apps/script-writer/goals` | 脚本目标列表 |
-| POST | `/apps/script-writer/write/stream` | 脚本生成流式（SSE） |
-| POST | `/apps/script-writer/write` | 脚本生成 |
-| POST | `/apps/script-writer/refine/stream` | 脚本精调流式（SSE） |
-| POST | `/apps/script-writer/refine` | 脚本精调 |
-| GET | `/apps/script-writer/context-preview` | 脚本上下文预览 |
-| GET | `/apps/script-writer/{creation_id}/broll-suggestions` | B-roll建议 |
+| POST | `/apps/script-writer/suggest-topic` | 依据 Offer 推荐选题 |
+| POST | `/apps/script-writer/generate/stream` | 脚本批量生成流式（SSE） |
+| POST | `/apps/script-writer/generate-multi/stream` | 多脚本批量生成流式（SSE） |
+| GET | `/apps/{app_id}` | 应用定义详情 |
 
 ### 11. assets — 素材管理（15 endpoints）
 
@@ -389,11 +394,14 @@ Offer ROI 配置字段属于正式 Offer 契约，必须在 `POST /offers`、`PA
 | GET | `/videos/{id}` | 详情 |
 | DELETE | `/videos/{id}` | 删除 |
 
-### 14. tts — 语音合成（1 endpoint）
+### 14. tts — 语音合成（已退场，0 endpoint）
+
+> 2026-09-20 收敛（`close-content-unwired-surface-gaps`，验收 `ORPHAN-03`）：`POST /tts/synthesize` 的 **HTTP 路由已移除**——该路由在全前端与后端均无调用方，而语音能力真实接线的实现是孪生链 `/brandkits/{kit_id}/voice-suggestion-jobs`（含 `/{job_id}`、`/{job_id}/cancel`、`DELETE /{job_id}`，前端调用方 `frontend/src/lib/api/brands.ts`）。按"只有一种实现"原则，非产品面的重复 HTTP 暴露面退场。
+> `app/api/tts.py` 的**应用层函数必须保留**（不得删除 `synthesize_tts` 与 `app/adapters/tts/*`），与 `content-forms` / `campaign-types` 同处置：能力留在进程内可导入、可测试，只是不经 HTTP 暴露；重新暴露为一行注册改动。
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| POST | `/tts/synthesize` | 文字转语音合成 |
+| — | ~~`/tts/synthesize`~~ | 已移除路由（2026-09-20，`ORPHAN-03`）；应用层函数保留，语音能力由 `brandkits` 的 `voice-suggestion-jobs` 承载 |
 
 ### 15. publish — 发布分发（11 endpoints）
 
@@ -449,6 +457,24 @@ Offer ROI 配置字段属于正式 Offer 契约，必须在 `POST /offers`、`PA
 目标校验口径：仅 `user_confirmed_sent` 或历史平台 `completed` job 可写；`snapshot_at` 不得早于当前手工快照，同时间同 payload 幂等返回，同时间不同 payload 拒绝。每个目录 `required_when_visible` 字段必须是非负值或有 unavailable reason；unknown/non-applicable 字段拒绝。目录快照不得提交通用顶层 `impressions`/`interactions`，兼容字段只从当前平台/内容类型目录中声明了对应无损 mapping 的字段派生；旧 ROI-only 请求继续兼容顶层计数。`cost` 可为零或缺省，币种继续统一 CNY；此时表现可进入报告但 ROI 为 null，且不进入 Oransim、ranking 或策略学习。只有 `cost > 0` 且存在 revenue 或 conversions 才具备 ROI 资格；conversions-only 继续使用 Offer `conv_value_cny`。截图只引用既有用户 Asset；`source_reference` 仅允许服务端校验后的非 URL 脱敏文字，HTTP(S)、其他 URI 或域名式私有后台位置一律拒绝，普通 DTO 对历史不安全值直接省略。
 
 `confirm-sent` 只允许底层草稿事实为 `local_draft_saved` 或 `draft_saved`；`failed`、`manual_required`、歧义任务不可确认。确认不可撤销；重复调用返回原 actor/time，历史 `completed` 保持原平台事实且不叠加用户确认。普通 DTO 只返回 `user_confirmed_sent`、确认时间和安全摘要，不返回 actor ID、remote ID、local draft key、artifact refs、私有 URL 或 CLI 原文。
+
+### 15.5 publish/feishu/approvals — 飞书审批内部读面（书面归属，2026-09-20）
+
+**归属结论（验收 `ORPHAN-05`）：本组端点是飞书审批的回调与审计内部读面，不是产品 UI 面。路由保留，不接线到前端。**
+
+**owner：Publishing / Feishu owner。**
+
+| 方法 | 路径 | 归属 | 说明 |
+|------|------|------|------|
+| GET | `/publish/feishu/approvals` | 内部读面 | 按 Workspace 列出已启用飞书审批定义（`approval_code` / 节点 / 状态） |
+| GET | `/publish/feishu/approvals/{approval_code}` | 内部读面 | 按审批编码读取单条审批定义；回调链路与配置自检用它解析编码，**不是详情页** |
+
+判定依据：
+
+- **按设计无前端调用方，不构成缺陷。** 本组端点在浏览器、页面与 `frontend/src/lib/api/*` 中均无调用点（只有 `frontend/tests/*` 的验收探针按 HTTP 直连取证）。它服务的是服务端链路：飞书审批回调按 `approval_code` 反解审批定义、发布侧审计与配置自检。产品面上飞书审批配置走 `/publish/channels`（`adapter_type="feishu_approval"`），不读本组端点。
+- **与同族端点的边界。** 同一 `publish` 前缀下的 `/publish/feishu/users`、`/publish/feishu/departments` 是**产品面**（`frontend/src/app/(dashboard)/settings/page.tsx` 经 `publishApi` 真实调用，用于选人/选部门）；`/publish/feishu/approvals` 与其"单条孪生"是**服务端内部读面**。不得因为后者无调用方就删除路由，也不得反过来把它接成第二个产品入口。
+- **运行前置（前置条件，不是缺陷）。** 运行栈中 `FEISHU_BOT_VERIFICATION_TOKEN` **未配置**，且 Workspace 侧飞书连接检查未完成，故当前两个端点返回 `400 {"detail":"飞书连接检查未完成，请检查配置与权限。"}`（未带凭据时经认证中间件为 `401`）。这是**外部前置未授权**（§9.10 类，与 `FEISHU-01` 同源），解除条件为注入 `FEISHU_APP_ID` / `FEISHU_APP_SECRET` / `FEISHU_BOT_VERIFICATION_TOKEN` 并完成连接检查；在此之前不得把 `400` 记作产品失败。
+- **投影纪律延续 15 节。** 本组响应只返回审批定义的业务字段，不返回 webhook、Bot Token、审批编码原值之外的内部 ID、人员/部门原始 ID 或原始 debug detail（见本节 15 与设置安全投影条目）。
 
 ### 15.3 platform-accounts — Workspace 平台账号（Phase F/G+）
 

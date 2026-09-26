@@ -2811,26 +2811,6 @@
         }
       }
     },
-    "/api/v1/ai/status": {
-      "get": {
-        "tags": [
-          "ai"
-        ],
-        "summary": "Ai Status",
-        "description": "Check whether a real LLM is configured and ready.",
-        "operationId": "ai_status_api_v1_ai_status_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/ai/infer-offer-knowledge": {
       "post": {
         "tags": [
@@ -2937,88 +2917,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ExtractTextResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/ai/script-writer/generate": {
-      "post": {
-        "tags": [
-          "ai"
-        ],
-        "summary": "Script Writer Generate",
-        "operationId": "script_writer_generate_api_v1_ai_script_writer_generate_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ScriptWriterBatchRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScriptWriterBatchResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/ai/script-writer": {
-      "post": {
-        "tags": [
-          "ai"
-        ],
-        "summary": "Script Writer Generate",
-        "operationId": "script_writer_generate_api_v1_ai_script_writer_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ScriptWriterBatchRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScriptWriterBatchResponse"
                 }
               }
             }
@@ -5561,6 +5459,120 @@
         }
       }
     },
+    "/api/v1/admin/workspaces/{workspace_id}/domain-grants": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Domain Grants",
+        "operationId": "list_domain_grants_api_v1_admin_workspaces__workspace_id__domain_grants_get",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DomainGrantResponse"
+                  },
+                  "title": "Response List Domain Grants Api V1 Admin Workspaces  Workspace Id  Domain Grants Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/workspaces/{workspace_id}/domain-grants/{domain}": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Set Domain Grant",
+        "description": "Sell or withdraw one domain for a Workspace.\n\nRequired for the DOMAIN-05 contract: a Workspace that does not sell a domain\nmust fail closed for every account in it, including its administrator -- but\nbefore this route existed there was no product path to change the switch, so\nthe boundary could not be exercised or recovered.",
+        "operationId": "set_domain_grant_api_v1_admin_workspaces__workspace_id__domain_grants__domain__put",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "domain",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "content",
+                "dam"
+              ],
+              "type": "string",
+              "title": "Domain"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainGrantUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainGrantResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/providers": {
       "get": {
         "tags": [
@@ -5938,6 +5950,23 @@
             }
           },
           {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Workspace Id"
+            }
+          },
+          {
             "name": "capability",
             "in": "query",
             "required": false,
@@ -6028,6 +6057,23 @@
                 }
               ],
               "title": "Account Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Workspace Id"
             }
           },
           {
@@ -6430,7 +6476,7 @@
           "apps"
         ],
         "summary": "Topic Studio Run Stream",
-        "description": "SSE variant of topic-studio/run. Emits ``hotspot``, ``plan``,\n``thinking``, ``done``, and ``error`` events. Each plan event is\npersisted before being streamed, so what the user sees in the\ngrid is always real DB rows (page refresh shows them in history).\n\nThe non-streaming endpoint stays available for MCP / programmatic\ncallers that prefer a single JSON response.",
+        "description": "SSE variant of topic-studio/run. Emits ``hotspot``, ``plan``,\n``thinking``, ``done``, and ``error`` events. Each plan event is\npersisted before being streamed, so what the user sees in the\ngrid is always real DB rows (page refresh shows them in history).\n\nThis is the only exposed topic-studio generation route: the legacy\nnon-streaming twin ``POST /apps/topic-studio/run`` was removed by\n``close-content-unwired-surface-gaps`` (no caller in any surface).\nProgrammatic callers use the app-runtime action\n``topic_studio.generate`` instead.",
         "operationId": "topic_studio_run_stream_api_v1_apps_topic_studio_run_stream_post",
         "requestBody": {
           "content": {
@@ -6448,47 +6494,6 @@
             "content": {
               "application/json": {
                 "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/apps/topic-studio/run": {
-      "post": {
-        "tags": [
-          "apps"
-        ],
-        "summary": "Topic Studio Run",
-        "operationId": "topic_studio_run_api_v1_apps_topic_studio_run_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TopicStudioRunRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TopicPlanGenerateResponse"
-                }
               }
             }
           },
@@ -6801,90 +6806,6 @@
         }
       }
     },
-    "/api/v1/apps/asset-tagging/content-forms": {
-      "get": {
-        "tags": [
-          "apps"
-        ],
-        "summary": "Asset Tagging List Content Forms",
-        "operationId": "asset_tagging_list_content_forms_api_v1_apps_asset_tagging_content_forms_get",
-        "parameters": [
-          {
-            "name": "lang",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "pattern": "^(zh|en)$",
-              "default": "zh",
-              "title": "Lang"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/apps/asset-tagging/campaign-types": {
-      "get": {
-        "tags": [
-          "apps"
-        ],
-        "summary": "Asset Tagging List Campaign Types",
-        "operationId": "asset_tagging_list_campaign_types_api_v1_apps_asset_tagging_campaign_types_get",
-        "parameters": [
-          {
-            "name": "lang",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "pattern": "^(zh|en)$",
-              "default": "zh",
-              "title": "Lang"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/apps/script-writer/suggest-topic": {
       "post": {
         "tags": [
@@ -7049,88 +6970,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AppDefinitionResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/apps/script-writer/generate": {
-      "post": {
-        "tags": [
-          "apps"
-        ],
-        "summary": "Script Writer Generate",
-        "operationId": "script_writer_generate_api_v1_apps_script_writer_generate_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ScriptWriterBatchRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScriptWriterBatchResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/apps/script-writer": {
-      "post": {
-        "tags": [
-          "apps"
-        ],
-        "summary": "Script Writer Generate",
-        "operationId": "script_writer_generate_api_v1_apps_script_writer_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ScriptWriterBatchRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScriptWriterBatchResponse"
                 }
               }
             }
@@ -9360,49 +9199,6 @@
         "responses": {
           "204": {
             "description": "Successful Response"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/media-providers/catalog": {
-      "get": {
-        "tags": [
-          "media-providers"
-        ],
-        "summary": "Get Catalog",
-        "description": "Public capability catalog — describes what each provider gives\nusers when connected. Powers the rich provider cards in\n`/setting.html?section=media-providers`. Static / cache-friendly:\nno DB access, no credentials lookup.\n\nShape: `{providers: [{key, capabilities: [...], featured_models?: [...]}]}`.",
-        "operationId": "get_catalog_api_v1_media_providers_catalog_get",
-        "parameters": [
-          {
-            "name": "lang",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "pattern": "^(zh|en)$",
-              "default": "zh",
-              "title": "Lang"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
           },
           "422": {
             "description": "Validation Error",
@@ -11718,6 +11514,22 @@
             }
           },
           {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Platform"
+            }
+          },
+          {
             "name": "content_type",
             "in": "query",
             "required": false,
@@ -13688,47 +13500,6 @@
         }
       }
     },
-    "/api/v1/tts/synthesize": {
-      "post": {
-        "tags": [
-          "tts"
-        ],
-        "summary": "Synthesize Tts",
-        "operationId": "synthesize_tts_api_v1_tts_synthesize_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TTSSynthesizeRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TTSSynthesizeResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/memories": {
       "post": {
         "tags": [
@@ -15002,6 +14773,47 @@
         }
       }
     },
+    "/api/v1/integrations/dam/visual-tags": {
+      "post": {
+        "tags": [
+          "dam-integrations"
+        ],
+        "summary": "Execute Dam Visual Tags",
+        "operationId": "execute_dam_visual_tags_api_v1_integrations_dam_visual_tags_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DamVisualTagRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DamSingleResponse_DamVisualTagData_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/integrations/dam/events": {
       "post": {
         "tags": [
@@ -15045,6 +14857,161 @@
                 "schema": {
                   "$ref": "#/components/schemas/DamLifecycleEventResponse"
                 }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dam-proxy/upload-tasks": {
+      "post": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Create Upload Task",
+        "operationId": "create_upload_task_api_v1_dam_proxy_upload_tasks_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DamUploadTaskCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dam-proxy/upload-tasks/{task_id}/confirm": {
+      "post": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Confirm Upload Task",
+        "operationId": "confirm_upload_task_api_v1_dam_proxy_upload_tasks__task_id__confirm_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dam-proxy/upload-tasks/{task_id}": {
+      "get": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Get Upload Task",
+        "operationId": "get_upload_task_api_v1_dam_proxy_upload_tasks__task_id__get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           },
@@ -15233,6 +15200,273 @@
         }
       }
     },
+    "/api/v1/dam-proxy/media/folders": {
+      "get": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "List Folders",
+        "operationId": "list_folders_api_v1_dam_proxy_media_folders_get",
+        "parameters": [
+          {
+            "name": "prefix",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 255
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Prefix"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dam-proxy/media/folders/download-link": {
+      "get": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Create Folder Download",
+        "description": "Enqueue a folder archive task on DAM; any folder size takes this path.",
+        "operationId": "create_folder_download_api_v1_dam_proxy_media_folders_download_link_get",
+        "parameters": [
+          {
+            "name": "folder_name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "title": "Folder Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dam-proxy/media/folders/download-tasks/{task_id}": {
+      "get": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Get Folder Download Task",
+        "description": "Poll the archive task until DAM reports a terminal state.",
+        "operationId": "get_folder_download_task_api_v1_dam_proxy_media_folders_download_tasks__task_id__get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dam-proxy/tag-dimensions": {
+      "get": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "List Tag Dimensions",
+        "operationId": "list_tag_dimensions_api_v1_dam_proxy_tag_dimensions_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Create Tag Dimension",
+        "operationId": "create_tag_dimension_api_v1_dam_proxy_tag_dimensions_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dam-proxy/media/{media_id}": {
       "get": {
         "tags": [
@@ -15272,6 +15506,551 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Delete Media",
+        "operationId": "delete_media_api_v1_dam_proxy_media__media_id__delete",
+        "parameters": [
+          {
+            "name": "media_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Media Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dam-proxy/media/{media_id}/tags": {
+      "patch": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Patch Media Tags",
+        "description": "浏览器改标签；写入结果以 DAM 回读的真实投影返回，不做伪确认。",
+        "operationId": "patch_media_tags_api_v1_dam_proxy_media__media_id__tags_patch",
+        "parameters": [
+          {
+            "name": "media_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Media Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dam-proxy/media/{media_id}/ai-tags": {
+      "get": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Get Media Ai Tags",
+        "operationId": "get_media_ai_tags_api_v1_dam_proxy_media__media_id__ai_tags_get",
+        "parameters": [
+          {
+            "name": "media_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Media Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dam-proxy/media/{media_id}/ai-tags/retry": {
+      "post": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Retry Media Ai Tags",
+        "operationId": "retry_media_ai_tags_api_v1_dam_proxy_media__media_id__ai_tags_retry_post",
+        "parameters": [
+          {
+            "name": "media_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Media Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dam-proxy/tag-dimensions/{dimension_id}": {
+      "patch": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Patch Tag Dimension",
+        "operationId": "patch_tag_dimension_api_v1_dam_proxy_tag_dimensions__dimension_id__patch",
+        "parameters": [
+          {
+            "name": "dimension_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Dimension Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Delete Tag Dimension",
+        "operationId": "delete_tag_dimension_api_v1_dam_proxy_tag_dimensions__dimension_id__delete",
+        "parameters": [
+          {
+            "name": "dimension_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Dimension Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dam-proxy/tag-dimensions/{dimension_id}/options": {
+      "post": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Create Tag Option",
+        "operationId": "create_tag_option_api_v1_dam_proxy_tag_dimensions__dimension_id__options_post",
+        "parameters": [
+          {
+            "name": "dimension_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Dimension Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dam-proxy/tag-dimensions/{dimension_id}/options/{option_id}": {
+      "patch": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Patch Tag Option",
+        "operationId": "patch_tag_option_api_v1_dam_proxy_tag_dimensions__dimension_id__options__option_id__patch",
+        "parameters": [
+          {
+            "name": "dimension_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Dimension Id"
+            }
+          },
+          {
+            "name": "option_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Option Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Delete Tag Option",
+        "operationId": "delete_tag_option_api_v1_dam_proxy_tag_dimensions__dimension_id__options__option_id__delete",
+        "parameters": [
+          {
+            "name": "dimension_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Dimension Id"
+            }
+          },
+          {
+            "name": "option_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Option Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/dam-proxy/media/{media_id}/download": {
@@ -15290,6 +16069,586 @@
               "type": "string",
               "format": "uuid",
               "title": "Media Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dam-proxy/media/{media_id}/scripts": {
+      "patch": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Link Media Scripts",
+        "operationId": "link_media_scripts_api_v1_dam_proxy_media__media_id__scripts_patch",
+        "parameters": [
+          {
+            "name": "media_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Media Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dam-proxy/review-tasks": {
+      "get": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "List Review Tasks",
+        "description": "浏览器审核列表代理；身份与 Workspace 仍由 Content Cookie 决定。",
+        "operationId": "list_review_tasks_api_v1_dam_proxy_review_tasks_get",
+        "parameters": [
+          {
+            "name": "review_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Review Status"
+            }
+          },
+          {
+            "name": "target_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Target Type"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dam-proxy/review-tasks/{task_id}": {
+      "get": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Get Review Task",
+        "operationId": "get_review_task_api_v1_dam_proxy_review_tasks__task_id__get",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dam-proxy/review-tasks/{task_id}/review": {
+      "post": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Review Task",
+        "operationId": "review_task_api_v1_dam_proxy_review_tasks__task_id__review_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dam-proxy/scripts": {
+      "get": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "List Published Scripts",
+        "operationId": "list_published_scripts_api_v1_dam_proxy_scripts_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dam-proxy/scripts/local": {
+      "get": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "List Local Scripts",
+        "operationId": "list_local_scripts_api_v1_dam_proxy_scripts_local_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Create Local Script",
+        "operationId": "create_local_script_api_v1_dam_proxy_scripts_local_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dam-proxy/scripts/local/{script_id}": {
+      "patch": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Patch Local Script",
+        "operationId": "patch_local_script_api_v1_dam_proxy_scripts_local__script_id__patch",
+        "parameters": [
+          {
+            "name": "script_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Script Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Delete Local Script",
+        "operationId": "delete_local_script_api_v1_dam_proxy_scripts_local__script_id__delete",
+        "parameters": [
+          {
+            "name": "script_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Script Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dam-proxy/scripts/{script_id}": {
+      "get": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Get Published Script",
+        "operationId": "get_published_script_api_v1_dam_proxy_scripts__script_id__get",
+        "parameters": [
+          {
+            "name": "script_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Script Id"
             }
           }
         ],
@@ -15458,6 +16817,56 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Delete Video",
+        "operationId": "delete_video_api_v1_dam_proxy_videos__video_id__delete",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Video Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/dam-proxy/videos/{video_id}/download": {
@@ -15558,6 +16967,16 @@
             "type": "string",
             "title": "Workspace Id"
           },
+          "access": {
+            "type": "string",
+            "enum": [
+              "content",
+              "dam",
+              "both"
+            ],
+            "title": "Access",
+            "default": "content"
+          },
           "quota_policy_id": {
             "anyOf": [
               {
@@ -15572,6 +16991,7 @@
           "content_role": {
             "type": "string",
             "enum": [
+              "none",
               "super_admin",
               "workspace_admin",
               "content_user"
@@ -15579,10 +16999,23 @@
             "title": "Content Role",
             "default": "content_user"
           },
-          "content_enabled": {
-            "type": "boolean",
-            "title": "Content Enabled",
-            "default": true
+          "dam_role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "dam_admin",
+                  "dam_operator",
+                  "dam_editor",
+                  "dam_copywriter",
+                  "dam_downloader"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dam Role"
           }
         },
         "additionalProperties": false,
@@ -15624,15 +17057,21 @@
           "content_role": {
             "type": "string",
             "enum": [
+              "none",
               "super_admin",
               "workspace_admin",
               "content_user"
             ],
             "title": "Content Role"
           },
-          "content_enabled": {
-            "type": "boolean",
-            "title": "Content Enabled"
+          "access": {
+            "type": "string",
+            "enum": [
+              "content",
+              "dam",
+              "both"
+            ],
+            "title": "Access"
           },
           "is_global_admin": {
             "type": "boolean",
@@ -15647,6 +17086,24 @@
               "verified"
             ],
             "title": "Dam Binding Status"
+          },
+          "dam_role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "dam_admin",
+                  "dam_operator",
+                  "dam_editor",
+                  "dam_copywriter",
+                  "dam_downloader"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dam Role"
           },
           "workspace_id": {
             "anyOf": [
@@ -15677,7 +17134,7 @@
           "email",
           "is_active",
           "content_role",
-          "content_enabled",
+          "access",
           "is_global_admin",
           "dam_binding_status",
           "workspace_id",
@@ -15725,6 +17182,7 @@
               {
                 "type": "string",
                 "enum": [
+                  "none",
                   "super_admin",
                   "workspace_admin",
                   "content_user"
@@ -15735,17 +17193,6 @@
               }
             ],
             "title": "Content Role"
-          },
-          "content_enabled": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Enabled"
           }
         },
         "additionalProperties": false,
@@ -20391,20 +21838,6 @@
               }
             ],
             "title": "Reason Code"
-          },
-          "source_tags_snapshot": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/DamLifecycleSourceTag"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source Tags Snapshot"
           }
         },
         "additionalProperties": false,
@@ -20543,59 +21976,6 @@
           "meta"
         ],
         "title": "DamLifecycleEventResponse"
-      },
-      "DamLifecycleSourceTag": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "value": {
-            "type": "string",
-            "maxLength": 255,
-            "minLength": 1,
-            "title": "Value"
-          },
-          "dimension_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Dimension Id"
-          },
-          "dimension_name": {
-            "type": "string",
-            "maxLength": 255,
-            "minLength": 1,
-            "title": "Dimension Name"
-          },
-          "source": {
-            "type": "string",
-            "maxLength": 80,
-            "minLength": 1,
-            "title": "Source"
-          },
-          "confidence": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Confidence"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "value",
-          "dimension_id",
-          "dimension_name",
-          "source"
-        ],
-        "title": "DamLifecycleSourceTag"
       },
       "DamListResponse_DamFinishedVideoProjection_": {
         "properties": {
@@ -20740,6 +22120,12 @@
             "maxLength": 512,
             "minLength": 1,
             "title": "Original Filename"
+          },
+          "folder_name": {
+            "type": "string",
+            "maxLength": 255,
+            "title": "Folder Name",
+            "default": ""
           },
           "file_type": {
             "type": "string",
@@ -21215,6 +22601,23 @@
         ],
         "title": "DamSingleResponse[DamScriptSubmissionProjection]"
       },
+      "DamSingleResponse_DamVisualTagData_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DamVisualTagData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/DamResponseMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "DamSingleResponse[DamVisualTagData]"
+      },
       "DamSourceTag": {
         "properties": {
           "id": {
@@ -21229,14 +22632,28 @@
             "title": "Value"
           },
           "dimension_id": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Dimension Id"
           },
           "dimension_name": {
-            "type": "string",
-            "maxLength": 255,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Dimension Name"
           },
           "source": {
@@ -21267,6 +22684,242 @@
           "source"
         ],
         "title": "DamSourceTag"
+      },
+      "DamUploadTaskCreate": {
+        "properties": {
+          "filename": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Filename"
+          },
+          "file_size": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "File Size",
+            "default": 0
+          },
+          "content_type": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Content Type",
+            "default": ""
+          },
+          "resource_type": {
+            "type": "string",
+            "enum": [
+              "media",
+              "script",
+              "scheme",
+              "finished_video"
+            ],
+            "title": "Resource Type",
+            "default": "media"
+          },
+          "review_task_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Task Id"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 255,
+            "title": "Title",
+            "default": ""
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": ""
+          },
+          "folder_name": {
+            "type": "string",
+            "maxLength": 255,
+            "title": "Folder Name",
+            "default": ""
+          },
+          "relative_path": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Relative Path",
+            "default": ""
+          },
+          "city": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "City",
+            "default": ""
+          },
+          "script_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Script Ids"
+          },
+          "tag_option_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Tag Option Ids"
+          },
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "filename"
+        ],
+        "title": "DamUploadTaskCreate"
+      },
+      "DamVisualTagData": {
+        "properties": {
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Tags"
+          },
+          "config_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Config Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tags",
+          "config_id"
+        ],
+        "title": "DamVisualTagData"
+      },
+      "DamVisualTagRequest": {
+        "properties": {
+          "contract_version": {
+            "type": "string",
+            "const": "dam-content.v1",
+            "title": "Contract Version"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "actor_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Actor Id"
+          },
+          "upload_task_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Upload Task Id"
+          },
+          "image": {
+            "type": "string",
+            "maxLength": 1500000,
+            "pattern": "^data:image/jpeg;base64,[A-Za-z0-9+/]+=*$",
+            "title": "Image"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "contract_version",
+          "workspace_id",
+          "actor_id",
+          "upload_task_id",
+          "image"
+        ],
+        "title": "DamVisualTagRequest"
+      },
+      "DomainGrantResponse": {
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "domain": {
+            "type": "string",
+            "enum": [
+              "content",
+              "dam"
+            ],
+            "title": "Domain"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "role_overrides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Role Overrides"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workspace_id",
+          "domain",
+          "enabled",
+          "role_overrides"
+        ],
+        "title": "DomainGrantResponse"
+      },
+      "DomainGrantUpdate": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "role_overrides": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role Overrides"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "DomainGrantUpdate",
+        "description": "Sell or withdraw one domain for a Workspace.\n\n``role_overrides`` maps a Content role to the DAM role it resolves to in this\nWorkspace, so the operator can differentiate roles per Workspace."
       },
       "DuplicateCheckResponse": {
         "properties": {
@@ -23886,19 +25539,13 @@
             "title": "Is Active"
           },
           "content_role": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Role"
+            "type": "string",
+            "title": "Content Role",
+            "default": "none"
           },
-          "content_enabled": {
+          "content_access_enabled": {
             "type": "boolean",
-            "title": "Content Enabled",
+            "title": "Content Access Enabled",
             "default": false
           },
           "is_admin": {
@@ -24202,14 +25849,8 @@
         "properties": {
           "provider": {
             "type": "string",
-            "enum": [
-              "chanjing",
-              "jogg",
-              "google",
-              "openai_image",
-              "right_codes_image",
-              "custom_tts"
-            ],
+            "maxLength": 64,
+            "minLength": 1,
             "title": "Provider"
           },
           "label": {
@@ -24412,14 +26053,8 @@
         "properties": {
           "provider": {
             "type": "string",
-            "enum": [
-              "chanjing",
-              "jogg",
-              "google",
-              "openai_image",
-              "right_codes_image",
-              "custom_tts"
-            ],
+            "maxLength": 64,
+            "minLength": 1,
             "title": "Provider"
           },
           "credentials": {
@@ -28035,13 +29670,6 @@
             "type": "boolean",
             "title": "Has Credentials"
           },
-          "credential_keys": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Credential Keys"
-          },
           "defaults": {
             "additionalProperties": true,
             "type": "object",
@@ -28064,12 +29692,12 @@
           "label",
           "display_name_internal",
           "has_credentials",
-          "credential_keys",
           "defaults",
           "is_active",
           "is_internal_only"
         ],
-        "title": "ProviderConfigAdminResponse"
+        "title": "ProviderConfigAdminResponse",
+        "description": "Provider config as shown on the governance surface.\n\nDeliberately carries no ``credential_keys``: the credential **key names**\n(``api_key``/``base_url``) are an implementation detail and must not be\nsent to a client that can read the endpoint. Only ``has_credentials`` tells\nan operator whether the provider is configured."
       },
       "ProviderConfigAdminUpdate": {
         "properties": {
@@ -30502,61 +32130,6 @@
         ],
         "title": "ScopeType"
       },
-      "ScriptDirectionResponse": {
-        "properties": {
-          "version_index": {
-            "type": "integer",
-            "title": "Version Index"
-          },
-          "hook_type": {
-            "type": "string",
-            "title": "Hook Type"
-          },
-          "hook_instruction": {
-            "type": "string",
-            "title": "Hook Instruction"
-          },
-          "selling_point_focus": {
-            "type": "string",
-            "title": "Selling Point Focus"
-          },
-          "scenario_focus": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scenario Focus"
-          },
-          "audience_focus": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audience Focus"
-          },
-          "prompt_soft_constraints": {
-            "type": "string",
-            "title": "Prompt Soft Constraints"
-          }
-        },
-        "type": "object",
-        "required": [
-          "version_index",
-          "hook_type",
-          "hook_instruction",
-          "selling_point_focus",
-          "prompt_soft_constraints"
-        ],
-        "title": "ScriptDirectionResponse"
-      },
       "ScriptWriterBatchRequest": {
         "properties": {
           "offer_id": {
@@ -30937,44 +32510,6 @@
         ],
         "title": "ScriptWriterBatchRequest"
       },
-      "ScriptWriterBatchResponse": {
-        "properties": {
-          "batch_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Batch Id"
-          },
-          "offer_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Offer Id"
-          },
-          "version_count": {
-            "type": "integer",
-            "title": "Version Count"
-          },
-          "created_count": {
-            "type": "integer",
-            "title": "Created Count"
-          },
-          "creations": {
-            "items": {
-              "$ref": "#/components/schemas/ScriptWriterVersionResponse"
-            },
-            "type": "array",
-            "title": "Creations"
-          }
-        },
-        "type": "object",
-        "required": [
-          "batch_id",
-          "offer_id",
-          "version_count",
-          "created_count",
-          "creations"
-        ],
-        "title": "ScriptWriterBatchResponse"
-      },
       "ScriptWriterRequest": {
         "properties": {
           "offer_id": {
@@ -31204,63 +32739,6 @@
           "offer_id"
         ],
         "title": "ScriptWriterRequest"
-      },
-      "ScriptWriterVersionResponse": {
-        "properties": {
-          "creation_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Creation Id"
-          },
-          "version_index": {
-            "type": "integer",
-            "title": "Version Index"
-          },
-          "title": {
-            "type": "string",
-            "title": "Title"
-          },
-          "script": {
-            "type": "string",
-            "title": "Script"
-          },
-          "structured_content": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Structured Content"
-          },
-          "creative_direction": {
-            "$ref": "#/components/schemas/ScriptDirectionResponse"
-          },
-          "prediction_task_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Prediction Task Id"
-          }
-        },
-        "type": "object",
-        "required": [
-          "creation_id",
-          "version_index",
-          "title",
-          "script",
-          "creative_direction"
-        ],
-        "title": "ScriptWriterVersionResponse"
       },
       "SetupRequest": {
         "properties": {
@@ -32092,45 +33570,6 @@
         },
         "type": "object",
         "title": "StrategyUnitUpdate"
-      },
-      "TTSSynthesizeRequest": {
-        "properties": {
-          "text": {
-            "type": "string",
-            "maxLength": 4000,
-            "minLength": 1,
-            "title": "Text"
-          },
-          "voice_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Voice Id"
-          }
-        },
-        "type": "object",
-        "required": [
-          "text"
-        ],
-        "title": "TTSSynthesizeRequest"
-      },
-      "TTSSynthesizeResponse": {
-        "properties": {
-          "audio_url": {
-            "type": "string",
-            "title": "Audio Url"
-          }
-        },
-        "type": "object",
-        "required": [
-          "audio_url"
-        ],
-        "title": "TTSSynthesizeResponse"
       },
       "TagAnalyticsItem": {
         "properties": {

@@ -1,5 +1,9 @@
 # DAM 域对接契约清单
 
+## 2026-09-06 当前工作树实施状态
+
+DAM D-01〜D-08 provider、Content C-01〜C-04 适配路由、HMAC、审核/素材/成片投影和“proxy 策略→浏览器直传 OSS→proxy confirm”上传链已在本工作树实施，并通过本地单元测试与 Compose health/migration 校验；Compose 已拆出独立 `dam-migrate`、`dam-api`、`dam-worker` 服务。DAM 不挂载本地登录/注册路由，浏览器不持有 DAM token。`content-dam-bindings.v1` 在所有环境都是一次性 ETL，导入后的数据库 binding/capability projection 是运行时唯一事实；当前 Golden Seed projection、运行时 HMAC/OSS secret 和双 Workspace 联合流量均已有独立证据。缺少导入文件或外部摘要不构成 blocker，仍缺失的 provider、运行时 secret、观测演练或联合门禁继续按对应标签记录。
+
 ## 2026-08-11 continuation contract evidence
 
 Content router OpenAPI 已重生成并与 `docs/Content/api-contracts/openapi-schema.json` exact 对齐（`220 paths / 301 schemas`）。Content 全量回归 `451 passed, 8 skipped`，真实 Cookie/双 Workspace Settings 子项与本地 Content 页面可用；这只证明 Content-owned readiness。真实 `content-dam-bindings.v1`、DAM strict OpenAPI/D-01～D-08/C-01～C-04、IAM 管理合同、current/previous secret、观测阈值通知演练与四角色 Cookie 仍是 `[B-ID-DATA]`/`[B-DAM]`/`[B-DAM-IAM]`/`[B-SECRET]`/`[B-OBS]`/`[J]`，不得由 stub/mock/compat 关闭。
@@ -8,7 +12,7 @@ Content router OpenAPI 已重生成并与 `docs/Content/api-contracts/openapi-sc
 
 “Content 全功能可用”在本合同中仅表示 Content-owned 业务链路和 compat 路径可用：本地素材、创作、审核前确认、发布中心账本、草稿/人工发送、设置/RBAC、报告/策略及其 API/worker/审计均应保持可读写、刷新、分页、删除和错误可见。DAM provider、binding、secret 或环境缺失时，只关闭对应 `review_submission_enabled`、`media_reference_enabled`、`finished_video_enabled` 控件。
 
-“DAM-real 联合完成”是独立门槛，必须同时具备真实 `content-dam-bindings.v1` + 外带 SHA-256、权威 DAM OpenAPI/D-01～D-08/C-01～C-04 流量、IAM 管理合同、真实 Cookie/双 Workspace、current/previous secret 和观测告警演练。任何 stub、mock、compat 或静态 UI 只能证明 Content implementation readiness，不能关闭 `[B-DAM]`、`[B-ID-DATA]`、`[B-DAM-IAM]`、`[B-OBS]` 或 `[J]`。
+“DAM-real 联合完成”是独立门槛，必须同时具备数据库 binding/capability projection、权威 DAM OpenAPI/D-01～D-08/C-01～C-04 流量、IAM 管理合同、真实 Cookie/双 Workspace、current/previous secret 和观测告警演练。任何 stub、mock、compat 或静态 UI 只能证明 implementation readiness，不能关闭仍存在的 provider、secret、观测或联合门禁；manifest 文件和外部摘要不属于运行时门槛。
 
 本节覆盖旧章节中“Content 全局不可用”或“目标合同已完成”的歧义；旧段落保留用于审计追溯，不改变当前 Gate 状态。
 
@@ -40,8 +44,8 @@ Content router OpenAPI 已重生成并与 `docs/Content/api-contracts/openapi-sc
 
 已确认边界如下：
 
-1. DAM 继续作为共享 Actor、Workspace 和成员关系权威；Content 保留本地 cookie、User/Workspace 主键和分域授权，不建立共享数据库或第二登录。
-2. 统一入口复用 Content `/admin/users` 和 `contentApi`；浏览器不直连 DAM，Content 后端通过版本化、签名、幂等的 IAM 管理合同调用 DAM。
+1. Content 是用户、Workspace、成员关系、登录 Cookie 和 RBAC 的权威；DAM 仅维护最小 Actor/Workspace/capability projection，不建立共享数据库、跨 schema 外键或第二登录。
+2. 统一入口复用 Content `/admin/users` 和 `contentApi`；浏览器不直连 DAM，Content 后端通过版本化、签名、幂等的 IAM/业务合同调用 DAM。旧“DAM 共享主权”表述仅作历史记录，已由本条 supersede。
 3. 共享账号/Workspace/成员状态，角色分域保存；Content role、DAM `dam_role` 和 platform global admin 不互相隐式授予。遗留 DAM `content_role` 在迁移合同冻结前不得参与授权。
 4. 两域凭证分别邀请、激活、重置和轮换，禁止复制明文密码、共享 password hash/JWT secret 或在异步任务中保存用户 token。
 5. secret 由运维 secret store 管理；“系统设置”只保留平台默认值、Provider/模型目录与可选 Provider、安全策略、MCP Token、日志、媒体能力和集成配置，均只允许 platform global admin 管理。
@@ -56,7 +60,7 @@ Content router OpenAPI 已重生成并与 `docs/Content/api-contracts/openapi-sc
 
 | 合同面 | Content 当前实现 | 仍未解除的 Gate |
 | --- | --- | --- |
-| 身份 | 现有 User/Workspace nullable UUID binding、strict manifest、dry-run/apply CLI、脱敏审计、排队/执行双重 resolver | `[B-ID-DATA]` 两个真实 Workspace/Actor manifest 与外带 SHA-256 |
+| 身份 | 现有 User/Workspace nullable UUID binding、一次性 ETL dry-run/apply CLI、脱敏审计、排队/执行双重 resolver | `[B-ID-DATA]` 两个真实 Workspace/Actor 的数据库 binding/capability projection（已有 projection 时无需输入文件） |
 | D-01～D-08 consumer | 单一 strict client、固定 path/envelope/枚举、RFC 8785/HMAC、timeout/error/retry；确定性 stub 覆盖全部 8 个方法 | `[B-DAM]` DAM OpenAPI/provider 与真实流量 |
 | C-01/C-02 receiver | HMAC、timestamp/nonce/event receipt、安全 replay、Workspace/hash/version/单调终态 | `[B-DAM]` DAM outbox 的真实 provider 测试 |
 | C-03/C-04 provider | 复用现有 publish jobs 路径，签名 service identity、DAM Workspace 反向 binding、confirmed script allowlist | `[B-DAM]` DAM consumer provider-contract |
@@ -69,7 +73,7 @@ Content `compat` 默认和 `real` fail-closed 已实现，但本表只证明 Con
 
 Creation/Oransim 是 Content 内部消费方行为，不改变 D/C 合同：manual/content_studio 只显式异步，script_writer 保留单次自动异步；Creation 删除精确清理 review 与 creation TaskRun。fresh API/DB/UI/404 证据已完成，但不构成任何真实 DAM callback 或 provider 流量证据。
 
-显式合同解释：C-03/C-04 是 GET，冻结合同没有 Actor body；Content 不静默增加 body/header alias。这里的调用者审计以 HMAC 签名的 DAM service identity、correlation/nonce 和反向绑定的 DAM Workspace 为准。若产品要求逐用户 Actor assertion，必须先变更 22 号合同与双方 fixture/version，不能由 Content 单边猜测。
+显式合同解释（2026-09-06 业务决策）：C-03/C-04 仍是 GET，冻结合同没有 Actor body；Content 不静默增加 body/header alias。D-02～D-08 的 DAM 读取请求统一增加必填 `actor_id` 查询参数；该参数纳入 canonical query/HMAC，DAM 按签名 Actor、目标 Workspace 和当前 capability projection 实时复核。Content proxy 只从已验证 binding 注入该值，浏览器不得自定义或覆盖。C-03/C-04 仍以 Content 服务 HMAC、correlation/nonce 和反向 Workspace binding 为调用者审计依据；不在本阶段为 C-03/C-04 单边增加 Actor 字段。
 
 ## 1. 使用说明
 
@@ -110,6 +114,17 @@ DAM 侧禁止：
 - 将短期预签名 URL作为 `MediaFile`/`FinishedVideo` 的长期合同字段。
 - 新建与现有 `ReviewTask`、`MediaFile`、`FinishedVideo` 重复的业务主表。
 
+### 2.1 域级授权与身份模型（2026-09-14）
+
+Content 与 DAM 是**两个可独立售卖的域**，workspace 是企业租户的发售单元。超级管理员为某个 workspace 配置售出哪些域；该 workspace 的管理员只能在已售域内配置角色，触不到另一域。角色组合因此是三维的：`content_role × dam_role × 域开关`，允许**纯 Content / 纯 DAM / 跨域**三种合法形态。
+
+- **身份与成员解耦**：`content.users` 是统一身份表，承载凭据与登录。`content_role` 取值含显式 `none`，表示该身份**未开通 Content 域**；`workspace_id` 只表达租户归属，与是否开通该域无关。不新增 DAM 登录/注册，纯 DAM 身份与 Content 身份**共用统一登录入口**。
+- **`content_enabled` 已退役**：有效 Content 访问 = `content_role != 'none'` **且** 该 workspace 的 `content` 域 `enabled`。判定入口唯一：`security_roles.effective_content_access` / `domain_grant_service.content_access_granted`。
+- **域授权事实源**：`workspace_domain_grants(workspace_id, domain, enabled, role_overrides)`。未售出的域对该 workspace 内**任何**身份 fail-closed，包括其管理员。
+- **创建入口**：`POST /api/v1/admin/accounts` 接受 `access ∈ {content, dam, both}`。`dam` 分支写入 `content_role='none'` 的身份行；`dam` 与 `both` 需要显式 `dam_role`（`dam` 必填，`both` 可覆盖默认映射）。
+- **DAM 投影由 Content 同步写入**：`dam_projection_service.sync_dam_projection` 直写 `dam.users` / `dam.workspaces` / `dam.workspace_members`。**不存在 ETL 环节**；DAM 的 IAM 写 HTTP 路由仍返回 `409 CONTENT_IAM_AUTHORITY`，未被放宽。
+- **角色映射单一入口**：`resolve_dam_role`，优先级 **显式 > workspace `role_overrides` > 默认函数**（`super_admin→dam_admin`、`workspace_admin→dam_admin`、`content_user→dam_downloader`）。未开通 DAM 的身份**不得**产生投影；`dam_pending` 不得出现在已验证的业务成员中。
+
 ## 3. 通用协议
 
 ### 3.1 基础格式
@@ -136,8 +151,8 @@ Content 侧 binding 的实施责任归 `implement-content-side-dam-integration`�
 1. Content 现有 User 和 Workspace 主键、外键及 cookie 登录保持不变；binding 是可空 expand 字段，不建立共享 IAM 数据库或第二套登录。
 2. User binding 至少表达唯一 DAM Actor UUID、enabled 和 verified-at；Workspace binding 至少表达唯一 DAM Workspace UUID、enabled 和 verified-at。真实跨域动作要求两者同时启用且已验证。
 3. 绑定数据只能由版本化、显式 UUID 的受控 manifest 导入。manifest 必须同时携带 local user/workspace UUID 与 DAM actor/workspace UUID；不得只给 email、名称或模糊外部键。
-4. 导入默认 dry-run；apply 必须校验输入 SHA-256、UUID/schema、User 当前归属、Workspace active、local/remote 唯一性、既有冲突和整批原子性。失败时整批不写入。
-5. 导入、禁用、冲突和 real-mode 拒绝必须在 Content 现有审计账本留下脱敏 actor/time/result/count/hash 摘要；不得记录 email、名称、HMAC、短期 URL 或完整 manifest。
+4. 导入默认 dry-run；apply 校验 UUID/schema、User 当前归属、Workspace active、local/remote 唯一性、既有冲突和整批原子性。失败时整批不写入；不计算、不要求、不保存 manifest hash，也不接受 `expected_sha256`。
+5. 导入、禁用、冲突和 real-mode 拒绝必须在 Content 现有审计账本留下脱敏 actor/time/result/count 摘要；不得记录 email、名称、HMAC、短期 URL 或完整 manifest。数据库 projection 是导入后的唯一运行时事实。
 6. 每次排队、发送和执行跨域命令都重新解析当前 binding。缺失、未验证、停用、重复、User/Workspace 不匹配或排队后撤销时 fail closed，不调用 DAM、不把任务确认成功、不回退 compatibility。
 
 ### 3.2 成功响应
@@ -1093,3 +1108,17 @@ DAM 团队交付时必须提供：
 - 联调环境 base URL、`X-Service-Id`、`X-Key-Id`，密钥本身只通过 secret store 交付。
 
 只提供页面截图、Swagger 页面或单次成功响应，不视为完成合同交付。
+
+## 14. 2026-09-13 已知技术债合同补充
+
+本节与 `implement-dam-side-content-integration` 的 current debt delta 同义，并优先于历史完成口径。写命令必须声明唯一 signed Actor 传递方式；媒体关联 PATCH 使用现有 body Actor dependency。DAM Script 创建、修改、删除必须复用现有 RequestReceipt safe replay。存储 client/presign/provider transient failure 返回完整、可重试的 503 envelope。AI tagging 与 folder download 复用现有 PostgreSQL 任务表补租约、短事务和过期恢复；不得引入 Redis、新队列或第二任务状态。
+
+Content persisted role 与当前 Workspace membership 是唯一运行时授权事实；配置邮箱不在请求路径自动提升 super_admin。浏览器登录不内置验收凭据，Settings 只对 super_admin 渲染 Provider/API Key 操作。DAM 页面区分错误与空态，成片确认后回读服务端列表，文件夹复用 prefix 层级，商品/Brand Kit 部分失败显式可见。日志使用现有脱敏 helper，不暴露 storage key。
+
+验收按文档、代码、测试、真实 Compose/PostgreSQL/MinIO/HttpOnly Cookie/Chromium 顺序执行。当前 Golden Seed 共享库数量不满足模型时保持阻塞。发布门禁 10.9/10.10 保持原状态。禁止新增 client、状态库、审批/幂等/投递账本、provider 领域耦合、模拟成功或普通文件 hash 门禁。
+
+## 2026-09-13 implementation closure note
+
+已完成路线 B 代码接线与本地验证：DAM 视觉任务仅经 Content HMAC `visual-tags` 执行，复用 `asset_tagging/vision_llm`、LLMConfig、场景、Workspace 授权和视觉 adapter；DAM 不含视觉密钥/provider/model 默认。UploadTask/FolderDownloadTask 使用 migration 012 租约，AI/folder 外部 I/O 与短事务分离，MediaTag source 为 `vision_llm`。媒体关联 PATCH 使用 body Actor；Script CRUD 保存 RequestReceipt 安全响应；storage provider transient error 为 503 retryable；异常 envelope 含 request/correlation/contract metadata；reconcile 日志脱敏。登录页空字段，设置页仅 super_admin 请求全局凭据，素材/成片错误态与上传回读、Brand Kit 部分失败、文件夹 prefix 层级和 frontend non-root 已接线。
+
+验证：DAM 全量 58 passed/2 skipped；Content DAM 合同 5 passed；frontend typecheck 与 DAM/Content 静态集合通过；OpenSpec strict 与 compileall 通过。真实 Compose 当前仍为旧容器（MinIO 9001 运行映射尚未复读，DAM/Content 镜像未重建）；Golden Seed clean reset、migration 012 upgrade/repeat/downgrade、真实 MinIO/HttpOnly Cookie/Chromium 需部署窗口复跑，故 13.10.13/13.10.15 保持未完成。发布门禁 10.9/10.10 继续延期。

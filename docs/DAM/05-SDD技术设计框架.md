@@ -55,7 +55,7 @@ Browser / Next.js
         │   └── Notification Adapter
         │
         ▼
- PostgreSQL(dam/core/content) + OSS/MinIO + Redis
+ PostgreSQL(dam/core/content) + OSS/MinIO
 ```
 
 ### 1.3 DAM 的核心职责拆分
@@ -81,9 +81,9 @@ DAM 技术实现围绕以下 5 条主链路组织：
 | ORM | SQLAlchemy（异步） | 映射 `dam` schema 模型 |
 | 数据迁移 | Alembic | 管理 DAM 相关表结构 |
 | 数据库 | PostgreSQL | 使用独立 `dam` schema |
-| 对象存储 | 阿里云 OSS / MinIO | 素材与成片文件存储 |
-| 缓存/协作 | Redis | 可用于下载任务、短期状态缓存 |
-| AI 能力 | Qwen-VL 等视觉服务 | 负责图片视觉打标 |
+| 对象存储端口 | S3-compatible adapter | 本地 MinIO、生产阿里云仅通过配置替换，不进入业务模型 |
+| 任务状态/协作 | PostgreSQL | 复用现有任务表与事务，支持追溯、并发领取和重启恢复 |
+| AI 能力 | Content `asset_tagging/vision_llm` provider capability（路线待决） | DAM worker 负责任务与 MediaTag 事实；provider/model/key 由唯一治理链路负责，禁止固定 DashScope/qwen-vl-plus |
 | 前端 | Next.js + TypeScript | 消费 `/api/v1/dam/*` 接口 |
 
 ### 2.2 DAM 域的实现约束
@@ -92,7 +92,7 @@ DAM 技术实现围绕以下 5 条主链路组织：
 - DAM 不直查或直写 Content 主业务表状态，只通过共享服务或明确接口边界交互
 - Phase G+ 中 Content 已预留 `POST /api/v1/publish/jobs/{job_id}/dam-review` 与 `POST /api/v1/publish/callback`：DAM 只需提供 `review-tasks` 创建与审核后回调能力；Content 只记录 `remote_refs.dam_review`，不会替代 DAM 的审核列表、权限和审核执行。
 - 上传文件必须先经过 UploadTask，不能绕过数据库直接写业务记录
-- 对象存储访问统一经适配层封装，避免业务代码散落 OSS SDK 调用
+- 对象存储访问统一经 provider-neutral 适配层封装，领域/路由/前端不得直接调用厂商 SDK、拼接 provider URL 或依赖厂商回调/处理参数
 - 所有可重试链路必须按幂等方式设计，尤其是回调、确认和审核动作
 
 ---
@@ -273,7 +273,7 @@ apps/api/dam/
 
 - 小文件夹同步返回链接，大文件夹走异步任务
 - 下载链接必须短期有效
-- 异步打包状态建议持久化到 Redis 或专用任务表
+- 异步打包状态持久化到现有 `folder_download_tasks` 表，以支持追溯、并发领取和重启恢复；不引入 Redis 状态副本
 
 ---
 
@@ -532,7 +532,6 @@ request
 DAM 开发至少依赖以下服务：
 
 - PostgreSQL
-- Redis
 - MinIO
 - FastAPI API 服务
 - Next.js Web 服务
@@ -542,7 +541,6 @@ DAM 开发至少依赖以下服务：
 | 配置项 | 说明 |
 |--------|------|
 | `DATABASE_URL` | PostgreSQL 连接串 |
-| `REDIS_URL` | Redis 连接串 |
 | `OSS_ENDPOINT` | OSS / MinIO 地址 |
 | `OSS_BUCKET` | DAM 文件存储桶 |
 | `OSS_ACCESS_KEY` | OSS 访问 key |
@@ -550,7 +548,7 @@ DAM 开发至少依赖以下服务：
 | `OSS_CALLBACK_URL` | 上传回调地址 |
 | `MEDIA_UPLOAD_EXPIRE_SECONDS` | 上传签名有效期 |
 | `MEDIA_DOWNLOAD_EXPIRE_SECONDS` | 下载链接有效期 |
-| `AI_VISION_API_KEY` | AI 视觉服务凭证 |
+| 视觉 provider 配置 | 由 `implement-dam-side-content-integration` 13.11 决策；优先复用 Content provider/scene/authorization，密钥不得进入 DAM 或浏览器 |
 | `ZIP_TEMP_DIR` | 文件夹打包临时目录 |
 
 ### 10.3 运行约束
@@ -569,8 +567,8 @@ DAM 开发至少依赖以下服务：
 2. **成片审核是否统一沉淀到 ReviewTask？**
    - 建议：是，业务接口可保留 `videos/{id}/review`，底层统一审计。
 
-3. **文件夹异步打包状态是落 Redis 还是建表？**
-   - 建议：若需要可追溯与重启恢复，优先建 `folder_download_tasks` 表。
+3. **文件夹异步打包状态落在哪里？**
+   - 已确定：复用 `folder_download_tasks` 表；数据库事务、并发领取和恢复语义已经覆盖需求，不建立 Redis 状态副本。
 
 4. **Content 与 DAM 的审核回写走 service 还是 HTTP？**
    - 建议：单体阶段可走 service/gateway，但接口边界固定为 DAM `review-tasks` + Content `POST /api/v1/publish/callback`。Phase G+ 中 Content 侧已实现接口引用与回调记录，DAM 后端实现仍由 DAM 域负责。

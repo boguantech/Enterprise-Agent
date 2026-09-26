@@ -65,7 +65,7 @@
 | LightGBM | prediction service/schema/snapshot migrations/tests/change | 不改 Settings UI、Metrics 业务语义 |
 | Wave 1 | auth/RBAC/Guest、Content Cookie request core、安全 migrations/tests/change | 不改 Metrics 业务语义、Settings 页面 |
 | Wave 4 | Settings/Reports/Publish 的 `lib/api`、SWR、页面和前端合同 | 不改 request core、后端状态机/DTO |
-| Content-DAM | Content-owned adapter/API/schema/migration/tests/change | DAM 后端只读；外部 manifest/provider/IAM 缺失即 blocked |
+| Content-DAM | Content-owned adapter/API/schema/migration/tests/change | DAM 后端只读；数据库 binding projection、provider/IAM、运行时 secret 或联合流量缺失才按对应 Gate blocked，输入 manifest 文件或外部摘要不构成 blocker |
 | 全路由验收 | fresh 容器、三浏览器、Cookie、matrix/playbook 回放 | 不自行修业务；缺陷路由给 owner |
 | UI 对齐 | 两个 UI delta spec、非 Wave 4 页面/共享组件/样式及 UI tests | 不改状态机、DTO、request core、Wave 4 页面 |
 
@@ -185,7 +185,7 @@ Set-Location apps/api/content
 python -m pytest -q tests/test_dam_content_contract_fixture.py tests/test_dam_contract_adapter.py tests/test_dam_data_foundation.py tests/test_dam_identity_bindings.py tests/test_dam_media_integration.py tests/test_dam_review_integration.py tests/test_dam_finished_video_integration.py tests/test_dam_postgres_migration.py
 ```
 
-Content-owned 合同、迁移和观测可收口；DAM 后端保持只读。缺真实 manifest/provider/IAM/三种 Content 角色时对应任务保持 `[ ] / blocked`，change 不得 archive-ready。
+Content-owned 合同、迁移和观测可收口；DAM 后端保持只读。缺数据库 binding projection、provider/IAM、运行时 secret 或三种 Content 角色时对应任务保持 `[ ] / blocked`，change 不得 archive-ready；缺少输入 manifest 文件或外部摘要不作为阻塞条件。
 
 ### UI 对齐
 

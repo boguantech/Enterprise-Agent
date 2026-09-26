@@ -3,6 +3,8 @@
 > 106-ID 全集/投影说明：`artifacts/browser-replay/20260824-canonical/unified-audit-ledger-20260824.jsonl`
 > 
 > 本文是 106-ID 全集与 projection 说明，供审计阅读；不承载新的运行证据。唯一人类实施手册：`docs/playbook/browser-click-acceptance-human.md`。
+>
+> **2026-09-17 SUPERSEDED（历史文档）**：唯一当前口径已收敛到 `docs/playbook/browser-click-acceptance-human.md`（第 0.2 节决策、第 4 节业务链路总表、第 5 节 ID 明细 + 17 个新登记缺口项）。本文件的 106-ID projection 与四态统计自此为历史输入；其中基于“2 Workspace / 5 users”旧 Golden Seed 图与三引擎 `BROWSER-01` 的结论不再有效。与之冲突时以人类手册为准。
 
 ## 0. 机器证据契约
 
