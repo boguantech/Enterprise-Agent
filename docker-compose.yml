@@ -7,7 +7,17 @@ services:
       POSTGRES_PASSWORD: ${LOCAL_POSTGRES_PASSWORD:?LOCAL_POSTGRES_PASSWORD is required}
       POSTGRES_DB: ${LOCAL_POSTGRES_DB:?LOCAL_POSTGRES_DB is required}
     ports: ["${LOCAL_BIND_ADDRESS:-127.0.0.1}:${LOCAL_POSTGRES_PORT:-55444}:5432"]
-    volumes: ["postgres-data:/var/lib/postgresql/data", "./docker/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro"]
+    volumes:
+      - "postgres-data:/var/lib/postgresql/data"
+      - "./docker/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro"
+      # Golden Seed database snapshots (scripts/golden-seed.ps1) land here, on
+      # the host, instead of in the legacy project's named volumes
+      # (content_feat_submit_adapters_goldenseed_data / _backup). The dumps are
+      # private artefacts and ./golden-seeds is gitignored alongside
+      # ./golden-secrets. Backing up a stack you are about to tear down should
+      # not strand the backup inside a volume belonging to that stack.
+      - "./golden-seeds:/golden-seed-data"
+      - "./golden-seeds:/golden-seed-backup"
     healthcheck: {test: ["CMD-SHELL", "pg_isready -U ${LOCAL_POSTGRES_USER:-postgres}"], interval: 5s, timeout: 5s, retries: 10}
   minio:
     image: minio/minio:latest
@@ -85,7 +95,21 @@ services:
       content-worker: {condition: service_healthy}
       pi-runtime: {condition: service_healthy}
     healthcheck: {test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8001/health')\""], interval: 10s, timeout: 5s, retries: 20}
-    volumes: ["./golden-secrets:/golden-secrets:ro", "content-worker-profiles:/profiles", "content-uploads:/app/uploads", "./demo-assets:/demo-assets:ro"]
+    volumes:
+      - ./golden-secrets:/golden-secrets:ro
+      - content-worker-profiles:/profiles
+      - content-uploads:/app/uploads
+      # Read-only: the manifest READER runs here, not in the worker.
+      # `publishing_service.py` resolves
+      # `CONTENT_EXECUTOR_ARTIFACT_DIR / <source_task_id> / manifest.json` and
+      # raises ConflictError("source draft evidence manifest is unavailable")
+      # when it is missing, while the writer is
+      # `publishing_executor_service.py` inside content-worker. The legacy
+      # docker/content/docker-compose.yml mounted this volume on its api
+      # service too (read-only); the unified stack had dropped it. Masked
+      # until now only because CONTENT_EXECUTOR_ENABLED defaults to false.
+      - content-worker-artifacts:/app/executor-artifacts:ro
+      - ./demo-assets:/demo-assets:ro
   content-worker:
     build: {context: ./apps/api/content, dockerfile: Dockerfile.browser, args: {PIP_INDEX_URL: "${PIP_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple/}"}}
     restart: unless-stopped
@@ -130,10 +154,20 @@ services:
     # Content's prediction chain is a pure HTTP client to Oransim
     # (``ORANSIM_BASE_URL``, default ``http://oransim:8001``) with no in-process
     # fallback, so the service name must resolve on this network or every
-    # prediction fails with a connection error. Reuses the image built from the
-    # external ``ORANSIM_SOURCE_DIR`` source tree; nothing DAM/Content specific
-    # lives in it.
-    image: ${ORANSIM_IMAGE:-content_feat_submit_adapters-oransim:latest}
+    # prediction fails with a connection error.
+    #
+    # The source is vendored under vendor/oransim/ (Apache-2.0, see its LICENSE
+    # and NOTICE) so this repository builds the image on its own. It previously
+    # consumed ``content_feat_submit_adapters-oransim:latest`` — the legacy
+    # project's tag — and only the legacy docker/content/docker-compose.yml
+    # built it, from a sibling checkout OUTSIDE the repo
+    # (``ORANSIM_SOURCE_DIR``, defaulting to a path that does not exist). A
+    # clean clone therefore built successfully and failed at run with
+    # image-not-found. Nothing DAM/Content specific lives in the image.
+    build:
+      context: ./vendor/oransim
+      dockerfile: docker/Dockerfile
+    image: ${ORANSIM_IMAGE:-reset-unified-oransim:local}
     restart: unless-stopped
     # Only the compose network needs to reach this service (Content calls
     # ``http://oransim:8001``). The host port is for debugging and defaults away
@@ -163,10 +197,16 @@ services:
     # ``content-api`` for both the MCP tool surface (``PI_MCP_URL``) and the
     # model gateway (``PI_MODEL_GATEWAY_URL``). Both defaults are therefore
     # this project's own ``content-api`` service, NOT the legacy
-    # ``docker/content/docker-compose.yml``'s ``api`` service. Reuses the
-    # definition from that legacy file (``:138-157``), wired here the same way
-    # D29 added ``oransim``.
-    image: ${PI_RUNTIME_IMAGE:-content_feat_submit_adapters-pi-runtime:latest}
+    # ``docker/content/docker-compose.yml``'s ``api`` service.
+    #
+    # Built from the in-repo source (Dockerfile + src/ + pnpm-lock.yaml all live
+    # under apps/api/content/pi-runtime/). It previously consumed the legacy
+    # project's prebuilt tag, which meant a clean clone could not produce its
+    # own sidecar. ``PI_RUNTIME_IMAGE`` remains an override for pinning.
+    build:
+      context: ./apps/api/content/pi-runtime
+      dockerfile: Dockerfile
+    image: ${PI_RUNTIME_IMAGE:-reset-unified-pi-runtime:local}
     restart: unless-stopped
     # Only the compose network needs to reach this service (content-api calls
     # ``http://pi-runtime:8787``). The host port is for debugging and defaults
@@ -201,21 +241,38 @@ services:
   dam-worker:
     build: {context: ., dockerfile: docker/dam/Dockerfile, args: {PIP_INDEX_URL: "${PIP_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple/}"}}
     restart: unless-stopped
+    # One process, three loops (ai-tags / outbox / folder). This replaced a
+    # second `dam-folder-worker` service that used the same image and differed
+    # only in `command:`. The claim sets are disjoint (UploadTask +
+    # IntegrationOutbox vs FolderDownloadTask) and all three claim with
+    # `with_for_update(skip_locked=True)`, so there is nothing to contend on;
+    # the three loops each keep their own per-iteration error handling.
     command: ["python", "-m", "workers.run_integration_outbox_worker"]
     env_file: [.env]
     environment:
       DAM_WORKER_READINESS_FILE: /tmp/dam-worker-readiness.json
-    depends_on: {dam-api: {condition: service_healthy}}
-    healthcheck: {test: ["CMD-SHELL", "python -c \"import json,time; d=json.load(open('/tmp/dam-worker-readiness.json')); assert d.get('healthy') and time.time()-__import__('datetime').datetime.fromisoformat(d['heartbeat_at']).timestamp() < 30\""], interval: 10s, timeout: 5s, retries: 6}
-  dam-folder-worker:
-    build: {context: ., dockerfile: docker/dam/Dockerfile, args: {PIP_INDEX_URL: "${PIP_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple/}"}}
-    restart: unless-stopped
-    command: ["python", "-m", "workers.process_folder_download_tasks"]
-    env_file: [.env]
-    environment:
-      DAM_FOLDER_WORKER_READINESS_FILE: /tmp/dam-folder-worker-readiness.json
     depends_on: {dam-api: {condition: service_healthy}, minio: {condition: service_healthy}}
-    healthcheck: {test: ["CMD-SHELL", "python -c \"import json,time; d=json.load(open('/tmp/dam-folder-worker-readiness.json')); assert d.get('healthy') and time.time()-__import__('datetime').datetime.fromisoformat(d['heartbeat_at']).timestamp() < 30\""], interval: 10s, timeout: 5s, retries: 6}
+    healthcheck: {test: ["CMD-SHELL", "python -c \"import json,time; d=json.load(open('/tmp/dam-worker-readiness.json')); assert d.get('healthy') and time.time()-__import__('datetime').datetime.fromisoformat(d['heartbeat_at']).timestamp() < 30\""], interval: 10s, timeout: 5s, retries: 6}
+  content-worker-novnc:
+    # Serves the noVNC static assets that content-worker's browser sessions are
+    # viewed through. `CONTENT_BROWSER_NOVNC_ASSET_URL` defaults to
+    # `http://content-worker-novnc:6080` and `platform_account_runtime.py`
+    # hard-fails readiness on it ("云端登录界面资源未就绪"), so without this
+    # sidecar an operator who enables the browser gateway gets a DNS failure
+    # rather than an explanation. The legacy
+    # docker/content/docker-compose.yml:246-263 had this service; the unified
+    # stack had dropped it while keeping the default that points at it.
+    build: {context: ./apps/api/content, dockerfile: Dockerfile.browser, args: {PIP_INDEX_URL: "${PIP_INDEX_URL:-https://mirrors.aliyun.com/pypi/simple/}"}}
+    restart: unless-stopped
+    command: ["python", "-m", "http.server", "6080", "--directory", "/usr/share/novnc"]
+    expose: ["6080"]
+    depends_on: {content-worker: {condition: service_started}}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:6080/core/rfb.js', timeout=2).read()"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
   frontend:
     build: {context: ./frontend, dockerfile: Dockerfile}
     restart: unless-stopped
