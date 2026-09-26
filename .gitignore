@@ -91,6 +91,12 @@
 # the decision replaced.
 !/scripts/demo-snapshot.ps1
 !/scripts/demo-assets-fetch.ps1
+# Golden Seed build/refresh/rollback tooling. Reads its secrets from user-level
+# environment variables (GOLDEN_SEED_CODEX_API_KEY, GOLDEN_SEED_ACCOUNT_PASSWORD)
+# and writes them to ./golden-secrets, which stays ignored — no secret is
+# committed here. It was untracked while being the documented way to rebuild the
+# seed data, so its bugs were invisible to every review.
+!/scripts/golden-seed.ps1
 /tools/
 /skills/
 /seed/

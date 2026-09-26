@@ -139,12 +139,23 @@ test("documentation records settings wiring contract and acceptance checks", () 
 
 test("the real frontend capability probe uses the active Content API rewrite", () => {
   const nextConfig = read("frontend/next.config.ts");
-  const compose = read("docker/content/docker-compose.yml");
+  const compose = read("docker-compose.yml");
 
   assert.match(nextConfig, /CONTENT_API_INTERNAL_URL/, "Next should support an internal Content API target");
   assert.match(nextConfig, /source: \"\/api\/:path\*\",/, "Content requests should keep the same-origin API rewrite");
-  assert.match(compose, /CONTENT_API_INTERNAL_URL: \$\{CONTENT_API_INTERNAL_URL:-http:\/\/api:8000\}/, "Compose frontend should reach the API service by name");
-  assert.match(compose, /CONTENT_EXECUTOR_ENABLED: \$\{CONTENT_EXECUTOR_ENABLED:-true\}/, "Compose should enable the real executor by default");
+  assert.match(compose, /CONTENT_API_INTERNAL_URL: http:\/\/content-api:8001/, "Compose frontend should reach the API service by name");
+  // `CONTENT_EXECUTOR_ENABLED` is a BACKEND setting (apps/api/content/app/config.py,
+  // default False). The legacy file placed it on the frontend service block, where
+  // the Next container never read it — so this assertion was green about a flag in
+  // the wrong process, and asserted `:-true` against the code's own `False`.
+  // Configure it where it is read, through the shared env_file.
+  assert.match(compose, /content-api:[\s\S]*?env_file: \[\.env\]/);
+  assert.match(compose, /content-worker:[\s\S]*?env_file: \[\.env\]/);
+  assert.doesNotMatch(
+    compose,
+    /frontend:[\s\S]{0,500}?CONTENT_EXECUTOR_ENABLED/,
+    "the executor flag belongs to the backend services, not the Next container",
+  );
 });
 
 test("the streaming entry point is not gzipped", () => {

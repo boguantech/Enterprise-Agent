@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
+import yaml
 from fastapi import HTTPException
 
 from app.application.platform_account_service import PlatformAccountService
@@ -60,6 +61,17 @@ async def test_capabilities_route_returns_the_disabled_automation_contract(monke
 
 
 def test_api_and_worker_share_the_existing_artifact_volume_for_read_only_reconciliation():
+    """The ROOT compose file is the one that runs; assert on it, not the legacy.
+
+    This used to read ``docker/content/docker-compose.yml`` and split on
+    ``"\\n  content-worker:"``. Two things were wrong with that: the legacy
+    stack is not what gets deployed any more, and the root stack had actually
+    DROPPED the API-side mount while keeping the worker's — so the assertion
+    was green about a file nothing runs and silent about the real gap. The
+    manifest reader (``publishing_service.py``) runs in content-api and the
+    writer (``publishing_executor_service.py``) in content-worker, so both
+    need the volume.
+    """
     explicit_root = os.environ.get("CONTENT_REPO_ROOT")
     candidate_roots = (
         [Path(explicit_root)]
@@ -68,21 +80,38 @@ def test_api_and_worker_share_the_existing_artifact_volume_for_read_only_reconci
     )
     compose_path = next(
         (
-            root / "docker" / "content" / "docker-compose.yml"
+            root / "docker-compose.yml"
             for root in candidate_roots
-            if (root / "docker" / "content" / "docker-compose.yml").is_file()
+            if (root / "docker-compose.yml").is_file()
         ),
         None,
     )
     assert compose_path is not None, (
-        "docker/content/docker-compose.yml not found; mount the repository root and set "
+        "docker-compose.yml not found; mount the repository root and set "
         "CONTENT_REPO_ROOT when running the API-only test image"
     )
-    compose = compose_path.read_text(encoding="utf-8")
-    api_block, worker_and_rest = compose.split("\n  content-worker:", 1)
+    compose = yaml.safe_load(compose_path.read_text(encoding="utf-8"))
+    services = compose["services"]
 
-    assert "content_executor_artifacts:/app/executor-artifacts:ro" in api_block
-    assert "content_executor_artifacts:/app/executor-artifacts" in worker_and_rest
+    def artifact_mounts(service: str) -> list[str]:
+        return [
+            mount
+            for mount in services[service].get("volumes", [])
+            if "executor-artifacts" in str(mount)
+        ]
+
+    api_mounts = artifact_mounts("content-api")
+    worker_mounts = artifact_mounts("content-worker")
+
+    # The API reads the manifest: it needs the volume, and read-only is enough.
+    assert any(str(m).endswith(":ro") for m in api_mounts), (
+        f"content-api must mount the executor artifacts volume read-only, got {api_mounts}"
+    )
+    assert "content-worker-artifacts:/app/executor-artifacts:ro" in [str(m) for m in api_mounts]
+    # The worker writes it: read-write, no ':ro'.
+    assert any(not str(m).endswith(":ro") for m in worker_mounts), (
+        f"content-worker must mount the executor artifacts volume read-write, got {worker_mounts}"
+    )
 
 
 def _xhs_execution_params(*, job_id=None, account_id=None) -> PublishExecutionTaskParams:

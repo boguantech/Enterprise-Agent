@@ -69,7 +69,7 @@ test("generation stream errors are sanitized before reaching studio UI", () => {
 test("script studio exposes Oransim batch generation and prediction polling", () => {
   const page = read("frontend/src/app/(dashboard)/content/_components/studio-real-pages.tsx");
   const api = read("frontend/src/lib/api/apps.ts");
-  const compose = read("docker/content/docker-compose.yml");
+  const compose = read("docker-compose.yml");
 
   assert.match(api, /streamScriptWriterBatch/, "apps helper must expose batch script writer stream");
   assert.match(api, /\/api\/v1\/ai\/script-writer\/generate\/stream/, "batch helper must call the existing Content batch endpoint");
@@ -83,8 +83,10 @@ test("script studio exposes Oransim batch generation and prediction polling", ()
   assert.match(page, /getPredictionStatusLabel/, "script studio must translate prediction states into user-facing labels");
   assert.doesNotMatch(page, /ROI P50/, "script studio must not expose technical metric names");
   assert.match(compose, /\n  oransim:/, "content compose must wire an Oransim service");
-  assert.match(compose, /ORANSIM_SOURCE_DIR/, "Oransim service must expose the real source directory as configuration");
-  assert.match(compose, /oransim[\s\S]*dockerfile:\s+docker\/Dockerfile/, "Oransim service must reuse the sibling Oransim codebase");
+  assert.match(compose, /context: \.\/vendor\/oransim/, "Oransim must build from the vendored source in this repository, so a clean clone can deploy without a sibling checkout");
+  assert.match(compose, /oransim[\s\S]*dockerfile:\s+docker\/Dockerfile/, "Oransim service must use the upstream Dockerfile");
+  assert.match(compose, /image: \$\{ORANSIM_IMAGE:-reset-unified-oransim:local\}/, "Oransim must default to an image this repo builds");
+  assert.doesNotMatch(compose, /image: \$\{ORANSIM_IMAGE:-content_feat_submit_adapters-oransim/, "Oransim must not default to the retired legacy project's image tag");
 });
 
 test("script studio exposes stable slow-chain anchors for browser replay", () => {

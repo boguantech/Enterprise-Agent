@@ -31,6 +31,11 @@ const EMAIL = process.env.ACCEPTANCE_EMAIL ?? "acceptance-admin@example.com";
 const PASSWORD = process.env.ACCEPTANCE_PASSWORD ?? "Acceptance123!";
 const AUTH_STATE = path.join(__dirname, ".ai-provider-surface-auth.json");
 const REPO_ROOT = path.resolve(__dirname, "../..");
+// The unified stack, not the legacy docker/content/ project: this spec used to
+// read pi-runtime logs and exec into the uploads directory through
+// docker/content/docker-compose.yml with the legacy service names (`api`,
+// `pi-runtime`), so it inspected a stack the acceptance run never starts.
+const COMPOSE_FILE = path.join(REPO_ROOT, "docker-compose.yml");
 const EVIDENCE_PATH = path.join(REPO_ROOT, "output/playwright/ai-provider-surface-acceptance-evidence.json");
 const ASSET_SCREENSHOT = path.join(REPO_ROOT, "output/playwright/asset-ai-01-current.png");
 const ASSIST_SCREENSHOT = path.join(REPO_ROOT, "output/playwright/assist-05-current.png");
@@ -100,7 +105,7 @@ function piRuntimeLogsSince(sinceIso: string): string {
     [
       "compose",
       "-f",
-      "docker/content/docker-compose.yml",
+      COMPOSE_FILE,
       "logs",
       "--no-color",
       "--since",
@@ -813,7 +818,7 @@ test("ASSET-AI-01 / AI-SCENE-01 / ASSIST-05 current real-cookie replay", async (
           [
             "compose",
             "-f",
-            "docker/content/docker-compose.yml",
+            COMPOSE_FILE,
             "exec",
             "-T",
             "api",

@@ -16,7 +16,9 @@ const contentLayout = read("src/app/(dashboard)/content/layout.tsx");
 const loginLayout = read("src/app/(auth)/login/layout.tsx");
 const publishLayout = read("src/app/(dashboard)/content/publish/layout.tsx");
 const dashboardLayout = read("src/app/(dashboard)/layout.tsx");
-const contentCompose = read("../docker/content/docker-compose.yml");
+// The unified stack. This used to read the legacy docker/content/ project,
+// which is not the file that gets deployed.
+const contentCompose = read("../docker-compose.yml");
 const frontendDockerfile = read("Dockerfile");
 const damApi = read("src/lib/api/dam.ts");
 const damPage = read("src/app/(dashboard)/dam/page.tsx");
@@ -144,15 +146,19 @@ test("Production build does not require a network font download", () => {
   assert.match(globalsCss, /--font-mono:\s*ui-monospace/);
 });
 
-test("Frontend Compose uses one immutable image and gates Nginx on HTML-to-chunk health", () => {
-  assert.match(contentCompose, /frontend:\s*\r?\n\s+build:[\s\S]*context:\s+\.\.\/\.\.\/frontend[\s\S]*dockerfile:\s+Dockerfile/);
-  assert.match(contentCompose, /image:\s+content-frontend:local/);
+test("Frontend Compose builds the frontend image and reaches the API by service name", () => {
+  // The legacy assertions here described the retired nginx stack: a
+  // `content-frontend:local` image tag, a `_next/static` nginx location, and a
+  // `start_period: 120s` nginx health gate. None of those exist in the unified
+  // stack, which serves the frontend container directly (or behind the opt-in
+  // `edge` profile). Assert what this repo actually deploys.
+  assert.match(contentCompose, /frontend:\r?\n\s+build: \{context: \.\/frontend, dockerfile: Dockerfile\}/);
+  assert.match(contentCompose, /CONTENT_API_INTERNAL_URL: http:\/\/content-api:8001/);
   assert.doesNotMatch(contentCompose, /\.\.\/\.\.\/frontend:\/app|frontend_next:\/app\/\.next|frontend_node_modules:\/app\/node_modules/);
   assert.match(frontendDockerfile, /pnpm install --frozen-lockfile --ignore-scripts/);
   assert.match(frontendDockerfile, /RUN pnpm build/);
-  assert.match(contentCompose, /_next\/static/);
-  assert.match(contentCompose, /frontend:\s*\r?\n\s+condition:\s+service_healthy/);
-  assert.match(contentCompose, /start_period:\s+120s/);
+  assert.match(contentCompose, /frontend:[\s\S]*?depends_on: \[content-api, dam-api\]/);
+  assert.match(contentCompose, /frontend:[\s\S]*?ports: \["127\.0\.0\.1:3005:3000"\]/);
 });
 
 test("Workspace switcher keeps long tenant lists reachable in the viewport", () => {
