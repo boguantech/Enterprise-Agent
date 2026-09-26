@@ -1,6 +1,16 @@
 import secrets
 
 from pydantic import AliasChoices, Field, field_validator
+
+# The published placeholders. Declared here rather than imported from
+# `runtime_security`, which imports this module — importing it back would be a
+# cycle. `runtime_security.DEFAULT_SECRET_KEYS` must stay equal to this set.
+DEFAULT_SECRET_KEYS = frozenset(
+    {
+        "change-me-in-production-use-a-long-random-string",
+        "change-me-in-production",
+    }
+)
 from pydantic_settings import BaseSettings
 
 VERSION = "1.6.4"
@@ -45,15 +55,64 @@ class Settings(BaseSettings):
     APP_HOST: str = "0.0.0.0"
     APP_PORT: int = 8000
     LOG_LEVEL: str = "INFO"
-    ENVIRONMENT: str = "development"
+    ENVIRONMENT: str = "production"
 
     @property
     def api_docs_enabled(self) -> bool:
         """Interactive/OpenAPI documentation is never exposed in production."""
         return self.ENVIRONMENT.strip().lower() in {"development", "test"}
 
+    @field_validator("ENVIRONMENT", mode="after")
+    @classmethod
+    def reject_unknown_environment(cls, value: str) -> str:
+        # Fail closed on a typo. ``ENVIRONMENT=prodction`` previously fell
+        # through to the development branch and silently disabled every
+        # production guard in runtime_security.
+        normalised = (value or "").strip().lower()
+        if normalised not in {
+            "dev",
+            "development",
+            "test",
+            "local",
+            "ci",
+            "staging",
+            "prod",
+            "production",
+        }:
+            raise ValueError(
+                f"ENVIRONMENT={value!r} is not recognised; "
+                "use development, test, staging or production"
+            )
+        return value
+
+    @field_validator("SECRET_KEY", mode="after")
+    @classmethod
+    def require_strong_secret_key(cls, value: str) -> str:
+        """Reject a missing or published SECRET_KEY wherever ENVIRONMENT says.
+
+        Runs unconditionally rather than only in production: an unset
+        ENVIRONMENT is exactly the case that used to let the published default
+        through, and a JWKS-signing key is not a value that should ever have a
+        silent fallback. Development/test processes set it explicitly.
+        """
+        if not (value or "").strip() or value in DEFAULT_SECRET_KEYS:
+            raise ValueError(
+                "SECRET_KEY is unset or still the published placeholder. Generate one with "
+                "`openssl rand -hex 32` and set it in the deployment environment; see "
+                "apps/api/content/.env.example."
+            )
+        return value
+
     # Auth
-    SECRET_KEY: str = "change-me-in-production-use-a-long-random-string"
+    # No published default. `SECRET_KEY` used to default to
+    # "change-me-in-production-use-a-long-random-string" — the exact value
+    # shipped in the tracked `apps/api/content/.env.example`. The
+    # `validate_runtime_security` guard rejects that literal in production, but
+    # it only runs when ENVIRONMENT says production, so an unset ENVIRONMENT
+    # meant the deployment signed JWTs with a value published in the repo. An
+    # empty default makes the omission fail loudly wherever `create_access_token`
+    # is first called, independent of ENVIRONMENT.
+    SECRET_KEY: str = ""
     JWT_EXPIRE_HOURS: int = 168
     CONTENT_GLOBAL_ADMIN_EMAILS: str = ""
 

@@ -1,12 +1,6 @@
 from __future__ import annotations
 
-from app.config import settings
-
-
-DEFAULT_SECRET_KEYS = {
-    "change-me-in-production-use-a-long-random-string",
-    "change-me-in-production",
-}
+from app.config import DEFAULT_SECRET_KEYS, settings
 
 
 def validate_runtime_security() -> None:

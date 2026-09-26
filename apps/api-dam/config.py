@@ -80,6 +80,17 @@ class Settings(BaseSettings):
 
     DEBUG: bool = False
 
+    # The documented production switch. `validate_startup_configuration`
+    # arms the production guards on this value rather than on `DEBUG`, which
+    # arrives from the shared .env and would otherwise let one service's debug
+    # flag disarm every guard for dam-api, dam-worker and dam-migrate at once.
+    ENVIRONMENT: str = "development"
+
+    @property
+    def api_docs_enabled(self) -> bool:
+        """Interactive/OpenAPI documentation is never exposed outside dev."""
+        return self.ENVIRONMENT.strip().lower() in {"dev", "development", "test", "local", "ci"}
+
     @property
     def oss_server_endpoint(self) -> str:
         return self.STORAGE_ENDPOINT or self.OSS_INTERNAL_ENDPOINT or self.OSS_ENDPOINT

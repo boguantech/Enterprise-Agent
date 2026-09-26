@@ -110,6 +110,7 @@ def test_runtime_security_and_callback_compatibility_symbols_are_removed():
 
 
 def _valid_production_settings(monkeypatch):
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
     monkeypatch.setattr(settings, "DEBUG", False)
     monkeypatch.setattr(settings, "DATABASE_URL", "postgresql+asyncpg://dam:strong-password@db:5432/unified")
     monkeypatch.setattr(settings, "STORAGE_BACKEND", "s3")
@@ -122,6 +123,37 @@ def _valid_production_settings(monkeypatch):
     monkeypatch.setattr(settings, "DAM_SERVICE_HMAC_CURRENT_SECRET", "dam-secret")
     monkeypatch.setattr(settings, "REQUEST_BODY_MAX_BYTES", 2 * 1024 * 1024)
     monkeypatch.setattr(settings, "CORS_ORIGINS", "https://app.example.com")
+
+
+@pytest.mark.asyncio
+async def test_debug_flag_alone_does_not_disarm_the_startup_guards(monkeypatch):
+    """`DEBUG=true` used to return before every check.
+
+    It reaches dam-api/dam-worker/dam-migrate through one shared
+    ``env_file: [.env]``, so a single per-service flag switched the production
+    guards off for the whole DAM tier. The guards are now gated on
+    ENVIRONMENT, and debug only warns.
+    """
+    _valid_production_settings(monkeypatch)
+    monkeypatch.setattr(settings, "DEBUG", True)
+    monkeypatch.setattr(settings, "STORAGE_ACCESS_KEY_ID", "minioadmin")
+    with pytest.raises(RuntimeError, match="Default development credentials"):
+        await validate_startup_configuration()
+
+
+@pytest.mark.asyncio
+async def test_unknown_environment_is_rejected(monkeypatch):
+    monkeypatch.setattr(settings, "ENVIRONMENT", "prodction")
+    with pytest.raises(RuntimeError, match="is not recognised"):
+        await validate_startup_configuration()
+
+
+@pytest.mark.asyncio
+async def test_development_environment_skips_guards_but_is_allowed(monkeypatch):
+    _valid_production_settings(monkeypatch)
+    monkeypatch.setattr(settings, "ENVIRONMENT", "development")
+    monkeypatch.setattr(settings, "STORAGE_ACCESS_KEY_ID", "minioadmin")
+    await validate_startup_configuration()
 
 
 @pytest.mark.asyncio

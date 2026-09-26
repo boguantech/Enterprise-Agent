@@ -25,8 +25,11 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title="DAM API",
     version="0.1.0",
-    docs_url="/docs" if settings.DEBUG else None,
-    redoc_url="/redoc" if settings.DEBUG else None,
+    # Gated on ENVIRONMENT so the exposure follows the production switch, not
+    # a per-service debug flag that the shared .env hands to every container.
+    docs_url="/docs" if settings.api_docs_enabled else None,
+    redoc_url="/redoc" if settings.api_docs_enabled else None,
+    openapi_url="/openapi.json" if settings.api_docs_enabled else None,
     lifespan=lifespan,
 )
 
@@ -125,27 +128,49 @@ async def contract_validation_exception_handler(request: Request, exc: RequestVa
 
 
 async def validate_startup_configuration() -> None:
-    if settings.DEBUG:
-        return
-    if not settings.DATABASE_URL.startswith("postgresql"):
-        raise RuntimeError("DATABASE_URL must use PostgreSQL in production")
-    if "postgres:postgres@" in settings.DATABASE_URL or settings.STORAGE_ACCESS_KEY_ID == "minioadmin" or settings.STORAGE_SECRET_ACCESS_KEY == "minioadmin":
-        raise RuntimeError("Default development credentials are forbidden in production")
-    if settings.JWT_SECRET:
-        raise RuntimeError("Legacy JWT secrets are disabled in production")
-    if not settings.CONTENT_SERVICE_HMAC_CURRENT_SECRET or not settings.DAM_SERVICE_HMAC_CURRENT_SECRET:
-        raise RuntimeError("Directional HMAC keys are required in production")
-    if settings.STORAGE_BACKEND.strip().lower() in {"s3", "oss"}:
-        if not settings.STORAGE_BUCKET_NAME and not settings.OSS_BUCKET_NAME:
-            raise RuntimeError("Object storage configuration is incomplete")
-        if not settings.STORAGE_ENDPOINT and not settings.OSS_ENDPOINT:
-            raise RuntimeError("Object storage endpoint is required")
-    if settings.REQUEST_BODY_MAX_BYTES <= 0:
-        raise RuntimeError("Request body limit must be positive")
-    if not settings.cors_origins or "*" in settings.cors_origins:
-        raise RuntimeError("CORS origins must be an explicit allowlist")
-    if any(not origin.startswith("https://") for origin in settings.cors_origins):
-        raise RuntimeError("Production CORS origins must use HTTPS")
+    # Gate on ENVIRONMENT, NOT on DEBUG.
+    #
+    # ``DEBUG`` used to short-circuit this entire function, and ``DEBUG=true``
+    # reaches every DAM service through ``env_file: [.env]`` — one shared
+    # key holding one service's debug flag switched off the production guards
+    # for dam-api, dam-worker and dam-migrate alike. Because the default was
+    # already safe (``False``) but no operator ever sets ``ENVIRONMENT``, the
+    # fix is to make the *documented production switch* the thing that arms the
+    # guards, and to fail closed when the value is unrecognised.
+    environment = (settings.ENVIRONMENT or "").strip().lower()
+    production_like = environment in {"prod", "production", "staging"}
+    if production_like:
+        if not settings.DATABASE_URL.startswith("postgresql"):
+            raise RuntimeError("DATABASE_URL must use PostgreSQL in production")
+        if "postgres:postgres@" in settings.DATABASE_URL or settings.STORAGE_ACCESS_KEY_ID == "minioadmin" or settings.STORAGE_SECRET_ACCESS_KEY == "minioadmin":
+            raise RuntimeError("Default development credentials are forbidden in production")
+        if settings.JWT_SECRET:
+            raise RuntimeError("Legacy JWT secrets are disabled in production")
+        if not settings.CONTENT_SERVICE_HMAC_CURRENT_SECRET or not settings.DAM_SERVICE_HMAC_CURRENT_SECRET:
+            raise RuntimeError("Directional HMAC keys are required in production")
+        if settings.STORAGE_BACKEND.strip().lower() in {"s3", "oss"}:
+            if not settings.STORAGE_BUCKET_NAME and not settings.OSS_BUCKET_NAME:
+                raise RuntimeError("Object storage configuration is incomplete")
+            if not settings.STORAGE_ENDPOINT and not settings.OSS_ENDPOINT:
+                raise RuntimeError("Object storage endpoint is required")
+        if settings.REQUEST_BODY_MAX_BYTES <= 0:
+            raise RuntimeError("Request body limit must be positive")
+        if not settings.cors_origins or "*" in settings.cors_origins:
+            raise RuntimeError("CORS origins must be an explicit allowlist")
+        if any(not origin.startswith("https://") for origin in settings.cors_origins):
+            raise RuntimeError("Production CORS origins must use HTTPS")
+    elif environment not in {"dev", "development", "test", "local", "ci", ""}:
+        # An unrecognised environment must not silently run unguarded.
+        raise RuntimeError(
+            f"ENVIRONMENT={settings.ENVIRONMENT!r} is not recognised; "
+            "use development, test, staging or production"
+        )
+    if not production_like and settings.DEBUG:
+        logging.getLogger(__name__).warning(
+            "DAM_DEBUG_ENABLED environment=%s — startup guards are inactive and "
+            "/docs is exposed; never run this way on a reachable host",
+            environment or "(unset)",
+        )
 
 
 @app.exception_handler(StorageProviderError)
