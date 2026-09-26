@@ -47,7 +47,7 @@ test("DAMREAL-01 real finished-video chain with exact cleanup", async ({ page })
     await page.context().clearCookies();
     await page.waitForTimeout(15_000);
   }
-  await page.waitForURL("**/settings", { timeout: 30_000 });
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 30_000 });
   const me = await (await page.request.get(`${BASE}/api/v1/auth/me`)).json() as Record<string, unknown>;
   const wsId = String(me.workspace_id);
   const damHeaders = { "X-Workspace-Id": wsId };

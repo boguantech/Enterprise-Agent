@@ -26,7 +26,7 @@ async function signIn(page: Page, email: string, previousSignInAt = 0) {
   await page.locator("#login-password").fill(PASSWORD);
   await expect(page.locator("button[type='submit']")).toBeEnabled();
   await page.locator("button[type='submit']").click({ force: true });
-  await page.waitForURL("**/settings", { timeout: 30_000 });
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 30_000 });
   return Date.now();
 }
 

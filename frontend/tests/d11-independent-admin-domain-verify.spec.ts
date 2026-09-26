@@ -51,7 +51,7 @@ async function signIn(page: Page, email: string, password: string) {
   await page.locator("#login-password").fill(password);
   await expect(page.locator("button[type='submit']")).toBeEnabled();
   await page.locator("button[type='submit']").click({ force: true });
-  await page.waitForURL("**/settings", { timeout: 40_000 });
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 40_000 });
 }
 
 async function json<T>(
@@ -325,7 +325,7 @@ test.describe.serial("D11 independent re-run: ADMIN-01 / DOMAIN-03 / DOMAIN-06",
             const signin = actor.waitForResponse((r) => r.url().endsWith("/api/v1/auth/signin"), { timeout: 40_000 });
             await actor.locator("button[type='submit']").click({ force: true });
             signinStatus = (await signin).status();
-            await actor.waitForURL("**/settings", { timeout: 40_000 });
+            await actor.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 40_000 });
             offersStatus = (await actor.request.get(`${BASE}/api/v1/offers?page=1&page_size=5`)).status();
             damStatus = (await actor.request.get(`${BASE}/api/v1/dam-proxy/media?page=1&page_size=5&workspace_id=${workspaceId}`)).status();
           } finally {

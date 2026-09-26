@@ -115,7 +115,7 @@ async function signIn(page: Page, email: string, password: string): Promise<numb
     await page.context().clearCookies();
     await page.waitForTimeout(15_000);
   }
-  await page.waitForURL("**/settings", { timeout: 30_000 });
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 30_000 });
   return status;
 }
 

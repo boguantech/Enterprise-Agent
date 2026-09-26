@@ -162,7 +162,7 @@ async function signIn(page: Page): Promise<void> {
     await page.context().clearCookies();
     await page.waitForTimeout(15_000);
   }
-  await page.waitForURL("**/settings", { timeout: 30_000 });
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 30_000 });
 }
 
 function status(api: APIRequestContext, method: "get" | "post" | "patch" | "delete" | "put", url: string, data?: unknown) {

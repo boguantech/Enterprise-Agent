@@ -193,7 +193,7 @@ test("无权限账号看到稳定中文拒绝态且不显示写控件", async ({
   await signIn(page, DENIED_EMAIL as string, DENIED_PASSWORD as string);
   await page.goto(`${BASE}/settings`, { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "预测设置", exact: true }).click();
-  await expect(page.getByText("当前账号无权查看或修改此设置。请联系平台管理员处理。", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("当前账号不是全局管理员", { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("button", { name: "保存预测设置", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "恢复继承", exact: true })).toHaveCount(0);
   await expectNoTechnicalCopy(page);

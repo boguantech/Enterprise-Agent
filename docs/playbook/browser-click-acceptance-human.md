@@ -438,6 +438,7 @@
 - 责任 owner：Content acceptance owner
 - 页面点击：打开 /login -> 使用已授权真实 Cookie/登录前置 -> 点击登录或目标入口 -> 执行：输入 Golden super-admin 并登录 -> 验证受保护页面与刷新。
 - 预期：完成目标操作并保留该操作对应的 HTTP、trace、API/DB 复读和刷新事实。
+  - 落地规则（2026-09-26）：登录后不再固定跳 `/settings`。`frontend/src/lib/route-access.ts` 的 `landingPathFor()` 按 `content -> dam -> admin -> settings` 顺序返回该身份**第一个可打开**的区域，`/settings` 仅 `is_global_admin` 可开。super_admin 因此落在 `/content`，纯 DAM 身份落在 `/dam`。断言“进入受保护页”时应判为“离开 `/login`”，不要写死 `/settings`（16 个 spec 已同步改为 `waitForURL((url) => !url.pathname.startsWith("/login"))`）。
 - 反例：只有页面或 GET 200、只看到旧缓存/历史截图、写入未持久化、刷新丢失、失败未进入终态、清理未达 DELETE/404，均不得判 verified。
 - verified：目标断言、证据链和清理全部成立；failed：操作已执行且目标断言失败；blocked：前置不可授权或不可用且零禁止副作用；tested：证据链未闭合。
 - 证据：../../artifacts/browser-replay/20260824-canonical/runs-20260825.jsonl，按本 ID 追加一行；trace 和截图只写脱敏路径。

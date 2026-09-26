@@ -41,7 +41,7 @@ async function signIn(page: Page, email: string) {
     }
     signInLog.push(`${email}:${status}`);
     if (status !== 200) throw new Error(`signin for ${email} returned ${status}`);
-    await page.waitForURL("**/settings", { timeout: 45_000 });
+    await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 45_000 });
     return;
   }
   throw new Error(`signin for ${email} stayed rate-limited (429) after 6 attempts`);

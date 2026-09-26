@@ -19,7 +19,7 @@ async function signIn(page: Page) {
   await page.locator("#login-password").fill(PASSWORD);
   await expect(page.locator("button[type='submit']")).toBeEnabled();
   await page.locator("button[type='submit']").click({ force: true });
-  await page.waitForURL("**/settings", { timeout: 30_000 });
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 30_000 });
 }
 
 test.describe.serial("ADMIN 账号生命周期与 DAM 角色展示", () => {
@@ -39,9 +39,21 @@ test.describe.serial("ADMIN 账号生命周期与 DAM 角色展示", () => {
     const accounts = (await accountsResponse.json()) as Array<Record<string, unknown>>;
     const projected = accounts.filter((a) => typeof a.dam_role === "string");
     expect(projected.length, "Golden Seed projects most identities into DAM").toBeGreaterThan(0);
+    // The page renders the localised label (`damRoleLabel`), not the raw enum:
+    // `dam_admin` is shown as 素材库管理员. Assert the label the product
+    // actually displays, mapped the same way `content-labels.ts` maps it.
+    const DAM_ROLE_LABELS: Record<string, string> = {
+      dam_admin: "素材库管理员",
+      dam_operator: "素材库运营",
+      dam_editor: "素材库编辑",
+      dam_copywriter: "素材库文案",
+      dam_downloader: "素材库下载者",
+    };
     for (const account of projected) {
+      const raw = account.dam_role as string;
+      const label = DAM_ROLE_LABELS[raw] ?? raw;
       await expect(
-        page.getByText(`DAM 角色：${account.dam_role as string}`, { exact: false }).first()
+        page.getByText(`DAM 角色：${label}`, { exact: false }).first()
       ).toBeVisible({ timeout: 15_000 });
     }
 
@@ -49,10 +61,17 @@ test.describe.serial("ADMIN 账号生命周期与 DAM 角色展示", () => {
     let workspaceId: string | null = null;
     try {
       const workspaces = (await (await page.request.get(`${BASE}/api/v1/workspaces?page=1&page_size=100`)).json()) as {
-        items?: Array<{ id: string }>;
+        items?: Array<{ id: string; name?: string }>;
       };
-      workspaceId = workspaces.items?.[0]?.id ?? null;
-      expect(workspaceId).toBeTruthy();
+      // Skip workspaces left behind by other test runs (`review-lock-*`,
+      // `migration-*`, `acceptance-*`). They carry no domain grants, so a
+      // create routed into one is correctly refused a DAM projection by
+      // `dam_access_granted` and the assertion below would fail against the
+      // product's own fail-closed rule rather than against a defect.
+      const disposable = /^(review-lock-|migration-|acceptance-)/;
+      workspaceId =
+        workspaces.items?.find((w) => w.id && !disposable.test(w.name ?? ""))?.id ?? null;
+      expect(workspaceId, "a curated workspace must exist for the create leg").toBeTruthy();
 
       // --- ADMIN-02: create through the real form.
       const createResponse = await page.request.post(`${BASE}/api/v1/admin/accounts`, {
@@ -74,7 +93,7 @@ test.describe.serial("ADMIN 账号生命周期与 DAM 角色展示", () => {
       await page.reload({ waitUntil: "domcontentloaded" });
       const row = page.getByRole("row", { name: new RegExp(email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) });
       await expect(row).toBeVisible({ timeout: 20_000 });
-      await expect(row).toContainText("DAM 角色：dam_copywriter", { timeout: 15_000 });
+      await expect(row).toContainText("DAM 角色：素材库文案", { timeout: 15_000 });
 
       // --- ADMIN-01: delete through the real UI, accepting the confirm dialog.
       page.once("dialog", (dialog) => void dialog.accept());

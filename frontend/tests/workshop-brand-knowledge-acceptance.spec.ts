@@ -75,7 +75,7 @@ test.beforeAll(async ({ browser }) => {
     page.waitForResponse((response) => response.request().method() === "POST" && response.url().includes("/api/v1/auth/signin")),
     page.locator("button[type='submit']").click(),
   ]);
-  await page.waitForURL("**/settings", { timeout: 20_000 });
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 20_000 });
   await context.storageState({ path: AUTH_STATE });
   await context.close();
 });

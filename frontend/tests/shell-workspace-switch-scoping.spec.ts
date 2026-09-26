@@ -18,7 +18,7 @@ async function signIn(page: Page) {
   await page.locator("#login-password").fill(PASSWORD);
   await expect(page.locator("button[type='submit']")).toBeEnabled();
   await page.locator("button[type='submit']").click({ force: true });
-  await page.waitForURL("**/settings", { timeout: 30_000 });
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 30_000 });
 }
 
 test.describe.serial("SHELL-02 Workspace 切换后业务数据跟随新 Workspace", () => {

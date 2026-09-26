@@ -8,7 +8,7 @@ test("real finished video upload confirm review download", async ({ page }) => {
   await page.locator("#login-email").fill(email);
   await page.locator("#login-password").fill(password!);
   await page.locator("button[type=submit]").click({ force: true });
-  await page.waitForURL("**/settings");
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
   const me = await page.request.get("/api/v1/auth/me");
   expect(me.status()).toBe(200);
   await page.goto("/dam/videos");

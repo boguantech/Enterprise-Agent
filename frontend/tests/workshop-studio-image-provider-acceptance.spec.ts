@@ -125,7 +125,7 @@ test.beforeAll(async ({ browser }) => {
     ),
     page.locator("button[type='submit']").click(),
   ]);
-  await page.waitForURL("**/settings", { timeout: 60_000 });
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 60_000 });
   await context.storageState({ path: AUTH_STATE });
   await context.close();
 });

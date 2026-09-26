@@ -26,7 +26,7 @@ async function signIn(page: Page) {
     const s = (await r).status();
     if (s === 429) { await page.waitForTimeout(16_000); continue; }
     if (s !== 200) throw new Error(`signin -> ${s}`);
-    await page.waitForURL("**/settings", { timeout: 45_000 });
+    await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 45_000 });
     return;
   }
   throw new Error("signin stayed rate-limited");
