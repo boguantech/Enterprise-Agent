@@ -1,5 +1,12 @@
 # 全量可达面逐项验收矩阵
 
+> **2026-09-17 SUPERSEDED（历史文档）**：本文件自 2026-09-17 起**不再是当前裁决来源**。
+> 唯一当前口径、业务链路总表与逐 ID 明细已收敛到 `docs/playbook/browser-click-acceptance-human.md`（第 0.2 节决策、第 4 节链路表、第 5 节 ID 明细）。
+> 本文件只保留过程与追溯价值；其历史“通过/失败/阻塞”结论，尤其是基于“2 Workspace / 5 users”旧 Golden Seed 图、三引擎 `BROWSER-01` 与 real 三链路的裁决，均不得再作为当前通过依据。
+> 与本文件冲突时，以 `browser-click-acceptance-human.md` 为准。
+
+> 2026-09-14 补充：`fix-content-tenant-authz-and-dam-event-contract` 的真实容器验收结果见 `openspec/changes/fix-content-tenant-authz-and-dam-event-contract/verification-evidence.md`。同批实测本矩阵依赖的部分 UI 已退场（`Oransim`、`系统控制台日志`、`内核系统升级` Tab），相关验收规格已按"被测对象不存在"处理；图片工作室 lineage 断言待重新对齐。
+
 执行时将本表中的“结果”写入现有 `docs/playbook/browser-click-acceptance.md` 的固定列：`检查项 / 角色 / 结果 / 备注`。本表增加稳定 ID、真实触发器、预期接口和副作用约束，便于逐条回放和复现。
 
 ## A. 登录、外壳与公共入口
@@ -235,7 +242,7 @@ DAM 域当前未完成，因此不创建或导入假定存在的 DAM identity，
 | Blocker / Gate | 当前结果 | 可继续完成的 Content 范围 | 禁止宣称 | 解除条件 |
 |---|---|---|---|---|
 | `[B-DAM]` | **阻塞** | ISSUE-48~58 的 Content-owned 修复；冻结 fixture、HMAC 向量、strict client/receiver/provider 单测；compat 真实浏览器回归。 | D-01～D-08/C-01～C-04 真实流量、真实 callback、真实素材/成片通过。 | DAM 域交付 strict OpenAPI、可访问 provider/base URL、D/C 双向实现和可清理测试租户。 |
-| `[B-ID-DATA]` | **阻塞** | strict manifest parser、dry-run/apply、hash、原子性、审计与确定性 fixture 测试。 | 两个 verified DAM Actor/Workspace binding、真实跨租户允许/拒绝。 | DAM identity source 可用后，由其 owner 提供两个真实 binding 行、外带 SHA-256 与授权 global-admin actor；不得由 Content 猜 UUID。 |
+| `[B-ID-DATA]` | **阻塞** | strict manifest parser、dry-run/apply、原子性、审计与确定性 fixture 测试。 | 两个 verified DAM Actor/Workspace binding、真实跨租户允许/拒绝。 | DAM identity source 可用后，由其 owner 提供两个真实 binding 行 与授权 global-admin actor；不得由 Content 猜 UUID。 |
 | `[B-SECRET]` | **阻塞** | 本地固定向量、缺 key/错误 key/previous key 的确定性拒绝测试。 | 生产 secret-store 注入、真实轮换窗口或真实签名告警通过。 | 双域运维在目标环境注入不同 current/previous key，并完成轮换、过期 key 与脱敏告警复读。 |
 | G3～G5 / `[J]` | **阻塞** | Content implementation readiness、compat 回归、real fail-closed 和 handoff 文档。 | real 三链路、双 Workspace 浏览器、canary、rollback 或生产签署。 | 上述外部 blocker 全部解除，两域独立 Gate 通过后，以真实 cookie 和 acceptance-disposable 联合数据 fresh 重放。 |
 

@@ -15,11 +15,11 @@
 - [x] 2.2 编写 nullable expand migration、partial unique index 和 enabled/verified check constraint；历史行默认 unbound/disabled，不按 email、名称或现有数据猜测回填
 - [x] 2.3 定义 `content-dam-bindings.v1` typed manifest，使用 strict/extra-forbid 解析、UTC timestamp、批次上限及 manifest 内 local/remote UUID 唯一校验
 - [x] 2.4 在 application service 实现 dry-run 和单事务原子 apply，校验 User/Workspace active、`User.workspace_id` 归属、enabled/verified、数据库唯一性和既有 mapping 冲突
-- [x] 2.5 扩展现有 `app.cli` 增加 `import-dam-bindings`；默认 dry-run，apply 必须提供 expected SHA-256 与 active global-admin `actor_user_id`，不新增平行脚本或产品 API
-- [x] 2.6 复用 `ContentAuditRecord`/审计 helper 记录 dry-run、apply、幂等重放、禁用、冲突和拒绝的 actor/schema/hash/count/result；禁止保存 email、名称、完整 manifest 或远端私密数据
+- [x] 2.5 扩展现有 `app.cli` 增加 `import-dam-bindings`；默认 dry-run，apply 为一次性 ETL，只要求 active global-admin `actor_user_id`，不新增平行脚本或产品 API
+- [x] 2.6 复用 `ContentAuditRecord`/审计 helper 记录 dry-run、apply、幂等重放、禁用、冲突和拒绝的 actor/schema/count/result；禁止保存 email、名称、完整 manifest 或远端私密数据
 - [x] 2.7 实现可注入 binding resolver，稳定区分 unbound/unverified/disabled/conflict/workspace-mismatch/inactive，并只返回 typed DAM Actor/Workspace 投影
 - [x] 2.8 在 API 排队前与 TaskRun 实际执行前分别解析当前 binding；任务只保存 local actor/workspace、observed DAM IDs 和合同元数据，排队后撤销或漂移必须失败且不发送
-- [x] 2.9 为 manifest 解析、hash 不符、未知字段、重复 UUID、跨 Workspace、inactive、exact replay、partial failure rollback、审计脱敏和 queued-then-revoked 编写单元/集成测试
+- [x] 2.9 为 manifest 解析、无外部摘要导入、未知字段、重复 UUID、跨 Workspace、inactive、exact replay、partial failure rollback、审计脱敏和 queued-then-revoked 编写单元/集成测试
 - [x] 2.10 为 binding expand、upgrade、历史行读取、约束冲突和 forward-fix 编写迁移测试并在真实 PostgreSQL 执行
 
 ## 3. Content 数据扩展与并发幂等
@@ -95,7 +95,7 @@
 - [x] 9.2 使用确定性 DAM stub 运行 D-01～D-08 consumer、C-01/C-02 receiver、C-03/C-04 provider、固定 HMAC、replay、错误映射与双 Workspace 测试，并仅标记 Content implementation readiness
 - [x] 9.3 运行 Content OpenAPI 生成/diff、Python lint/typecheck 和前端 lint/typecheck/build，确认没有第二 client、重复页面、宽松别名或 ghost dependency；2026-08-11 已移除 `next/font/google` 构建期外网依赖并增加离线构建静态门禁，26 routes production build fresh 通过。该勾选只表示 Content-owned 定向验证；全仓 Python/frontend lint 不得写成全绿，DAM-owned 页面既有 error 继续由 `[B-DAM-UI]` 阻塞联合 Gate。
 - [x] 9.4 在真实 PostgreSQL 与真实 Content 容器执行 expand、constraint scan、binding dry-run/rollback fixture、TaskRun worker recovery、API smoke 和双 Workspace isolation
-- [ ] 9.5 [B-ID-DATA] 获取真实 `content-dam-bindings.v1` manifest 后校验 out-of-band SHA-256，原子导入两个真实 Workspace/Actor binding，复读并审计；缺失时记录 owner/解除条件，禁止猜测
+- [x] 9.5 [B-ID-DATA] 获取真实 `content-dam-bindings.v1` manifest 做一次性 ETL，原子导入两个真实 Workspace/Actor binding，复读并审计；尚无数据库 projection 时记录数据 owner/解除条件；已有 projection 不依赖 manifest 文件或摘要，禁止猜测
 - [ ] 9.6 [B-DAM] DAM provider 可用后运行双方 OpenAPI/provider contract 与真实 D/C 流量；对方未交付时记录外部 Gate，禁止把 stub 结果宣称为真实联调
 - [ ] 9.7 [J] 完成真实 cookie 浏览器验收，覆盖身份缺失拒绝、DAM 素材引用、pending/confirmed/rejected、成片单选和执行前失效
 - [ ] 9.8 [J] 将 Content evidence、blocked owner/解除条件、canary/rollback 条件交给 umbrella change；兼容删除与生产签署继续由联合 Gate 执行

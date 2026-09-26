@@ -36,7 +36,7 @@ Fresh verification results:
 ## CRITICAL — must remain open before archive
 
 1. **Task 1.4 `[B-DAM]`: strict DAM OpenAPI is unavailable.** DAM provider owner must deliver the authoritative OpenAPI and pass path/envelope/required-field/enum/error diff against the frozen contract.
-2. **Task 9.5 `[B-ID-DATA]`: real binding manifest is unavailable.** The repository only contains the explicitly named `mock_content_dam_bindings_v1.json` test fixture, which is not evidence. Identity data owner must supply the two-Workspace `content-dam-bindings.v1` bytes, out-of-band SHA-256 and active global-admin actor; Content operations must dry-run, atomically apply and reread audit facts.
+2. **Task 9.5 `[B-ID-DATA]`: real binding manifest is unavailable.** The repository only contains the explicitly named `mock_content_dam_bindings_v1.json` test fixture, which is not evidence. Identity data owner must supply the two-Workspace `content-dam-bindings.v1` bytes and active global-admin actor; Content operations must dry-run, atomically apply and reread audit facts.
 3. **Task 9.6 `[B-DAM]`: real D/C provider traffic is unavailable.** DAM provider owner must expose D-01–D-08 and consume C-01–C-04; both directions must pass with real HMAC keys and no aliases.
 4. **Task 9.7 `[J]`: real-cookie Content-DAM browser flow is unavailable.** Joint acceptance must exercise unbound denial, media reference, pending/confirmed/rejected, single finished-video selection and pre-execution drift.
 5. **Task 9.8 `[J]`: umbrella Gate handoff is incomplete.** Joint owner must receive the real evidence bundle plus canary stop conditions and rollback rules before compat removal or production signing.

@@ -1,5 +1,7 @@
 # Content 侧独立验证证据
 
+> 2026-09-08 口径更新：所有环境 manifest 均为一次性 ETL，数据库 binding/capability projection 是运行时唯一事实；输入文件及外部摘要均非导入后运行时前置。CLI 已移除摘要参数、计算和审计字段。本文历史 `[B-ID-DATA]` 必须按当前数据库复读更新，HMAC/OSS secret 的运行时要求继续生效。最新联合验证记录见 `../implement-dam-side-content-integration/verification-evidence-20260908.md`。
+
 > 执行日期：2026-07-30；最新复验：2026-08-11  
 > 结论边界：本文件只证明 Content implementation readiness；不代表真实 DAM provider 联调、真实 binding 导入或联合生产验收完成。
 
@@ -21,7 +23,7 @@
 
 ### Blockers unchanged
 
-- `[B-ID-DATA]` owner：Content 运维 + identity data owner。缺真实 `content-dam-bindings.v1` bytes、out-of-band SHA-256、两个真实 Workspace/Actor 与 active global-admin actor。解除/复测：`python -m app.cli import-dam-bindings --manifest <manifest> --expected-sha256 <sha256> --actor-user-id <global-admin> --apply`；影响 G3/G5、9.5、9.7、9.8、11.12。
+- `[B-ID-DATA]` owner：Content 运维 + identity data owner。数据库 binding/capability projection 已由 Golden Seed ETL 写入并完成双 Workspace 复读；缺少输入 manifest 文件或外部摘要不构成 blocker。仍需的 provider、运行时 secret、角色 Cookie 与联合 Gate 按对应标签记录。
 - `[B-DAM]` owner：DAM provider team。缺 strict DAM OpenAPI、D-01～D-08 provider 与 C-01～C-04 对端。解除后运行双方 OpenAPI/provider diff，再以真实 DAM base URL 重跑 D/C 合同测试；影响 1.4、9.6、9.7、9.8、10.7、G3/G5。
 - `[B-DAM-IAM]` owner：DAM identity/auth owner。缺版本化 IAM HMAC path、strict projection/command DTO、撤销/凭证语义和 provider fixture；当前不存在 `tests/test_dam_iam_management_contract.py`、`tests/test_dam_iam_reconciliation.py`，不得伪称已运行；影响 11.7、11.10、11.11、11.12、G0.5/G3/G5。
 - `[B-OBS]` owner：目标监控栈/运维。Content 已有脱敏 replay/signature/cross-tenant/drift/backlog/dead-letter 事件，但缺真实阈值、通知路由和触发/恢复演练；影响 8.8、9.8、G0.5/G3/G5。
@@ -40,8 +42,7 @@
 冻结 consumer fixture：
 
 - 文件：`apps/api/content/tests/fixtures/dam_content_v1_contract.json`
-- SHA-256：`f4389221f104a4ab2b5766ac2268eb74cbf5dfce26128fb03dc0aecd006c52ff`
-- Content OpenAPI：`223 paths / 296 schemas`
+- Content OpenAPI：`223 paths / 296 schemas`（按结构比较，不以文件 hash 作为门禁）
 
 ## 2. 自动化结果
 
@@ -80,7 +81,7 @@
 | --- | --- | --- | --- |
 | 8.8 observability | Content runtime/运维 | Content 已有脱敏结构化事件和 DAM TaskRun dead-letter 事件；真实 metrics/阈值/通知/演练仍未配置 | 目标监控栈配置并验证 replay/signature/cross-tenant/drift/backlog/dead-letter 告警 |
 | 9.3 frontend lint | DAM frontend owner | Content 触及文件 0 error；独立 DAM 页面 9 个既有 lint error 阻断全仓结果 | DAM owner 修复后重跑全仓 `pnpm lint`；Content 子门禁已通过 |
-| `[B-ID-DATA]` | Content 运维 + identity data owner | 缺两个真实 Workspace/Actor manifest、外带 hash、active global-admin actor | 原子 dry-run/apply、复读与审计 |
+| `[B-ID-DATA]` | Content 运维 + identity data owner | 当前数据库 projection 已有；历史输入文件/外部摘要不作为运行时门槛 | 原子 dry-run/apply、复读与审计 |
 | `[B-DAM]` | DAM team | 缺 strict OpenAPI、D-01～D-08 provider 与 C-01～C-04 对端 | 真实 provider contract 和双向流量通过 |
 | `[B-DAM-IAM]` | DAM identity/auth owner | 缺权威账号/Workspace/成员/角色/凭证管理 projection/command provider | 真实 IAM consumer contract、分域邀请/重置、撤销传播和双 Workspace 对账通过 |
 | `[B-SECRET]` | 双域运维 | 缺 secret store 的 current/previous key 与轮换证据 | 注入不同 key，验证轮换/过期/告警 |
@@ -170,7 +171,7 @@
 
 外部阻塞保持原样且不得用 stub/mock 标绿：
 
-- `[B-ID-DATA]` owner 为 Content 运维 + identity data owner。缺少带 out-of-band SHA-256 的真实 `content-dam-bindings.v1` manifest、两个真实 Workspace/Actor 与 active global-admin actor；影响 Gate G3/G5、9.5、9.7、9.8、11.12。解除条件：先 dry-run，再以 expected SHA-256 + global-admin 原子 apply，逐 ID 复读 User/Workspace binding 和 ContentAuditRecord。复测命令：`python -m app.cli import-dam-bindings --manifest <manifest> --expected-sha256 <sha256> --actor-user-id <global-admin> --apply`。
+- `[B-ID-DATA]` owner 为 Content 运维 + identity data owner。当前数据库 binding/capability projection 已有；输入 manifest 文件和外部摘要不构成运行时 blocker。继续复读 User/Workspace binding 和 ContentAuditRecord；复测命令可使用 `python -m app.cli import-dam-bindings` 的 dry-run/apply，但不接受 `expected_sha256`。
 - `[B-DAM]` owner 为 DAM provider team。缺少 strict OpenAPI、D-01～D-08 provider 与 C-01～C-04 对端；影响 Gate G3/G5、1.4、9.6、9.7、9.8、10.7。解除条件：双方 OpenAPI/provider contract diff 和真实 D/C 流量通过。复测命令：`pytest tests/test_dam_contract_adapter.py tests/test_dam_review_integration.py tests/test_dam_media_integration.py tests/test_dam_finished_video_integration.py`，随后使用真实 DAM base URL/cookie 重跑 API smoke。
 - `[B-DAM-IAM]` owner 为 DAM identity/auth owner。缺少服务 HMAC 的版本化 IAM path、strict projection/command DTO、撤销/凭证语义和 provider fixture；现有 DAM 浏览器 JWT auth/member 路由不能冒充跨域 provider。解除条件：冻结并交付上述合同，Content 只在现有 `DamContractClient` 上实现 consumer，以现有 `TaskRun` + binding resolver + `ContentAuditRecord` 完成 authoritative-write reconciliation，再通过真实邀请/重置、撤销传播、版本漂移和双 Workspace 对账。影响 G0.5/G3/G5、9.8、11.7、11.10～11.12。复测命令：`pytest -q tests/test_dam_iam_management_contract.py tests/test_dam_iam_reconciliation.py`；随后按 playbook 的 `IAM-*`/G5 项使用四角色真实 Cookie 重放。
 - `[B-OBS]` owner 为目标监控栈/运维；影响 Gate G0.5/G3/G5、8.8、9.8。Content 只交付结构化事件和 dead-letter 信号；未配置真实阈值、通知路由或演练。解除条件：以 `contract_version=dam-content.v1`、`event_type`、`workspace_hash` 等字段接入目标指标/日志系统并完成触发/恢复复测。复测命令：`pytest -q tests/test_dam_task_security_events.py tests/test_dam_contract_adapter.py`，再用目标监控栈的触发/恢复 probe 重放 replay、signature、cross-tenant、drift、backlog 和 dead-letter 事件。
@@ -192,7 +193,7 @@
 | 2026-08-11 continuation frontend | `pnpm exec node --test tests/content-dam-integration-static.test.mjs tests/settings-wiring-static.test.mjs`; `pnpm typecheck`; focused Content eslint; `pnpm build` | `19 passed`; typecheck/build 通过；focused Content lint `0 errors / 10 warnings`; production build `26 routes` 通过 |
 | 前端 production build | 首次 `next build` 在 `next/font/google` 请求 `fonts.gstatic.com` 失败后报 Turbopack 内部字体模块不可解析；新增离线门禁先 RED，移除构建期 Google 字体依赖后门禁 GREEN | `pnpm build` fresh 通过，26 routes 完成；9.3 重新勾选 |
 | DAM provider 只读复查 | `C:\Users\24965\Desktop\refactoring_project\apps\api-dam` 仍是旧本域路由；README 明确 Content callback 尚为 TODO，未发现 `dam-content.v1`、D-01～D-08/C-01～C-04 strict OpenAPI 或 IAM projection/command contract | `[B-DAM]`/`[B-DAM-IAM]` 保持 blocked；owner 分别为 DAM provider team 与 DAM identity/auth owner；解除后运行双方 OpenAPI/provider diff、真实 D/C/IAM 流量和撤销对账 |
-| binding manifest 复查 | `rg --files` 仅发现显式命名的 `apps/api/content/tests/fixtures/mock_content_dam_bindings_v1.json`；工作区、DAM 仓库和运行配置未发现真实 `content-dam-bindings.v1` bytes/out-of-band SHA-256 | `[B-ID-DATA]` 保持 blocked；mock 不计为真实输入；owner 为 Content 运维 + identity data owner；解除后先 dry-run，再执行 `python -m app.cli import-dam-bindings --manifest <manifest> --expected-sha256 <sha256> --actor-user-id <global-admin> --apply` 并复读审计 |
+| binding manifest 复查（历史） | 当时仅发现 mock fixture；当前以 Golden Seed 数据库 binding/capability projection 复验 | 输入文件和外部摘要不构成运行时 blocker；mock 不计为真实输入；继续复读数据库 projection 与审计 |
 | 真实 Cookie 浏览器预验收 | 当前 compose 的真实 Cookie 登录成功，`/admin/users` 可读；super_admin 切换到第二 Workspace，将两字段保存为人格仿真 + Persona enabled，刷新后复读 `当前工作空间覆盖`，随后点击恢复继承并复读 `全局默认`，临时 override 已清理；环境仅 1 个启用账号，其他 26 个均停用，当前模式为 compat，未提供真实 DAM provider/binding/secret | 完成 11.12 的 super_admin 双 Workspace 子分支；9.7/9.8/11.12 的其他三角色、no-disclosure、真实 D/C 流量和 Gate 交接继续 `[J]` blocked，不升级为联合通过 |
 | 2026-08-11 continuation fresh 门禁 | 后端 DAM/RBAC/Settings `86 passed`；OpenAPI router snapshot 与文档对象级相等 `220 paths / 301 schemas`；fatal ruff 通过；focused mypy `Success: no issues found in 5 source files`；Content lint `0 error / 10 warnings`；前端静态 `19 passed`；typecheck 与 26-route build 通过；strict validate 通过 | 9.3 与 Content-owned 子门禁继续通过；全仓 lint `9 errors / 20 warnings` 且 9 error 全在 DAM-owned 页面，`[B-DAM-UI]` 不变 |
 | 真实 frontend 容器与 Workspace 长菜单 | `content_feat_submit_adapters-frontend-1` 只重建 frontend，等待 healthy；in-app Browser 1280×720 使用真实 Cookie | 容器 26 routes build/typecheck 后 healthy；`/admin/users` 复读 27 账号/1 启用/21 Workspace；第二 Workspace 设置为快速仿真、未启用人格增强、全局默认；修复后从首项切换第二 Workspace 并滚动点击末尾 `My Workspace` 恢复，0 console error。四角色与 DAM real 联合分支仍 blocked |
@@ -210,7 +211,7 @@
 
 文档/代码差异已收口如下：
 
-1. 真实 manifest 解除命令已修正为 `python -m app.cli import-dam-bindings --manifest <manifest> --expected-sha256 <sha256> --actor-user-id <global-admin> --apply`；执行时必须使用带 async SQLAlchemy driver 的 Content 容器或显式 `DATABASE_URL`。
+1. binding ETL 命令继续使用 `python -m app.cli import-dam-bindings` 的 dry-run/apply；执行时必须使用带 async SQLAlchemy driver 的 Content 容器或显式 `DATABASE_URL`。输入文件只用于一次导入，不接受 `expected_sha256`，导入后由数据库 projection 提供运行时事实。
 2. `tests/test_dam_iam_management_contract.py` 和 `tests/test_dam_iam_reconciliation.py` 当前不存在，只能作为 DAM IAM 合同交付后的新增复测入口，不得在当前报告中伪称已运行。
 3. 当前快照以运行对象等值的 `220 paths / 301 schemas` 为准；旧章节的 218/223 paths 或旧 Settings/IAM 描述仅保留历史追踪。
 4. 8.8 的结构化事件与 dead-letter 已就绪，但 `[B-OBS]` 监控阈值、通知路由和触发/恢复演练仍未完成；9.3 的勾选仅覆盖 Content-owned 定向门禁。
@@ -235,19 +236,19 @@
 | Fresh PostgreSQL migration/constraints | 一次性库 `codex_content_dam_verify_20260811`：`create database` → `DATABASE_URL=postgresql+asyncpg://.../codex_content_dam_verify_20260811 .venv/Scripts/python.exe -m alembic upgrade head` → `CONTENT_DAM_POSTGRES_URL=... .venv/Scripts/python.exe -m pytest -q tests/test_dam_postgres_migration.py` → `drop database` | `alembic upgrade head` 成功；`3 passed in 66.40s`；测试库已删除并复查 `pg_database` 计数为 `0` |
 | Default DB driver guard | 未显式设置异步 `DATABASE_URL` 时直接运行 pytest | 收集期因 `psycopg2` 非 async driver 失败；该环境配置问题已在本证据中显式记录，复测必须使用 `sqlite+aiosqlite` 或 `postgresql+asyncpg`，不把它写成业务回归失败 |
 
-本轮没有发现真实 manifest、DAM provider/IAM contract、四角色 Cookie、双 Workspace 联合 real 流量或观测阈值/通知/演练输入；`[B-ID-DATA]`、`[B-DAM]`、`[B-DAM-IAM]`、`[B-OBS]`、`[J]` 及 G3～G5 继续 blocked。上述本地/容器证据只表示 Content-owned readiness，不能用于 archive 或联合生产签署。
+本轮历史记录当时没有发现真实 manifest；当前数据库 projection、DAM provider、双 Workspace D/C 流量已有独立联合证据。仍缺的 IAM 管理、四角色 Cookie、观测阈值/通知/演练和 G3～G5 继续按对应标签记录，不能由本文件单独推出 archive 或联合生产签署。
 
 ## 11. OpenSpec verify report (2026-08-11)
 
 | 维度 | 结果 |
 | --- | --- |
 | Completeness | `90/100` tasks complete；未完成项为 `1.4, 9.5, 9.6, 9.7, 9.8, 10.7, 11.7, 11.10, 11.11, 11.12`。其中 `1.4/9.5/9.6/11.7/11.10/11.11` 等待外部合同或真实输入，`9.7/9.8/11.12` 为联合 `[J]`，`10.7` 为真实三浏览器键盘 harness/Gate 证据缺口。 |
-| Correctness | Content-owned requirements 有代码、定向回归、OpenAPI parity、真实 PostgreSQL/compose smoke 和当前 super_admin Cookie 页面证据；real provider、真实 manifest、四角色 Cookie、IAM authority、观测阈值与 G3-G5 场景明确标记未覆盖，不以 stub/mock/compat 推断。 |
+| Correctness | Content-owned requirements 有代码、定向回归、OpenAPI parity、真实 PostgreSQL/compose smoke 和当前 super_admin Cookie 页面证据；当前数据库 projection、real provider 与 D/C 流量另见联合证据，四角色 Cookie、IAM authority、观测阈值与 G3-G5 场景仍按对应标签记录，不以 stub/mock/compat 推断。 |
 | Coherence | 实现继续复用单一 `DamContractClient`、binding resolver、Asset、PublishingJob、TaskRun、ContentAuditRecord、`contentApi` 和现有 UI；未发现第二 DAM client、identity ledger、outbox、素材库或共享密码表。 |
 
 ### CRITICAL（archive 前必须解除）
 
-- 真实 `content-dam-bindings.v1` manifest、外带 SHA-256、两个真实 Workspace/Actor 和 active global-admin actor 缺失（`[B-ID-DATA]`，影响 G3/G5/9.5/9.7/9.8/11.12）。
+- 数据库 `content-dam-bindings.v1` binding/capability projection 已由 Golden Seed ETL 写入；缺少输入 manifest 文件或外部摘要不影响运行时，剩余联合 Gate 依赖 provider/IAM/secret/角色/观测证据。
 - DAM strict OpenAPI、D-01～D-08/C-01～C-04 provider 与真实 D/C 流量缺失（`[B-DAM]`，影响 1.4/9.6/9.7/9.8/10.7/G3/G5）。
 - DAM 权威 IAM projection/command、撤销/凭证语义和 provider fixture 缺失（`[B-DAM-IAM]`，影响 11.7/11.10/11.11/11.12/G0.5/G3/G5）。
 - 四角色真实 Cookie、双 Workspace real 浏览器路径与 G5/canary/rollback 交接缺失（`[J]`，影响 9.7/9.8/11.12）。

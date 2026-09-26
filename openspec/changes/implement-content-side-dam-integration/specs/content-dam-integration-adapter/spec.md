@@ -16,19 +16,23 @@ Content SHALL preserve its existing cookie login and local User/Workspace primar
 - **THEN** Content fails the task closed without sending the command, confirming the business action, or falling back to compatibility
 
 ### Requirement: Content imports bindings from one strict audited manifest
-Content SHALL extend its existing management CLI and application service to parse `content-dam-bindings.v1`, default to dry-run, require exact local User/Workspace and DAM Actor/Workspace UUIDs, verify the expected manifest SHA-256 and active global-admin actor before apply, and apply the whole batch atomically.
+In every environment, Content SHALL treat `content-dam-bindings.v1` as one-time ETL through its existing management CLI and application service. The CLI SHALL default to dry-run, require explicit local User/Workspace and DAM Actor/Workspace UUIDs, authorize an active global-admin actor before apply, and apply the batch atomically. Import SHALL NOT compute, require or persist a manifest hash or accept `expected_sha256`. The database binding projection SHALL be the sole runtime source of truth; manifest availability SHALL NOT gate runtime requests after import. Directional HMAC keys and object-storage credentials SHALL remain required service runtime configuration.
 
 #### Scenario: Valid binding manifest is applied
 - **WHEN** every row is schema-valid, unique, verified, belongs to the stated active local Workspace, and has no database conflict
-- **THEN** Content atomically applies all mappings and records a safe ContentAuditRecord containing actor, schema version, manifest hash, counts and result without email, names or full manifest data
+- **THEN** Content atomically applies all mappings and records a safe ContentAuditRecord containing actor, schema version, counts and result without email, names or full manifest data
 
 #### Scenario: Manifest contains a guessed or conflicting mapping
 - **WHEN** a manifest uses unknown fields, omits explicit UUIDs, repeats local or remote identities, mismatches User Workspace, or attempts to replace a different existing remote UUID
 - **THEN** Content rejects the entire batch with zero binding writes and records a safe conflict audit without attempting email/name matching
 
 #### Scenario: Exact manifest is replayed
-- **WHEN** an operator reapplies an identical manifest hash and identical mappings
+- **WHEN** an operator reapplies the same mappings and verification state, including a differently formatted JSON manifest
 - **THEN** Content returns an idempotent result, preserves the existing bindings and records no duplicate business effect
+
+#### Scenario: Imported manifest is no longer present
+- **WHEN** runtime authorization resolves an imported binding after the ETL input has been removed
+- **THEN** Content reads the current enabled and verified database projection and requires no manifest file or external digest
 
 ### Requirement: Content uses one DAM contract adapter
 All Content calls to DAM SHALL use one typed, injectable contract adapter that implements `dam-content.v1` envelopes, RFC 8785 hashing, HMAC signing, nonce, correlation, idempotency, timeout and safe error mapping.

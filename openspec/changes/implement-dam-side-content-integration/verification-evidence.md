@@ -1,0 +1,1 @@
+本轮证据补充：工作树 `apps/api-dam/alembic/versions/012_task_leases.py` 存在；当前 dam-api `alembic current` 为 `011 (head)`，当前 DB 的 upload_tasks/folder_download_tasks 无 `lease_token`、`lease_expires_at`。因此 lease 代码仅有源码/隔离测试覆盖，当前运行栈阻塞。

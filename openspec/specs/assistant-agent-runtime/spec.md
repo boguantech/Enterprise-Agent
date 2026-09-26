@@ -27,7 +27,7 @@ Canonical Assistant PI runtime, HTTP compatibility, provider/tool protocol and c
 - **THEN** 页面 SHALL 继续使用现有 `contentApi`/SSE/AbortSignal 逻辑，旧 generation 的事件 MUST NOT 覆盖新线程或新消息状态
 
 #### Scenario: 非管理员访问 Assistant
-- **WHEN** 未登录、`content_enabled=false`、`content_user` 或不属于当前 Workspace 的用户访问 Assistant 页面/API/MCP delegation
+- **WHEN** 未登录、`content_role='none'`、Content 域未开通、`content_user` 或不属于当前 Workspace 的用户访问 Assistant 页面/API/MCP delegation
 - **THEN** 后端 SHALL 返回 401/403；只有 `super_admin`、`workspace_admin` 可继续；前端隐藏或禁用 MUST NOT 替代服务端拒绝，且不得产生线程、消息、工具或业务对象副作用
 
 ### Requirement: PI 模型调用复用现有 Python 配置与原生工具协议

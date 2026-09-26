@@ -21,20 +21,24 @@ Content SHALL preserve its existing cookie login and local User/Workspace primar
 - **WHEN** a DAM TaskRun reaches execution after its User or Workspace binding was disabled, changed, or no longer matches the local User Workspace
 - **THEN** Content fails the task closed without sending the command, confirming the business action, or falling back to compatibility
 
-### Requirement: Content imports bindings from one strict audited manifest
-Content SHALL extend its existing management CLI and application service to parse `content-dam-bindings.v1`, default to dry-run, require exact local User/Workspace and DAM Actor/Workspace UUIDs, verify the expected manifest SHA-256 and active global-admin actor before apply, and apply the whole batch atomically.
+### Requirement: Content writes DAM identity projections synchronously and keeps the manifest as an audited reconciliation path
+Content SHALL treat the database binding/capability projection as the sole runtime source of truth and SHALL write DAM authorizations to it synchronously through the existing projection service when an account is created or changed in the Content domain — no offline import step SHALL be required for an account to become usable. The existing `content-dam-bindings.v1` management CLI and application service SHALL remain available as an audited one-time reconciliation path: it defaults to dry-run, requires explicit local User/Workspace and DAM Actor/Workspace UUIDs, authorizes an active global-admin actor before apply, and applies the batch atomically. Import SHALL NOT compute, require or persist a manifest hash or accept `expected_sha256`. Projection SHALL NOT introduce cross-schema foreign keys, and manifest availability SHALL NOT gate runtime requests. Directional HMAC keys and object-storage credentials SHALL remain required service runtime configuration.
 
 #### Scenario: Valid binding manifest is applied
 - **WHEN** every row is schema-valid, unique, verified, belongs to the stated active local Workspace, and has no database conflict
-- **THEN** Content atomically applies all mappings and records a safe ContentAuditRecord containing actor, schema version, manifest hash, counts and result without email, names or full manifest data
+- **THEN** Content atomically applies all mappings and records a safe ContentAuditRecord containing actor, schema version, counts and result without email, names or full manifest data
 
 #### Scenario: Manifest contains a guessed or conflicting mapping
 - **WHEN** a manifest uses unknown fields, omits explicit UUIDs, repeats local or remote identities, mismatches User Workspace, or attempts to replace a different existing remote UUID
 - **THEN** Content rejects the entire batch with zero binding writes and records a safe conflict audit without attempting email/name matching
 
 #### Scenario: Exact manifest is replayed
-- **WHEN** an operator reapplies an identical manifest hash and identical mappings
+- **WHEN** an operator reapplies the same mappings and verification state, including a differently formatted JSON manifest
 - **THEN** Content returns an idempotent result, preserves the existing bindings and records no duplicate business effect
+
+#### Scenario: Imported manifest is no longer present
+- **WHEN** runtime authorization resolves an imported binding after the ETL input has been removed
+- **THEN** Content reads the current enabled and verified database projection and requires no manifest file or external digest
 
 ### Requirement: Content uses one DAM contract adapter
 All Content calls to DAM SHALL use one typed, injectable contract adapter that implements `dam-content.v1` envelopes, RFC 8785 hashing, HMAC signing, nonce, correlation, idempotency, timeout and safe error mapping.
@@ -78,19 +82,19 @@ In real mode Content SHALL create one immutable pending PublishingJob and one un
 - **THEN** Content reuses the existing channel-free compatibility approval behavior and does not call DAM, while real-mode tasks and failures never enter that branch
 
 ### Requirement: DAM media is represented by the existing Asset aggregate
-Content SHALL create or return one existing `scope_type=workspace` Asset per local Workspace and DAM MediaFile, SHALL use `scope_id` as its local Workspace ownership fact, SHALL store only stable source identity/version/availability/tag snapshot, and SHALL resolve short-lived access server-side.
+Content SHALL create or return one existing `scope_type=workspace` Asset per local Workspace and DAM MediaFile, SHALL use `scope_id` as its local Workspace ownership fact, SHALL store only stable source identity/version/availability, SHALL NOT persist any copy of DAM tags or tag snapshots, and SHALL resolve short-lived access server-side. DAM tags remain DAM-owned; Content tags are produced by Content's own tagging pipeline.
 
 #### Scenario: User references a DAM image
 - **WHEN** D-04 confirms that an available MediaFile belongs to the bound DAM Workspace
-- **THEN** Content idempotently creates or returns an Asset and initializes existing Content tags from the source snapshot
+- **THEN** Content idempotently creates or returns an Asset whose source metadata records identity/version/availability only, and produces Content tags through the existing Content tagging pipeline without copying DAM tags
 
 #### Scenario: User previews a DAM Asset
 - **WHEN** an authorized user requests preview or download
 - **THEN** Content resolves D-05 server-side and does not persist the returned URL in durable Asset fields or logs
 
-#### Scenario: Source tags or availability change
+#### Scenario: Source availability changes
 - **WHEN** a valid lifecycle event or reconciliation result reports a newer DAM resource version
-- **THEN** Content updates the source snapshot/availability, preserves user-edited Content tags, blocks unavailable active use, and retains historical approved/sent facts
+- **THEN** Content updates the source identity/version/availability, leaves Content-owned tags untouched, blocks unavailable active use, and retains historical approved/sent facts
 
 ### Requirement: DAM video creates a new single-source PublishingJob
 Content SHALL use the existing PublishingService to create a new confirmed video PublishingJob from exactly one approved available DAM FinishedVideo and SHALL preserve the original script PublishingJob unchanged.
@@ -174,11 +178,11 @@ Content SHALL emit safe structured events for DAM operations and security failur
 - **THEN** Content may claim structured event readiness but MUST report production alerting as `[B-OBS]` blocked
 
 ### Requirement: Content reuses its existing unified account and Workspace administration surface
-Content SHALL extend the existing `/admin/users`, `adminApi`, account APIs and Workspace APIs for shared account/Workspace administration, SHALL keep the browser on `contentApi`, and SHALL consume DAM authoritative identity projections only through the existing single DAM contract adapter. Content SHALL expose only the fixed roles `super_admin`, `workspace_admin`, and `content_user`; a `normal_user` or account with `content_enabled=false` SHALL be denied Content-domain access. Custom permission packages or Workspace-local role templates are outside this phase and SHALL NOT be introduced by this change.
+Content SHALL extend the existing `/admin/users`, `adminApi`, account APIs and Workspace APIs for shared account/Workspace administration, SHALL keep the browser on `contentApi`, and SHALL consume DAM authoritative identity projections only through the existing single DAM contract adapter. Content SHALL expose only the fixed roles `super_admin`, `workspace_admin`, `content_user` and the explicit non-Content value `none`; effective Content access SHALL be derived from `content_role != 'none'` **and** an enabled Content domain grant for the Workspace, and an identity with `content_role='none'` or a Workspace whose Content domain is not sold SHALL be denied Content-domain access. Custom permission packages or Workspace-local role templates are outside this phase and SHALL NOT be introduced by this change.
 
 #### Scenario: Platform global admin opens unified management
 - **WHEN** a platform global administrator opens the existing account and Workspace management surface
-- **THEN** Content returns local account/Workspace, verified binding, fixed Content role, `content_enabled`, safe DAM role, domain enablement and per-domain credential status without exposing secrets
+- **THEN** Content returns local account/Workspace, verified binding, Content role (or the explicit `none`), safe DAM role, domain form, Workspace domain enablement and per-domain credential status without exposing secrets
 
 #### Scenario: Workspace admin opens unified management
 - **WHEN** a Content admin who is not a platform global administrator requests platform-wide account, Workspace, binding or DAM identity data
@@ -189,7 +193,7 @@ Content SHALL extend the existing `/admin/users`, `adminApi`, account APIs and W
 - **THEN** Content shows an actionable unavailable/pending state, preserves local facts and does not fabricate a remote success or use `damApi` from the browser
 
 ### Requirement: Content keeps roles and credentials domain-specific
-Content SHALL keep fixed Content roles `super_admin|workspace_admin|content_user`, `content_enabled`, platform global admin and DAM `dam_role` as separate authorization facts, SHALL NOT use `normal_user` or legacy DAM `content_role` to grant Content privileges, and SHALL keep Content and DAM credential invitation/reset lifecycles separate. Custom permission packages/templates are deferred and must not be inferred from existing `is_admin`.
+Content SHALL keep fixed Content roles `super_admin|workspace_admin|content_user` (plus the explicit non-Content value `none`), Workspace domain grants, platform global admin and DAM `dam_role` as separate authorization facts, SHALL NOT use `normal_user` or legacy DAM `content_role` to grant Content privileges, and SHALL keep Content and DAM credential invitation/reset lifecycles separate. Custom permission packages/templates are deferred and must not be inferred from existing `is_admin`.
 
 #### Scenario: Legacy DAM role attempts Content elevation
 - **WHEN** a DAM projection contains `content_role=content_admin` without an authorized Content role change
@@ -199,8 +203,8 @@ Content SHALL keep fixed Content roles `super_admin|workspace_admin|content_user
 - **WHEN** a Workspace administrator assigns `content_user` or `workspace_admin` to an account in the same Workspace
 - **THEN** Content applies only that fixed role, rejects `super_admin` assignment or cross-Workspace changes, and does not create a custom permission template
 
-#### Scenario: Normal user has no Content domain access
-- **WHEN** an authenticated `normal_user` or account with `content_enabled=false` calls a Content business or management endpoint
+#### Scenario: Identity without Content domain access
+- **WHEN** an authenticated identity whose `content_role='none'`, or any role in a Workspace whose Content domain grant is disabled, calls a Content business or management endpoint
 - **THEN** Content returns 403 without listing Content data, users, settings or remote identity facts
 
 #### Scenario: Administrator manages domain credentials

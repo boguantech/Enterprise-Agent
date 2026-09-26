@@ -19,7 +19,7 @@ The local Golden Seed SHALL retain exactly two Workspaces and five users: one gl
 
 ### Requirement: Golden Seed reuses governed real Providers
 
-The Golden Seed SHALL configure the selected Codex APIs text LLM and Right Codes image Provider through existing configuration, Fernet, authorization, scene/preset and adapter seams. `right_codes_image` SHALL be an entry in the existing Provider Catalog, not a new Provider subsystem. Each Provider SHALL have explicit active authorization for both Golden Workspaces and the intended capability scope.
+The Golden Seed SHALL configure the selected DeepSeek text and vision LLM and Right Codes image Provider through existing configuration, Fernet, authorization, scene/preset and adapter seams. The same governed DeepSeek config SHALL serve the existing text scenes and `asset_tagging/vision_llm`; it SHALL NOT create a second provider registry or fallback path. `right_codes_image` SHALL be an entry in the existing Provider Catalog, not a new Provider subsystem. Each Provider SHALL have explicit active authorization for both Golden Workspaces and the intended capability scope.
 
 #### Scenario: One Workspace authorization is revoked
 

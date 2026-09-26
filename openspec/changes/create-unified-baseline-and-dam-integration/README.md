@@ -464,19 +464,17 @@ class Workspace(Base):
 ```bash
 # Dry-run（只校验，不写入）
 python -m app.cli import-dam-bindings \
-  --manifest-path /path/to/bindings.json \
-  --expected-sha256 <hash> \
+  --manifest /path/to/bindings.json \
   --dry-run
 
 # Apply（实际导入）
 python -m app.cli import-dam-bindings \
-  --manifest-path /path/to/bindings.json \
-  --expected-sha256 <hash> \
+  --manifest /path/to/bindings.json \
   --apply
 ```
 
 **校验规则：**
-1. Manifest SHA-256 与 `--expected-sha256` 完全匹配
+1. 所有环境 manifest 都是一次性 ETL；严格解析并校验显式 UUID，数据库 projection 是运行时唯一事实，导入不要求外部摘要。
 2. `content_user_id` / `content_workspace_id` 必须存在
 3. `dam_actor_uuid` / `dam_workspace_uuid` 必须唯一（未被其他绑定占用）
 4. User 当前 Workspace 归属必须在 `workspace_memberships` 中
@@ -488,7 +486,6 @@ python -m app.cli import-dam-bindings \
   "event": "dam_binding_import",
   "timestamp": "2026-09-05T10:05:00Z",
   "actor_id": 1,
-  "manifest_sha256": "e7e4a9fb...",
   "dry_run": false,
   "total_users": 5,
   "total_workspaces": 2,

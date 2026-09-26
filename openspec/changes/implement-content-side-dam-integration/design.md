@@ -68,7 +68,9 @@
 
 备选的 polymorphic binding 表会失去对 User/Workspace 的直接外键与类型约束；两张 binding 表则为当前一对一投影增加无收益的聚合和 repository。现有对象可空扩展是最小且可数据库约束的方案。
 
-### 2. 绑定只从 strict manifest 原子导入
+### 2. 所有环境的 manifest 都是一次性 ETL
+
+导入后以现有 User/Workspace 数据库 binding projection 为运行时唯一事实，不读取 manifest 文件，不计算或要求 manifest hash，不提供 `expected_sha256`。HMAC 与对象存储 secret 继续作为服务运行时必需配置。
 
 复用 `app.cli` 和一个 application service，增加 `import-dam-bindings` 子命令；不开放普通产品 API，不新增独立脚本作为第二入口。
 
@@ -91,7 +93,7 @@ manifest 固定为：
 }
 ```
 
-parser 使用 typed schema、`extra=forbid`、UTC timestamp、批次大小上限和 manifest 内 local/remote 唯一校验。CLI 默认 dry-run；apply 必须提供 expected SHA-256 和 active global-admin `--actor-user-id`，并在单一事务中验证：
+parser 使用 typed schema、`extra=forbid`、UTC timestamp、批次大小上限和 manifest 内 local/remote 唯一校验。CLI 默认 dry-run；apply 必须提供 active global-admin `--actor-user-id`，并在单一事务中验证：
 
 - 每个 local User/Workspace 存在且 active。
 - User 当前属于 manifest 指定 Workspace。
@@ -99,7 +101,7 @@ parser 使用 typed schema、`extra=forbid`、UTC timestamp、批次大小上限
 - local 与 DAM UUID 在批次和数据库中均唯一。
 - 相同 mapping 重放幂等；不同 remote UUID 覆盖既有 mapping 永远返回冲突，不隐式 rebind。
 
-整批任何一行失败则零写入。成功、dry-run、幂等重放、禁用和冲突都复用 `ContentAuditRecord` 写 actor、manifest hash、schema version、count 和稳定结果码；不写 email、名称、完整 manifest 或远端私密数据。
+整批任何一行失败则零写入。成功、dry-run、幂等重放、禁用和冲突都复用 `ContentAuditRecord` 写 actor、schema version、count 和稳定结果码；不写 email、名称、完整 manifest 或远端私密数据。
 
 ### 3. 每个跨域阶段重新解析 binding 并 fail closed
 
@@ -249,7 +251,7 @@ operation-scoped capability status 继续决定送审、素材、成片和外部
 1. 冻结 22/23/本 change 与 `content-browser-acceptance` delta，移除幽灵依赖。
 2. 先加 User/Workspace binding nullable expand、TaskRun active unique、Asset source identity、PublishingJob snapshot hash 和 inbound receipt；历史行保持可读。
 3. 部署 strict binding parser/importer、resolver、审计与 migration tests；默认 compat，未导入 binding。
-4. 用受控 manifest dry-run、hash 校验、原子 apply 和复读导入 canary 双 Workspace；任何冲突整批回滚。
+4. 用受控 manifest dry-run、原子 apply 和复读导入 canary 双 Workspace；任何冲突整批回滚。
 5. 部署 contract adapter、HMAC receiver 和 stub tests，不触发真实 DAM。
 6. 依次启用审批、素材、成片 Content 路径，完成真实 provider contract。
 7. 完成真实 PostgreSQL、双 Workspace、容器和 cookie 浏览器验收。

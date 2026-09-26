@@ -154,7 +154,7 @@ flowchart LR
 
 | 风险 | 影响 | 控制 |
 | --- | --- | --- |
-| binding manifest 来源或 owner 不明确 | 无法真实导入 | `[B-ID-DATA]`；需要 schema v1、out-of-band SHA-256、active global-admin actor |
+| binding manifest 来源或 owner 不明确 | 无法真实导入 | `[B-ID-DATA]`；需要 schema v1 一次性 ETL、active global-admin actor |
 | historical TaskRun active key 重复 | unique migration 失败 | upgrade 前扫描并阻塞，不自动清理 |
 | `snapshot_hash` 历史 NULL/异形 JSON | callback/查询兼容 | expand nullable；real 新写强制；受控 hash-only backfill |
 | receipt 变成第二业务账本 | 域事实分裂 | receipt 禁止业务状态/公开 CRUD，TTL 清理 |
@@ -167,7 +167,7 @@ flowchart LR
 
 | 标记 | 当前缺失 | Owner | 解除条件 |
 | --- | --- | --- | --- |
-| `[B-ID-DATA]` | 两个真实 Workspace/Actor 的 binding manifest、外带 SHA-256、授权导入 actor | Content 运维 + DAM IAM 数据 owner | `content-dam-bindings.v1` dry-run/apply/复读/审计全部通过 |
+| `[B-ID-DATA]` | 两个真实 Workspace/Actor 的 binding manifest、授权导入 actor | Content 运维 + DAM IAM 数据 owner | `content-dam-bindings.v1` dry-run/apply/复读/审计全部通过 |
 | `[B-DAM]` | DAM OpenAPI、D-01～D-08、HMAC vector/provider、base URL | DAM team | strict OpenAPI/provider contract 无差异 |
 | `[B-DAM-IAM]` | DAM 权威账号/Workspace/成员/角色/凭证管理 projection/command provider | DAM identity/auth owner | strict IAM provider contract、分域邀请/重置、撤销传播和双 Workspace 对账通过 |
 | `[B-SECRET]` | current/previous key 的 secret-store 注入与轮换窗口 | 双域运维 | preflight、轮换和过期 key 测试通过 |
