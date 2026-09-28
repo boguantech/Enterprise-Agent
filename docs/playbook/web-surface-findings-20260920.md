@@ -307,3 +307,58 @@ Content 管理员权限"，但按角色分配根本不影响结果（见 D7）�
 `ASSIST-05.png` 识图返回 **HTTP 400**（长图 1.0 MB **超出端点大小限制**，重试仍 400）。
 该 Agent 改用客观 DOM 证据确认，并**明确声明"未声称看到该截图内容"**——这是正确的处理方式。
 **约束补充（R12 第 4 条）**：识图输入存在**体积上限**，超大整页截图需分片或降分辨率后再送。
+
+
+## 当前运行容器复核（2026-09-28）
+
+> 本节由当前运行的 `reset-unified` 容器通过 Playwright 直接访问
+> `http://127.0.0.1:3005` 后原地更新。截图继续覆盖既有
+> `output/screenshots/2026-09-20/` 证据文件，未创建新的版本化截图目录。
+> 本次浏览器视口为 `390×800`，属于补充性窄屏检查；正式视觉验收仍按 R9 使用 `1440×900`。
+
+### 复核范围
+
+- `/`、`/login`
+- `/settings`
+- `/content`、`/content/offers`、`/content/brands`、`/content/knowledge`
+- `/content/assistant`、`/content/kols`、`/content/reports`、`/content/videos`
+- `/dam`、`/dam/scripts`、`/dam/videos`、`/dam/audits`
+- 共 15 个路由；每个路由均重新覆盖对应窄屏截图。
+
+### 当前测量结论
+
+| 检查项 | 结果 | 证据 |
+|---|---|---|
+| 页面级横向滚动 | **未发现** | 所有 15 个路由 `scrollWidth=390`、`clientWidth=390`，`overflow=false` |
+| Landing 页面内容轨道 | **存在设计性超宽元素** | `/` 的 marquee 轨道约 4016px；其外层 `overflow:hidden`，不造成页面横向滚动，属于轮播实现而非页面溢出 |
+| Auth/dashboard 字体体系 | **存在明确字体体系差异** | `/` 使用 Figtree/Noto Sans SC/JetBrains Mono；`/login` 与 dashboard 使用 `ui-sans-serif / system-ui / PingFang SC / Microsoft YaHei` |
+| Dashboard 同类标题/按钮 | **当前路由间一致** | `/settings`、`/content`、Content 子页、DAM 页的 H1 多为 24px/32px，按钮多为 16px/24px；assistant 的 H1 为 16px/24px，需按其页面层级单独解释 |
+| 当前页面截图错误态 | **未发现 5xx** | 15 个路由 `failedResponses=0` |
+| 浏览器控制台 | **1 个 401** | 当前审计捕获到 `Failed to load resource: the server responded with a status of 401 (Unauthorized)`；需结合请求 URL 进一步定位，不能作为页面崩溃结论 |
+| 窄屏裁切检测 | **检测器发现若干边界框超出** | Dashboard 主要是隐藏侧栏 `left=-256/right=0`；Landing 主要是 marquee 轨道。它们未产生 `scrollWidth` 溢出，不应直接登记为页面溢出缺陷 |
+
+### 当前确认的 UI/UX 问题
+
+本轮只确认了数据与布局事实，没有在当前容器中确认新的页面崩溃或页面级横向滚动。
+历史证据中仍有已登记问题，包括：
+
+- `/content/publish` 可发布数量与分页总数口径不一致；
+- `/content/knowledge` 多个按钮对比度不足；
+- `/content/brands` 色点与色值数量不一致、色值裁切；
+- `/content/image` 文本域文字被下边框裁切；
+- `/admin/users` 表头与长邮箱/UUID 换行问题；
+- `/admin/users` 请求失败时可能静默显示为 0 个账号；
+- `/content/strategy-simulations` 状态文案可能互相矛盾；
+- `/login` 存在中英混排；
+- `/content/publish` 标题存在双重截断；
+- `/content/offers/[id]` 抽屉与长文件名显示问题。
+
+这些历史问题没有在本轮窄屏复核中逐项重新触发，因此继续保留为“已有证据问题”，不冒充本轮新发现。
+
+### 证据文件
+
+- 当前 Playwright 测量：`output/screenshots/2026-09-20/current-ui-audit.json`
+- 当前覆盖截图：`output/screenshots/2026-09-20/narrow-*.png`
+- 本节文档：`docs/playbook/web-surface-findings-20260920.md`
+
+截图未纳入版本控制；只更新现有证据文件与文档。
