@@ -100,6 +100,11 @@
 # committed here. It was untracked while being the documented way to rebuild the
 # seed data, so its bugs were invisible to every review.
 !/scripts/golden-seed.ps1
+# Browser acceptance runner. Credential-free: it reads GOLDEN_SEED_ACCOUNT_PASSWORD
+# and the Postgres runtime from the environment / compose at run time and never
+# writes a secret. It was the documented acceptance entry point yet stayed
+# untracked, so a fresh clone had no way to run it.
+!/scripts/golden-acceptance.ps1
 /tools/
 /skills/
 /seed/
