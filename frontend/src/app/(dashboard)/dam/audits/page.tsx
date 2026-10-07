@@ -205,7 +205,7 @@ export default function AuditsPage() {
       <div>
         <h1 className="text-2xl font-bold text-slate-900 tracking-tight">审核中心</h1>
         <p className="text-sm text-slate-500 mt-1">
-          作为 Workspace Admin，在此一站式审批从 Content 域推送的脚本与策划大纲，以及 DAM 域提审的成品视频。
+          在此审批内容域提交的脚本与策划方案，以及素材域提审的成品视频。
         </p>
       </div>
 

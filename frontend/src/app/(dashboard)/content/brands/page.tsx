@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import useSWR from "swr";
 import {
@@ -105,22 +105,21 @@ function BrandKitSummary({
   const colorValue = palette.length ? palette.join(" / ") : "未设置";
   const titleFont = fonts.find((font) => font.role === "title")?.font_name || "未设置";
   const bodyFont = fonts.find((font) => font.role === "body")?.font_name || "未设置";
-  const surfaceStyle: CSSProperties = {
-    background: colorSurface.background,
-    color: colorSurface.foreground,
-  };
 
   return (
     <article className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm transition-all duration-200 hover:shadow-md">
-      <div className="p-5" style={surfaceStyle}>
+      {palette.length ? (
+        <div className="h-1.5" style={{ background: colorSurface.background }} aria-hidden="true" />
+      ) : null}
+      <div className="p-5">
         <div className="mb-5 flex items-start justify-between gap-3">
-          <span className="rounded-lg px-3 py-1 text-xs font-semibold tracking-wide" style={{ background: colorSurface.chipBackground }}>
+          <span className="rounded-lg bg-slate-100 px-3 py-1 text-xs font-semibold tracking-wide text-slate-600">
             {levelLabel}
           </span>
-          <span className="text-xs font-medium" style={{ color: colorSurface.mutedForeground }}>更新：{formatDate(kit.updated_at)}</span>
+          <span className="text-xs font-medium text-slate-400">更新：{formatDate(kit.updated_at)}</span>
         </div>
-        <h3 className="truncate text-2xl font-semibold tracking-tight" title={title}>{title}</h3>
-        <p className="mt-2 line-clamp-2 text-sm leading-6" style={{ color: colorSurface.mutedForeground }} title={subtitle || undefined}>{compactVoice(subtitle)}</p>
+        <h3 className="truncate text-2xl font-semibold tracking-tight text-slate-800" title={title}>{title}</h3>
+        <p className="mt-2 line-clamp-2 text-sm leading-6 text-slate-500" title={subtitle || undefined}>{compactVoice(subtitle)}</p>
       </div>
 
       <div className="p-5">

@@ -244,10 +244,10 @@ export default function StrategySimulationsPage() {
     learningStatus?.platform_learning_active ?? (learningStatus?.learning_active && platformSampleCount > 0)
   );
   const learningHint = platformLearningActive
-    ? `平台样本 ${platformSampleCount} 条，校准权重已生效`
+    ? `平台样本 ${platformSampleCount} 条，已用于调整预测`
     : learningStatus?.learning_active
-      ? "商品总样本已达阈值，但当前平台暂无有效样本，展示排序使用 Oransim 原始 ROI"
-      : `总样本阈值 ${threshold} 条，当前仍处于冷启动，展示排序使用 Oransim 原始 ROI`;
+      ? "商品有效样本已满足要求；当前平台暂无有效样本，暂按初始预测排序"
+      : `至少需要 ${threshold} 条有效样本；目前样本不足，暂按初始预测排序`;
 
   return (
     <div className="space-y-6">
@@ -258,7 +258,7 @@ export default function StrategySimulationsPage() {
             策略仿真
           </h1>
           <p className="mt-1 text-sm leading-6 text-slate-500">
-            复用 Oransim 预测、发布回填和 ROI 学习权重，辅助内容发布前评审与后续展示排序
+            结合效果预测和发布后的实际表现，辅助发布前评审与内容排序
           </p>
         </div>
       </div>
@@ -359,12 +359,12 @@ export default function StrategySimulationsPage() {
                 <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
                   <p className="text-[11px] font-bold text-slate-400 uppercase">样本数</p>
                   <p className="text-2xl font-bold text-slate-800 mt-1 tabular-nums">{platformSampleCount}</p>
-                    <p className="text-xs text-slate-400 mt-1">平台样本 / 商品总样本 {totalSampleCount}，启用阈值 {threshold}</p>
+                    <p className="text-xs text-slate-400 mt-1">当前平台 {platformSampleCount} 条；商品累计 {totalSampleCount} 条；至少需要 {threshold} 条</p>
                 </div>
                 <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
                   <p className="text-[11px] font-bold text-slate-400 uppercase">平台权重</p>
                   <p className="text-2xl font-bold text-slate-800 mt-1 tabular-nums">{platformMultiplier.toFixed(3)}</p>
-                  <p className="text-xs text-slate-400 mt-1">{platformLearningActive ? "平台级学习已激活" : "使用 Oransim 原始 ROI"}</p>
+                  <p className="text-xs text-slate-400 mt-1">{platformLearningActive ? "平台级学习已激活" : "使用初始预测值"}</p>
                 </div>
                 <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
                   <p className="text-[11px] font-bold text-slate-400 uppercase">更新时间</p>
@@ -373,7 +373,7 @@ export default function StrategySimulationsPage() {
                 </div>
               </div>
               <div className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-xs leading-6 text-blue-800">
-                    商品级学习在有效 ROI 样本达到 {threshold} 条后才激活；平台级校准还要求当前平台有有效样本；{learningHint}
+                    累计 {threshold} 条有效投入产出记录后，将用于调整预测；按平台调整还需要该平台的有效记录。{learningHint}
               </div>
 
               <div className="bg-white rounded-xl border border-slate-200 shadow-sm">

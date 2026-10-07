@@ -15,7 +15,7 @@ export default function ProposalsPage() {
           <FileWarning className="w-4 h-4" />
           旧页面说明
         </div>
-        <h1 className="mt-2 text-2xl font-bold text-slate-900">方案管理已退场</h1>
+        <h1 className="mt-2 text-2xl font-bold text-slate-900">方案管理已停用</h1>
         <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-500">
           这个入口已不再作为日常工作页，内容创作与发布请回到内容工坊。
         </p>
@@ -30,7 +30,7 @@ export default function ProposalsPage() {
           当前账号无权查看此说明页。
         </div>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-3">
+        <div className="grid items-start gap-4 lg:grid-cols-3">
           <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
             <div className="flex items-start gap-3">
               <div className="rounded-xl bg-blue-50 p-2 text-blue-700">

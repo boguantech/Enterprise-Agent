@@ -190,6 +190,12 @@ export default function AssistantPage() {
     streamControllerRef.current?.abort();
     streamControllerRef.current = controller;
     const isCurrentGeneration = () => streamGenerationRef.current === generation;
+    let localIds = new Set<string>();
+    const removeLocalPair = () => {
+      if (streamGenerationRef.current !== generation) return;
+      streamLocalIdsRef.current = null;
+      setLocalMessages((current) => current.filter((item) => !localIds.has(item.id)));
+    };
 
     try {
       const thread = threadId ? activeThread : await createThread();
@@ -201,13 +207,8 @@ export default function AssistantPage() {
 
       const assistantLocalId = `stream-${Date.now()}`;
       const userLocalId = `user-${Date.now()}`;
-      const localIds = new Set([userLocalId, assistantLocalId]);
+      localIds = new Set([userLocalId, assistantLocalId]);
       streamLocalIdsRef.current = localIds;
-      const removeLocalPair = () => {
-        if (streamGenerationRef.current !== generation) return;
-        streamLocalIdsRef.current = null;
-        setLocalMessages((current) => current.filter((item) => !localIds.has(item.id)));
-      };
       setLocalMessages((current) => [
         ...current,
         { id: userLocalId, role: "user", content: text, created_at: nowIso() },
@@ -276,6 +277,7 @@ export default function AssistantPage() {
       if (error instanceof DOMException && error.name === "AbortError") return;
       setStreamError(getApiErrorMessage(error, "发送消息失败"));
       setSending(false);
+      removeLocalPair();
     } finally {
       if (!isCurrentGeneration()) return;
       if (controller.signal.aborted || streamControllerRef.current !== controller) return;

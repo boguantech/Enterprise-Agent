@@ -674,7 +674,7 @@ function HotspotStrip({
         className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left"
       >
         <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-bold text-slate-800">
-          <Sparkles className="h-4 w-4 shrink-0 text-amber-500" />
+          <Sparkles className="h-4 w-4 shrink-0 text-blue-600" />
           <span>{label}</span>
           <span className="text-xs font-semibold text-slate-400">{hint}</span>
         </span>
@@ -770,7 +770,7 @@ function StrategyContextCard({
       <StudioCard className="space-y-2.5 p-3">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">
-            <Sparkles className="h-4 w-4 shrink-0 text-rose-500" />
+            <Sparkles className="h-4 w-4 shrink-0 text-blue-600" />
             <div className="min-w-0">
               <h2 className="text-sm font-bold text-slate-800">创作上下文</h2>
               <p className="truncate text-[11px] font-semibold text-slate-500" title={localizeMixedLabel(offer?.name) || undefined}>{localizeMixedLabel(offer?.name) || "未知商品"}</p>
@@ -806,7 +806,7 @@ function StrategyContextCard({
   return (
     <StudioCard className="sticky top-4 space-y-4 p-5">
       <div className="flex items-center gap-2 border-b border-slate-100 pb-4">
-        <Sparkles className="h-4 w-4 text-rose-500" />
+        <Sparkles className="h-4 w-4 text-blue-600" />
         <h2 className="text-base font-bold text-slate-800">创作上下文</h2>
       </div>
       <div>
@@ -1141,8 +1141,8 @@ export function TopicStudioRealPage() {
   return (
     <StudioShell
       title="选题策略工作室"
-      description="基于商品资料和热点信息，推理出多渠道、多角度的爆款内容选题"
-      icon={<Sparkles className="h-6 w-6 text-amber-500" />}
+      description="基于商品资料和热点信息，生成面向多个渠道的内容选题"
+      icon={<Sparkles className="h-6 w-6 text-blue-600" />}
       selectedOfferId={base.selectedOfferId}
       onOfferChange={base.changeOffer}
       offers={base.offers}
@@ -1233,7 +1233,7 @@ export function TopicStudioRealPage() {
                 </StudioParameterBar>
 
                 <div className="flex flex-col gap-3 border-t border-slate-100 pt-4">
-                    <p className="text-sm font-semibold text-slate-400">系统将自动拉取商品卖点、场景与常见问题，无需人工粘贴繁杂背景</p>
+                    <p className="text-sm font-semibold text-slate-400">系统会结合商品卖点、使用场景和常见问题生成选题</p>
                   <button
                     type="button"
                     disabled={generating || !base.selectedOfferId}
@@ -1442,7 +1442,7 @@ function TextStudioRealPage({ mode }: { mode: StudioMode }) {
   const sourceApp = mode === "article" ? "content_studio" : "script_writer";
   const title = mode === "article" ? "图文创作工作室" : "脚本创作工作室";
   const description =
-    mode === "article" ? "依托商品知识和创作方向，一键生成适合多平台发布的结构化图文" : "为短视频和短剧平台生成卡点脚本，支持批量版本和效果预估";
+    mode === "article" ? "根据商品资料和创作方向，生成适合不同平台发布的图文" : "为短视频平台生成分镜脚本，支持多个版本和效果预估";
   const textTopicPlaceholder = useMemo(() => {
     const context = base.selectedOffer?.name?.trim() || "";
     const subject = mode === "article" ? "图文主题" : "脚本主题";
@@ -2112,7 +2112,7 @@ function TextStudioRealPage({ mode }: { mode: StudioMode }) {
             <div className="min-w-0 space-y-4">
               <StudioCard className="space-y-4 p-5">
                 <HotspotStrip
-                  label={mode === "article" ? "行业实时热点/背景输入" : "外部爆款脚本/热点引入"}
+                  label={mode === "article" ? "行业实时热点/背景输入" : "外部参考脚本/热点引入"}
                   hint={mode === "article" ? "可选，用于补充近期背景" : "可选，用于补充参考脚本"}
                   value={reference}
                   onChange={setReference}
@@ -2173,7 +2173,7 @@ function TextStudioRealPage({ mode }: { mode: StudioMode }) {
                 className="inline-flex w-full items-center justify-center gap-2 rounded-[18px] bg-blue-600 px-7 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/15 transition-all duration-200 hover:bg-blue-700 disabled:opacity-50 md:w-auto"
               >
                 {generating ? <Loader2 className="h-5 w-5 animate-spin" /> : <Sparkles className="h-5 w-5" />}
-                {generating ? (mode === "article" ? "正在撰写图文..." : "正在生成脚本版本...") : (mode === "article" ? "一键生成结构化图文" : "一键批量生成分镜脚本")}
+                {generating ? (mode === "article" ? "正在撰写图文..." : "正在生成脚本版本...") : (mode === "article" ? "生成图文" : "生成分镜脚本")}
               </button>
             </div>
             {error && <StateBox title="生成或操作失败" detail={error} tone="error" />}
@@ -3288,8 +3288,8 @@ export function ImageStudioRealPage() {
   return (
     <StudioShell
       title="图片创作工作室"
-      description="基于商品资料和视觉参考，快速绘制适配图文与社媒的原创配图"
-      icon={<ImageIcon className="h-6 w-6 text-pink-500" />}
+      description="根据商品资料和参考图，为图文和社交平台内容生成配图"
+      icon={<ImageIcon className="h-6 w-6 text-blue-600" />}
       selectedOfferId={base.selectedOfferId}
       onOfferChange={base.changeOffer}
       offers={base.offers}
@@ -3444,7 +3444,7 @@ export function ImageStudioRealPage() {
               className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-xs font-medium text-white shadow-sm transition-all duration-200 hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageIcon className="h-4 w-4" />}
-              {generating ? "正在绘制" : "一键绘制高保真原创配图"}
+              {generating ? "正在绘制" : "生成配图"}
             </button>
           </section>
 

@@ -357,7 +357,7 @@ export default function FinishedVideosPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">成品视频</h1>
           <p className="text-sm text-slate-500 mt-1 font-medium">
-            管理剪辑人员提审的成品成片，允许上传时或上传后进行弱关联脚本，支持一站式双重指派及保存。
+            管理提审的成品视频，可在上传时或上传后关联脚本，并指定剪辑人员和审核人。
           </p>
         </div>
 
@@ -798,7 +798,7 @@ export default function FinishedVideosPage() {
 
               <div>
                 <label htmlFor="video-associated-script" className="block text-sm font-medium text-slate-700 mb-1.5">
-                  关联脚本 (弱关联，可选择“无”)
+                  关联脚本（可选，可选择“无”）
                 </label>
                 <select
                   id="video-associated-script"

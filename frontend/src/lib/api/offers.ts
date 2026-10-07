@@ -216,12 +216,18 @@ export const offersApi = {
 
   inferPersistedKnowledge: (offerId: string, payload?: { language?: string; user_hint?: string }) =>
     contentApi
-      .post<KnowledgeInferenceReport>(`/api/v1/offers/${offerId}/infer-knowledge`, payload ?? {})
+      // Same LLM work as ``inferOfferKnowledge`` below, so it needs the same
+      // budget. The 15s client default aborted the request while the server was
+      // still generating, so the "AI 推断" button reported failure on runs that
+      // actually succeeded. Measured end-to-end latency for one 7-category run
+      // ranged from ~25s to ~172s on the same model, so the budget is set to the
+      // 300s ceiling nginx allows rather than to a typical run.
+      .post<KnowledgeInferenceReport>(`/api/v1/offers/${offerId}/infer-knowledge`, payload ?? {}, { timeout: 300000 })
       .then(unwrapData),
 
   inferOfferKnowledge: (payload: InferOfferKnowledgeRequest) =>
     contentApi
-      .post<InferOfferKnowledgeResponse>("/api/v1/ai/infer-offer-knowledge", payload, { timeout: 180000 })
+      .post<InferOfferKnowledgeResponse>("/api/v1/ai/infer-offer-knowledge", payload, { timeout: 300000 })
       .then(unwrapData),
 
   streamInferOfferKnowledge: (

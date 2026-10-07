@@ -8,6 +8,7 @@ import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Literal, TypeVar, cast
 from urllib.parse import quote
 
@@ -658,10 +659,25 @@ def require_real_mode_configuration() -> None:
             503,
         )
     worker_readiness = read_worker_runtime_readiness()
-    if (
-        worker_readiness.get("worker_ready") is not True
-        or not worker_runtime_identity_ready(worker_readiness)
-    ):
+    if settings.CONTENT_TASK_WORKER_READINESS_FILE and not settings.CONTENT_BROWSER_RUNTIME_ENABLED:
+        try:
+            worker_readiness = json.loads(
+                Path(settings.CONTENT_TASK_WORKER_READINESS_FILE).read_text(encoding="utf-8")
+            )
+        except (OSError, ValueError):
+            worker_readiness = {}
+        worker_ready = (
+            worker_readiness.get("worker_ready") is True
+            and str(worker_readiness.get("worker_id") or "").startswith("content-worker-lite")
+            and bool(worker_readiness.get("worker_instance_id"))
+            and 0 <= time.time() - float(worker_readiness.get("checked_at") or 0) <= 20
+        )
+    else:
+        worker_ready = (
+            worker_readiness.get("worker_ready") is True
+            and worker_runtime_identity_ready(worker_readiness)
+        )
+    if not worker_ready:
         raise DamContractError(
             "DAM_REAL_PREFLIGHT_FAILED",
             "A fresh independent Content worker is required for real integration",

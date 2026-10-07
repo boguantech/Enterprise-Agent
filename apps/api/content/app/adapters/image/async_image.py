@@ -28,6 +28,7 @@ def register() -> None:
             api_key=credentials.get("api_key", ""),
             base_url=credentials.get("base_url", ""),
             model=model or credentials.get("model") or settings.IMAGE_MODEL,
+            submit_path=credentials.get("submit_path") or settings.IMAGE_SUBMIT_PATH,
             task_path_template=credentials.get("task_path_template") or settings.IMAGE_TASK_PATH_TEMPLATE,
             reference_field=credentials.get("reference_field") or "image",
             max_polls=int(credentials.get("max_polls") or settings.IMAGE_MAX_POLLS),
@@ -39,6 +40,8 @@ def register() -> None:
 
     register_image_provider("async_image", build)
 
+
+_IMAGE_PAYLOAD_KEYS = ("b64_json", "base64", "image_base64", "url", "image_url")
 
 _SIZE_MAP = {
     "1:1": ("1024x1024", 1024, 1024),
@@ -62,6 +65,7 @@ class AsyncImageProvider:
         api_key: str,
         base_url: str,
         model: str = "",
+        submit_path: str = "/v1/images/generations",
         task_path_template: str = "/v1/tasks/{task_id}",
         reference_field: str = "image",
         max_polls: int = 30,
@@ -81,6 +85,7 @@ class AsyncImageProvider:
         self.api_key = api_key
         self.site_base_url = self._normalize_site_base(base_url)
         self.model = (model or "").strip()
+        self.submit_path = submit_path
         self.task_path_template = task_path_template
         self.reference_field = reference_field or "image"
         self.max_polls = max(1, int(max_polls))
@@ -94,12 +99,29 @@ class AsyncImageProvider:
 
     @staticmethod
     def _normalize_site_base(value: str) -> str:
-        base = value.strip().rstrip("/")
-        for suffix in ("/draw/v1", "/draw", "/v1"):
-            if base.endswith(suffix):
-                base = base[: -len(suffix)]
-                break
-        return base.rstrip("/")
+        """Trim the base to a scheme+host root, keeping any real path prefix.
+
+        This used to also strip a trailing ``/draw/v1`` and bare ``/v1``. That
+        silently rewrote the configured host for every vendor: an operator who
+        pointed ``IMAGE_BASE_URL`` at a gateway that genuinely lives under
+        ``/v1`` got their path deleted. Endpoint paths now come from
+        ``IMAGE_SUBMIT_PATH`` / ``IMAGE_TASK_PATH_TEMPLATE``, so the base is
+        taken as given and only normalised for joining.
+        """
+        return value.strip().rstrip("/")
+
+    def _endpoint(self, template: str) -> str:
+        """Join one configured path onto the configured base.
+
+        A leading ``/`` anchors at the host root (``https://host`` +
+        ``/v1/tasks/x``); anything else is relative to the base
+        (``https://host/v1`` + ``tasks/x``).
+        """
+        base = f"{self.site_base_url}/"
+        if template.startswith("/"):
+            parsed = urlparse(base)
+            return f"{parsed.scheme}://{parsed.netloc}{template}"
+        return urljoin(base, template)
 
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
@@ -152,7 +174,7 @@ class AsyncImageProvider:
         async with httpx.AsyncClient(timeout=timeout, transport=self.transport) as client:
             try:
                 response = await client.post(
-                    f"{self.site_base_url}/draw/v1/images/generations",
+                    self._endpoint(self.submit_path),
                     headers=self._headers(),
                     json=payload,
                 )
@@ -251,60 +273,79 @@ class AsyncImageProvider:
             raise AppError("IMAGE_PROVIDER_INVALID_RESULT", "图片服务返回了无效响应，请稍后重试。", 502)
         return payload
 
-    @staticmethod
-    def _nested(payload: dict[str, Any]) -> dict[str, Any]:
-        for key in ("data", "result", "output", "task"):
+    @classmethod
+    def _candidates(cls, payload: dict[str, Any], depth: int = 0) -> list[dict[str, Any]]:
+        """Every dict inside ``payload`` worth inspecting, wrappers before leaves.
+
+        Vendors disagree on where they put the task id, status and result:
+        ``{"task_id": …}``, ``{"data": {"task_id": …}}``,
+        ``{"data": [{"task_id": …}]}`` (a one-element list), or
+        ``{"data": {"result": {"images": [{"url": …}]}}}``. Rather than encode
+        one vendor's nesting, callers search this flat candidate list for the
+        key they need. ``depth`` bounds pathological/recursive payloads.
+        """
+        if depth > 4:
+            return []
+        found: list[dict[str, Any]] = []
+        for key in ("data", "result", "output", "task", "images", "results", "candidates"):
             value = payload.get(key)
-            if isinstance(value, dict):
-                return value
-        return payload
+            entries = value if isinstance(value, list) else [value]
+            for entry in entries:
+                if isinstance(entry, dict):
+                    found.extend(cls._candidates(entry, depth + 1))
+                    found.append(entry)
+        found.append(payload)
+        return found
 
     @classmethod
     def _task_id(cls, payload: dict[str, Any]) -> str | None:
-        nested = cls._nested(payload)
-        value = nested.get("task_id") or nested.get("id") or payload.get("task_id") or payload.get("id")
-        return str(value) if value else None
+        for item in cls._candidates(payload):
+            value = item.get("task_id") or item.get("id")
+            if value:
+                return str(value)
+        return None
 
     @classmethod
     def _status(cls, payload: dict[str, Any]) -> str:
-        nested = cls._nested(payload)
-        status = str(
-            nested.get("status")
-            or nested.get("state")
-            or payload.get("status")
-            or ""
-        ).lower()
-        if status:
-            return status
+        candidates = cls._candidates(payload)
+        for item in candidates:
+            status = str(item.get("status") or item.get("state") or "").lower()
+            if status:
+                return status
         # The official Images completion response is protocol-shaped and may
-        # omit a status field entirely, returning only ``created`` + ``data``.
-        # Infer completion only when a non-empty result collection exists;
-        # empty/unknown payloads still fail closed as invalid results.
-        for key in ("data", "images", "results", "output", "candidates"):
-            value = payload.get(key)
-            if isinstance(value, list) and value:
-                return "completed"
+        # omit a status field entirely, returning only ``created`` + a result
+        # collection. Infer completion only from entries that actually carry an
+        # image payload: a non-empty list alone is NOT completion — the async
+        # submit response is ``{"data": [{"status": "submitted"}]}``, and
+        # reading that as finished would skip the poll loop entirely.
+        for item in candidates:
+            for key in ("data", "images", "results", "output", "candidates"):
+                value = item.get(key)
+                entries = value if isinstance(value, list) else [value]
+                for entry in entries:
+                    if isinstance(entry, dict) and any(entry.get(k) for k in _IMAGE_PAYLOAD_KEYS):
+                        return "completed"
         return ""
 
     def _status_url(self, payload: dict[str, Any], task_id: str) -> str:
-        nested = self._nested(payload)
-        candidate = nested.get("status_url") or nested.get("task_url") or payload.get("status_url")
-        if isinstance(candidate, str) and candidate:
-            resolved = urljoin(f"{self.site_base_url}/", candidate)
-            if urlparse(resolved).netloc == urlparse(self.site_base_url).netloc:
-                return resolved
-        path = self.task_path_template.format(task_id=task_id)
-        return urljoin(f"{self.site_base_url}/", path.lstrip("/"))
+        for item in self._candidates(payload):
+            candidate = item.get("status_url") or item.get("task_url")
+            if isinstance(candidate, str) and candidate:
+                resolved = self._endpoint(candidate)
+                if urlparse(resolved).netloc == urlparse(self.site_base_url).netloc:
+                    return resolved
+        return self._endpoint(self.task_path_template.format(task_id=task_id))
 
     async def _result_bytes(self, client: httpx.AsyncClient, payload: dict[str, Any]) -> bytes:
-        nested = self._nested(payload)
         candidates: list[Any] = []
-        for value in (nested.get("data"), nested.get("images"), nested.get("results"), nested.get("output")):
-            if isinstance(value, list):
-                candidates.extend(value)
-            elif isinstance(value, dict):
-                candidates.append(value)
-        candidates.extend([nested, payload])
+        for item in self._candidates(payload):
+            for key in ("data", "images", "results", "output"):
+                value = item.get(key)
+                if isinstance(value, list):
+                    candidates.extend(value)
+                elif isinstance(value, dict):
+                    candidates.append(value)
+            candidates.append(item)
         for item in candidates:
             if not isinstance(item, dict):
                 continue
@@ -318,12 +359,17 @@ class AsyncImageProvider:
                     continue
                 if raw:
                     return raw
-            url = item.get("url") or item.get("image_url")
-            if isinstance(url, str) and url:
-                response = await client.get(url)
-                response.raise_for_status()
-                if response.content:
-                    return response.content
+            # ``url`` may be a bare string or a list of candidates — the async
+            # vendor returns ``{"images": [{"url": ["https://…"]}]}``.
+            for key in ("url", "image_url"):
+                value = item.get(key)
+                for candidate in (value if isinstance(value, list) else [value]):
+                    if not isinstance(candidate, str) or not candidate:
+                        continue
+                    response = await client.get(candidate)
+                    response.raise_for_status()
+                    if response.content:
+                        return response.content
         raise AppError(
             "IMAGE_PROVIDER_INVALID_RESULT",
             "图片任务已结束，但没有返回可用图片，可稍后重试。",

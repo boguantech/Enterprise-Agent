@@ -768,7 +768,7 @@ export default function DamPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">素材中台</h1>
           <p className="text-sm text-slate-500 mt-1 font-medium">
-            上传并归档原始拍摄照片和视频。首屏仅加载一级文件夹，支持大文件直传云端与脚本多对多 Tab 关联。
+            上传并归档原始拍摄的照片和视频，按文件夹整理，并可关联到脚本。
           </p>
         </div>
 
@@ -973,7 +973,7 @@ export default function DamPage() {
               className="flex flex-col sm:flex-row sm:items-center justify-between p-4 hover:bg-slate-50 transition-colors cursor-pointer gap-3"
             >
               <div className="flex items-center gap-3">
-                <div className="p-2 bg-amber-50 border border-amber-100 rounded-lg text-amber-500 shrink-0">
+                <div className="p-2 bg-blue-50 border border-blue-100 rounded-lg text-blue-600 shrink-0">
                   <FolderOpen className="w-5 h-5 fill-current" />
                 </div>
                 <div>
@@ -1153,7 +1153,7 @@ export default function DamPage() {
               {drawerTab === "scripts" && (
                 <div className="space-y-3">
                   <p className="text-xs text-slate-400 leading-normal">
-                    支持在详情中一键多对多绑定/解绑当前 Workspace 关联的已发布拍摄脚本。
+                    可在详情中绑定或解除与当前企业已发布拍摄脚本的关联。
                   </p>
                   <div className="space-y-2">
                     {availableScripts.length === 0 && (

@@ -674,7 +674,7 @@ export default function SettingsPage() {
   const validateConnection = async () => {
     if (!credForm.base_url || !credForm.model_name) {
       setValidateState("error");
-      setValidateError("API Endpoint 与模型代号不能为空");
+      setValidateError("接口地址与模型名称不能为空");
       return;
     }
     setValidateState("checking");
@@ -1127,10 +1127,10 @@ export default function SettingsPage() {
 
   const tabs = [
     ...(canManageCredentials ? [
-    { id: "credentials" as ActiveTab, name: "API 凭证", icon: Settings },
+    { id: "credentials" as ActiveTab, name: "服务凭证", icon: Settings },
     { id: "scenes" as ActiveTab, name: "单场景覆盖", icon: Brain },
     ] : []),
-    { id: "mcp" as ActiveTab, name: "MCP 接入", icon: KeyRound },
+    { id: "mcp" as ActiveTab, name: "工具接入", icon: KeyRound },
     { id: "prediction" as ActiveTab, name: "预测设置", icon: Brain },
     { id: "publishing" as ActiveTab, name: "发布配置", icon: Send },
     { id: "language" as ActiveTab, name: "本机界面语言", icon: Globe }
@@ -1146,7 +1146,7 @@ export default function SettingsPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">系统设置</h1>
           <p className="text-xs text-slate-400 mt-1">
-             统一维护当前工作空间 <strong>[{currentWorkspace?.name || "研发内容中心"}]</strong> 的 API 凭证与业务预测设置。
+             统一维护当前工作空间 <strong>[{currentWorkspace?.name || "研发内容中心"}]</strong> 的服务接入、预测和发布设置。
           </p>
         </div>
       </div>
@@ -1203,12 +1203,9 @@ export default function SettingsPage() {
             <div className="space-y-6">
               <div className="flex justify-between items-start">
                 <div>
-                  <h2 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                    <span>🗝️</span>
-                    <span>API 凭证管理 (API Credentials)</span>
-                  </h2>
+                  <h2 className="text-sm font-bold text-slate-800">服务凭证</h2>
                   <p className="text-[11px] text-slate-400 mt-1">
-                    挂载各大模型与图像多媒体服务商的 Endpoint 及秘钥凭证。
+                    配置模型和多媒体服务的接口地址与密钥。
                   </p>
                 </div>
                 <button
@@ -1222,7 +1219,7 @@ export default function SettingsPage() {
                   className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm transition flex items-center gap-1 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>添加 Provider</span>
+                  <span>添加服务商</span>
                 </button>
               </div>
 
@@ -1238,7 +1235,7 @@ export default function SettingsPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {credentials.length === 0 && (
                     <div className="col-span-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-8 text-center text-xs font-semibold text-slate-500">
-                      暂无后端 API 凭证，请添加 Provider。
+                      暂无服务凭证，请添加服务商。
                     </div>
                   )}
                   {credentials.map(c => (
@@ -1248,11 +1245,11 @@ export default function SettingsPage() {
                         c.is_active ? "border-blue-500 bg-blue-50/10" : "border-slate-200 bg-white"
                       }`}
                     >
-                      <div className="flex items-center gap-3.5">
+                      <div className="flex min-w-0 items-center gap-3.5">
                         <div className="w-9 h-9 rounded-lg bg-slate-100 flex items-center justify-center text-slate-500 shrink-0 shadow-inner">
                           {getServiceIcon(c.service_type)}
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="text-xs font-bold text-slate-800">{c.label}</span>
                             {getServiceBadge(c.service_type)}
@@ -1273,23 +1270,23 @@ export default function SettingsPage() {
                       </div>
 
                       {/* Controls dropdown/dots */}
-                      <div className="flex items-center gap-2">
+                      <div className="flex shrink-0 items-center gap-2">
                         <button
                           onClick={() => openCredentialEditor(c)}
-                          className="text-[10px] text-blue-600 hover:underline font-semibold cursor-pointer"
+                          className="whitespace-nowrap text-[10px] text-blue-600 hover:underline font-semibold cursor-pointer"
                         >
                           编辑
                         </button>
                         <button
                           onClick={() => deleteCredential(c.id)}
-                          className="text-[10px] text-red-500 hover:underline font-semibold cursor-pointer"
+                          className="whitespace-nowrap text-[10px] text-red-500 hover:underline font-semibold cursor-pointer"
                         >
                           删除
                         </button>
                         {!c.is_active && (
                           <button
                             onClick={() => activateCredential(c.id)}
-                            className="border border-slate-200 hover:bg-slate-50 text-slate-500 hover:text-slate-800 font-bold text-[9px] px-2 py-0.5 rounded cursor-pointer"
+                            className="whitespace-nowrap border border-slate-200 hover:bg-slate-50 text-slate-500 hover:text-slate-800 font-bold text-[9px] px-2 py-0.5 rounded cursor-pointer"
                           >
                             激活
                           </button>
@@ -1914,7 +1911,7 @@ export default function SettingsPage() {
               <section className="space-y-4 border-t border-slate-100 pt-5">
                 <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
                   <span className="w-5 h-5 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center text-xs font-bold shrink-0">4</span>
-                  <h3 className="text-xs font-bold text-slate-800">{editingChannelId ? "修改审批/通知渠道参数" : "部署挂载新审批/通知渠道"}</h3>
+                  <h3 className="text-xs font-bold text-slate-800">{editingChannelId ? "修改审批/通知渠道" : "添加审批/通知渠道"}</h3>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -2018,11 +2015,11 @@ export default function SettingsPage() {
                                     }}
                                     className="px-2 py-1 border border-slate-200 rounded text-[11px] bg-white outline-none"
                                   >
-                                    <option value="input">单行文本 (Input)</option>
-                                    <option value="textarea">多行文本 (Textarea)</option>
-                                    <option value="number">数字输入 (Number)</option>
-                                    <option value="select">下拉选项 (Select)</option>
-                                    <option value="date">日期选择 (Date)</option>
+                                    <option value="input">单行文本</option>
+                                    <option value="textarea">多行文本</option>
+                                    <option value="number">数字</option>
+                                    <option value="select">下拉选项</option>
+                                    <option value="date">日期</option>
                                   </select>
                                 </td>
                                 <td className="p-3 text-right">
@@ -2057,7 +2054,7 @@ export default function SettingsPage() {
                   </div>
                 ) : (
                   <div className="border-t border-slate-100 pt-4">
-                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">适配器 Webhook 调用地址 (Endpoint URL)</label>
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">回调地址</label>
                     <input
                       type="url"
                       placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send"
@@ -2100,8 +2097,7 @@ export default function SettingsPage() {
             <div className="space-y-6">
               <div>
                 <h2 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                  <span>🇨🇳 / 🇺🇸</span>
-                  <span>本机界面语言 (Language &amp; Region)</span>
+                  <span>本机界面语言</span>
                 </h2>
                 <p className="text-[11px] text-slate-400 mt-1">
                   仅本机偏好：选择结果只保存在当前浏览器，不写入账号，也不随账号同步到其他设备或其他浏览器。本页不提供账号级语言设置。
@@ -2151,7 +2147,7 @@ export default function SettingsPage() {
             {/* Header */}
             <div className="px-5 py-4 border-b flex items-center justify-between shrink-0 bg-slate-50">
               <h3 className="font-bold text-slate-800 text-sm">
-                {editingCredId ? "修改 API 凭证服务商" : "创建挂载 API 凭证服务商"}
+                {editingCredId ? "修改服务商" : "添加服务商"}
               </h3>
               <button
                 onClick={() => setShowCredModal(false)}
@@ -2206,7 +2202,7 @@ export default function SettingsPage() {
 
               {/* API Key */}
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 mb-1">授权密钥 (Secret API Key)</label>
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">授权密钥</label>
                 <div className="relative">
                   <input
                     type={showApiKey ? "text" : "password"}
@@ -2227,7 +2223,7 @@ export default function SettingsPage() {
 
               {/* Base URL */}
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 mb-1 font-mono">API Base URL (Endpoint)</label>
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">接口地址</label>
                 <input
                   type="text"
                   value={credForm.base_url}
@@ -2238,7 +2234,7 @@ export default function SettingsPage() {
 
               {/* Model Name & Get models */}
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 mb-1">模型代号 / 参数 (Model Name)</label>
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">模型名称</label>
                 <div className="flex gap-2">
                   {modelList.length > 0 ? (
                     <select

@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import os
 import socket
+import time
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import DateTime, cast, or_, select, update
@@ -284,9 +288,25 @@ async def task_worker_loop(
 ) -> None:
     worker_id = worker_id or f"{socket.gethostname()}:{uuid.uuid4()}"
     logger.info("Task worker started: %s", worker_id)
+    readiness_path = os.getenv("CONTENT_TASK_WORKER_READINESS_FILE", "").strip()
+    worker_instance_id = uuid.uuid4().hex
     next_periodic_enqueue_at = datetime.now(timezone.utc)
     next_browser_profile_reap_at = datetime.now(timezone.utc)
     while True:
+        if readiness_path:
+            readiness = Path(readiness_path)
+            readiness.parent.mkdir(parents=True, exist_ok=True)
+            staging = readiness.with_suffix(".tmp")
+            staging.write_text(
+                json.dumps({
+                    "checked_at": time.time(),
+                    "worker_ready": True,
+                    "worker_id": worker_id,
+                    "worker_instance_id": worker_instance_id,
+                }),
+                encoding="utf-8",
+            )
+            staging.replace(readiness)
         try:
             now = datetime.now(timezone.utc)
             if worker_id.startswith("content-worker-browser") and now >= next_browser_profile_reap_at:

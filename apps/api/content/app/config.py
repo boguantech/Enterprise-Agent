@@ -165,6 +165,12 @@ class Settings(BaseSettings):
     IMAGE_PROVIDER: str = ""
     IMAGE_API_KEY: str = ""
     IMAGE_BASE_URL: str = ""
+    # Endpoint paths are provider facts, not code facts. Both are joined onto
+    # IMAGE_BASE_URL: a leading "/" anchors at the host root, any other value
+    # is relative to the base — the same convention LLM_BASE_URL implies for
+    # its "/chat/completions". No vendor's path segment is baked into the
+    # adapter, so switching vendors stays configuration-only.
+    IMAGE_SUBMIT_PATH: str = "/v1/images/generations"
     IMAGE_TASK_PATH_TEMPLATE: str = "/v1/tasks/{task_id}"
     IMAGE_MAX_POLLS: int = 180
     IMAGE_POLL_INTERVAL_SECONDS: float = 2.0
@@ -201,6 +207,7 @@ class Settings(BaseSettings):
     DAM_NONCE_TTL_SECONDS: int = 600
     DAM_EVENT_RECEIPT_TTL_DAYS: int = 30
     DAM_CONTRACT_PROBE_VERIFIED: bool = False
+    CONTENT_TASK_WORKER_READINESS_FILE: str = ""
     DAM_PROXY_MAX_BYTES: int = 50 * 1024 * 1024
 
     # External publishing executor runtime. Real browser/profile execution is
@@ -242,6 +249,30 @@ class Settings(BaseSettings):
     LLM_API_KEY: str = ""
     LLM_BASE_URL: str = ""
     LLM_MODEL: str = ""
+    # Budget for one non-streaming LLM call, split into a per-attempt ceiling and
+    # an overall deadline. These were hardcoded (180s per attempt, 3 attempts),
+    # so a slow model could occupy 180*3+6 = 546s — far past the 300s that nginx
+    # and the Next.js rewrite proxy allow. The caller then got a 504 and, because
+    # a disconnected request cancels the handler, nothing was persisted either.
+    # ``LLM_TOTAL_BUDGET_SECONDS`` must stay under the proxy ceiling; each
+    # attempt's timeout is clamped to whatever is left of it, so a retry can
+    # still absorb a fast transient error without ever exceeding the budget.
+    LLM_REQUEST_TIMEOUT_SECONDS: float = 180.0
+    # 240s leaves ~60s under the 300s ceiling for the response (including an
+    # error response) to be serialised and returned. 280s was too close: a
+    # measured run hit the proxy ceiling at +300s and the caller got a 500.
+    LLM_TOTAL_BUDGET_SECONDS: float = 240.0
+    LLM_MAX_ATTEMPTS: int = 3
+    # Reasoning effort for models that think before answering. This is the
+    # dominant cost on such models, not the prompt: measured on the knowledge
+    # prompt, 72% of completion tokens were reasoning tokens, and the call took
+    # 183-272s. ``low`` cut it to 48s with every category still populated.
+    # The provider rejects attempts to disable thinking entirely
+    # ("该模型始终思考，不支持关闭思考；请使用 low、high 或 max"), so ``low`` is
+    # the supported floor. Empty string omits the field for models that reject
+    # it (non-reasoning models 400 on it), and the adapter falls back
+    # automatically when the parameter is refused.
+    LLM_REASONING_EFFORT: str = "low"
     # Private-env aliases used by the acceptance codexapis runtime.
     # They are accepted as input aliases only; the app stores the runtime
     # config as an OpenAI Chat-compatible LLM row after validation.

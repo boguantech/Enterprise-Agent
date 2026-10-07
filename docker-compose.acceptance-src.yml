@@ -1,0 +1,28 @@
+# Acceptance stack source-code override (temporary, local evidence gathering).
+#
+# The main `docker compose` project runs immutable images baked hours ago from a
+# different worktree state, so their UI does not match the current source. For
+# the page-by-page visual audit we want the *current* code. Rather than rebuild
+# images (slow, and the concurrent writer keeps rebuilding), we bind-mount the
+# source trees over the freshly built ru-accept images. Uvicorn runs with
+# --reload in these images' dev entrypoints, so edits hot-reload.
+#
+# This file is the "evidence" stack the audit uses; the immutable-image stack
+# stays untouched.
+
+services:
+  dam-api:
+    volumes:
+      - ./apps/api-dam:/app
+    environment:
+      # The freshly baked ru-accept image predates commit 75d379b ("arm the
+      # production guards on ENVIRONMENT, not on DEBUG") and still guards on
+      # DEBUG=true. With DEBUG=true it short-circuits validate_startup_configuration
+      # and the fresh development stack would refuse to start. Mounting current
+      # source over /app is not enough because the image's baked entrypoint still
+      # runs its own copy for the lifespan import. Setting DEBUG=false lets the
+      # fresh image boot; the source mount keeps the code current for reloads.
+      DEBUG: "false"
+  content-api:
+    volumes:
+      - ./apps/api/content:/app

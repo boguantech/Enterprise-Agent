@@ -191,7 +191,7 @@ test.beforeAll(async ({ browser }) => {
       "Page census must run through scripts/golden-acceptance.ps1 so credentials stay in the process environment.",
     );
   }
-  if (fs.existsSync(AUTH_STATE)) return;
+  if (fs.existsSync(AUTH_STATE) && process.env.CENSUS_SKIP_SIGNIN === "1") return;
 
   // One signin for the whole sweep: the signin limiter allows 5 per 60s per IP
   // and a per-route login would poison every later route with 429.

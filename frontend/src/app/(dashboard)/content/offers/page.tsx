@@ -574,7 +574,7 @@ function CreateWizardModal({
             <div className="space-y-4">
               {working === "infer" ? (
                 <div className="py-8 text-center">
-                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-100 to-blue-100">
+                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50">
                     <Sparkles className="h-7 w-7 animate-pulse text-blue-600" />
                   </div>
                   <p className="mt-3 text-sm font-medium text-slate-700">正在整理商品信息并生成知识建议</p>
@@ -656,7 +656,7 @@ function CreateWizardModal({
                 type="button"
                 onClick={runInfer}
                 disabled={working !== null || !name.trim() || !combinedDescription.trim()}
-                className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-violet-500 to-blue-600 px-5 py-2 text-sm font-medium text-white shadow-sm transition-all hover:from-violet-600 hover:to-blue-700 disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 disabled:opacity-50"
               >
                 {working === "infer" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
                 智能生成知识建议

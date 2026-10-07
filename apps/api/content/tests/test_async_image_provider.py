@@ -72,7 +72,7 @@ def test_all_image_flows_reuse_generated_asset_persistence() -> None:
     assert "generated_asset_id" in source
 
 
-def provider_for(status_payloads, *, max_polls=4, use_url=False):
+def provider_for(status_payloads, *, max_polls=4, use_url=False, submit_path=None, base_url="https://provider.test/v1"):
     statuses = list(status_payloads)
     requests = []
 
@@ -94,14 +94,18 @@ def provider_for(status_payloads, *, max_polls=4, use_url=False):
     async def no_sleep(_seconds: float) -> None:
         return None
 
+    kwargs = {}
+    if submit_path is not None:
+        kwargs["submit_path"] = submit_path
     provider = AsyncImageProvider(
         api_key="runtime-only-test-key",
-        base_url="https://provider.test/v1",
+        base_url=base_url,
         model="test-image-model",
         max_polls=max_polls,
         poll_interval_seconds=0,
         transport=httpx.MockTransport(handler),
         sleep=no_sleep,
+        **kwargs,
     )
     return provider, requests
 
@@ -113,7 +117,7 @@ async def test_submitted_and_running_states_poll_to_completed(non_terminal: str)
     result = await provider.generate_image(GenerateImageRequest(prompt="safe prompt"))
 
     submitted = json.loads(requests[0].content)
-    assert requests[0].url.path == "/draw/v1/images/generations"
+    assert requests[0].url.path == "/v1/images/generations"
     assert requests[1].url.path == "/v1/tasks/task-safe-1"
     assert submitted["async"] is True
     assert submitted["model"] == "test-image-model"
@@ -121,12 +125,133 @@ async def test_submitted_and_running_states_poll_to_completed(non_terminal: str)
     assert provider.last_task_id == "task-safe-1"
 
 
-def test_draw_base_url_is_normalized_to_site_root() -> None:
+@pytest.mark.asyncio
+async def test_submit_path_is_configurable_not_baked_in() -> None:
+    """A deployment whose vendor lives elsewhere must not need a code change."""
+    provider, requests = provider_for(
+        [{"status": "completed"}],
+        submit_path="/gateway/v2/render",
+        base_url="https://provider.test",
+    )
+    await provider.generate_image(GenerateImageRequest(prompt="safe prompt"))
+    assert requests[0].url.path == "/gateway/v2/render"
+
+
+def test_base_url_keeps_its_path_prefix() -> None:
+    """``_normalize_site_base`` no longer deletes a real ``/v1`` prefix."""
     provider = AsyncImageProvider(
         api_key="runtime-only-test-key",
-        base_url="https://provider.test/draw",
+        base_url="https://provider.test/v1",
     )
-    assert provider.site_base_url == "https://provider.test"
+    assert provider.site_base_url == "https://provider.test/v1"
+    assert provider._endpoint("/v1/tasks/x") == "https://provider.test/v1/tasks/x"
+    assert provider._endpoint("tasks/x") == "https://provider.test/v1/tasks/x"
+
+
+def test_default_config_supply_is_not_vendor_baked() -> None:
+    """The submit/task paths come from settings, so env alone retargets them."""
+    from app.config import settings
+
+    assert settings.IMAGE_SUBMIT_PATH == "/v1/images/generations"
+    assert settings.IMAGE_TASK_PATH_TEMPLATE == "/v1/tasks/{task_id}"
+
+
+@pytest.mark.asyncio
+async def test_async_submit_response_with_data_list_is_not_read_as_completed() -> None:
+    """The real async vendor answers ``{"code":200,"data":[{"status":"submitted",…}]}``.
+
+    A non-empty ``data`` list must not short-circuit the poll loop: doing so
+    reported completion immediately and then failed to find any image.
+    """
+    polls = {"count": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(
+                200,
+                json={"code": 200, "data": [{"status": "submitted", "task_id": "task-list-1"}]},
+            )
+        if request.url.path == "/result.png":
+            return httpx.Response(200, content=PNG, headers={"content-type": "image/png"})
+        polls["count"] += 1
+        if polls["count"] == 1:
+            return httpx.Response(
+                200,
+                json={"code": 200, "data": [{"id": "task-list-1", "status": "submitted", "progress": 0}]},
+            )
+        return httpx.Response(
+            200,
+            json={
+                "code": 200,
+                "data": [
+                    {
+                        "id": "task-list-1",
+                        "status": "completed",
+                        "progress": 100,
+                        "result": {"images": [{"url": ["https://provider.test/result.png"]}]},
+                    }
+                ],
+            },
+        )
+
+    async def no_sleep(_seconds: float) -> None:
+        return None
+
+    provider = AsyncImageProvider(
+        api_key="runtime-only-test-key",
+        base_url="https://provider.test",
+        model="test-image-model",
+        max_polls=5,
+        poll_interval_seconds=0,
+        transport=httpx.MockTransport(handler),
+        sleep=no_sleep,
+    )
+    result = await provider.generate_image(GenerateImageRequest(prompt="safe prompt"))
+
+    assert polls["count"] == 2
+    assert provider.last_task_id == "task-list-1"
+    assert result.image_bytes == PNG
+
+
+@pytest.mark.asyncio
+async def test_nested_result_images_url_list_is_unwrapped() -> None:
+    """Completion shape: ``data[0].result.images[0].url`` is a LIST of URLs."""
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(
+                200, json={"code": 200, "data": [{"status": "submitted", "task_id": "task-nested-1"}]}
+            )
+        if request.url.path == "/result.png":
+            return httpx.Response(200, content=PNG, headers={"content-type": "image/png"})
+        return httpx.Response(
+            200,
+            json={
+                "code": 200,
+                "data": [
+                    {
+                        "id": "task-nested-1",
+                        "status": "completed",
+                        "actual_time": 36,
+                        "result": {"images": [{"url": ["https://provider.test/result.png"]}]},
+                    }
+                ],
+            },
+        )
+
+    async def no_sleep(_seconds: float) -> None:
+        return None
+
+    provider = AsyncImageProvider(
+        api_key="runtime-only-test-key",
+        base_url="https://provider.test",
+        model="test-image-model",
+        max_polls=3,
+        poll_interval_seconds=0,
+        transport=httpx.MockTransport(handler),
+        sleep=no_sleep,
+    )
+    result = await provider.generate_image(GenerateImageRequest(prompt="safe prompt"))
+    assert result.image_bytes == PNG
 
 
 @pytest.mark.asyncio

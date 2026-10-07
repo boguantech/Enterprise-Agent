@@ -14,6 +14,7 @@ import {
   type WorkspaceKOLRelationResponse,
 } from "@/lib/api/kols";
 import { getApiErrorMessage } from "@/lib/api/http";
+import { contentPlatformLabel } from "@/lib/content-labels";
 
 type TabKey = "profiles" | "relations";
 type ActiveFilter = "active" | "inactive" | "all";
@@ -302,7 +303,7 @@ export default function KolsPage() {
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+      <div className="grid items-start gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
         <aside className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between">
             <div>
@@ -378,15 +379,15 @@ export default function KolsPage() {
           {tab === "profiles" ? (
             <>
               <DataPanel loading={profilesLoading} error={profilesError} empty={!profiles.length} emptyText="暂无符合条件的达人档案">
-                <table className="w-full min-w-[760px] text-left text-sm">
+                <table className="w-full min-w-[920px] text-left text-sm">
                   <thead className="bg-slate-50 text-xs text-slate-500">
                     <tr>
                       <th className="px-4 py-3">达人</th>
-                      <th className="px-4 py-3">平台 / 领域</th>
-                      <th className="px-4 py-3">粉丝 / 平均播放</th>
-                      <th className="px-4 py-3">达人互动率</th>
-                      <th className="px-4 py-3">状态</th>
-                      <th className="px-4 py-3 text-right">操作</th>
+                      <th className="px-4 py-3 whitespace-nowrap">平台 / 领域</th>
+                      <th className="px-4 py-3 whitespace-nowrap">粉丝 / 平均播放</th>
+                      <th className="px-4 py-3 whitespace-nowrap">互动率</th>
+                      <th className="px-4 py-3 whitespace-nowrap">状态</th>
+                      <th className="px-4 py-3 text-right whitespace-nowrap">操作</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -396,11 +397,11 @@ export default function KolsPage() {
                           <div className="font-semibold text-slate-900">{profile.display_name}</div>
                           <div className="text-xs text-slate-500">{profile.handle}</div>
                         </td>
-                        <td className="px-4 py-3 text-slate-600">{profile.platform} / {profile.niche}</td>
-                        <td className="px-4 py-3 text-slate-600">{formatNumber(profile.follower_count)} / {formatNumber(profile.avg_views)}</td>
-                        <td className="px-4 py-3 text-slate-600">{profile.engagement_rate ?? "-"}</td>
-                        <td className="px-4 py-3">
-                          <span className={`rounded px-2 py-1 text-xs font-semibold ${profile.is_active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>
+                        <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{contentPlatformLabel(profile.platform)} / {profile.niche}</td>
+                        <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{formatNumber(profile.follower_count)} / {formatNumber(profile.avg_views)}</td>
+                        <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{profile.engagement_rate ?? "-"}</td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <span className={`inline-block whitespace-nowrap rounded px-2 py-1 text-xs font-semibold ${profile.is_active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>
                             {profile.is_active ? "启用" : "停用"}
                           </span>
                         </td>
@@ -435,7 +436,7 @@ export default function KolsPage() {
                         <tr key={relation.id} className="hover:bg-slate-50/60">
                           <td className="px-4 py-3">
                             <div className="font-semibold text-slate-900">{profile?.display_name ?? relation.kol_profile_id}</div>
-                            <div className="text-xs text-slate-500">{profile ? `${profile.platform} / ${profile.niche}` : "档案信息待刷新"}</div>
+                            <div className="text-xs text-slate-500">{profile ? `${contentPlatformLabel(profile.platform)} / ${profile.niche}` : "档案信息待刷新"}</div>
                           </td>
                           <td className="px-4 py-3 text-slate-600">{statusLabel(relation.status)}</td>
                           <td className="px-4 py-3 text-slate-600">{relation.is_preferred ? "是" : "否"}</td>

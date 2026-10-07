@@ -687,7 +687,21 @@ class OpenAICompatibleAdapter(AIAdapter):
         import httpx
 
         timeout = httpx.Timeout(timeout=180.0, connect=30.0)
-        self.client = AsyncOpenAI(api_key=api_key, base_url=base_url, default_headers=extra_headers or {}, timeout=timeout)
+        # ``max_retries=0`` is load-bearing. The SDK retries timeouts itself
+        # (default 2 extra attempts), so leaving it on made ONE ``_chat`` attempt
+        # able to run 180s x 3 = 540s — the per-attempt timeout is a ceiling per
+        # HTTP try, not per call. Two retry layers also meant the bounded loop in
+        # ``_chat`` could never take effect, and the request blew past the 300s
+        # proxy ceiling: measured 10:44:21 start, 10:47:21 retry 1, 10:50:21
+        # retry 2, with nginx returning 500 at exactly +300s. Retrying is now
+        # owned solely by ``_chat``, which clamps each attempt to its deadline.
+        self.client = AsyncOpenAI(
+            api_key=api_key,
+            base_url=base_url,
+            default_headers=extra_headers or {},
+            timeout=timeout,
+            max_retries=0,
+        )
         self.model = model
         self.provider = provider or "unknown"
         self.config_id = config_id
@@ -737,8 +751,20 @@ class OpenAICompatibleAdapter(AIAdapter):
 
     async def _chat(self, system_prompt: str, user_prompt: str, temperature: float = 0.8, max_tokens: int = 16384) -> str:
         import asyncio
+        from app.config import settings
+
         last_err = None
-        for attempt in range(3):
+        loop = asyncio.get_running_loop()
+        # Bound the WHOLE call, not just each attempt. A per-attempt timeout of
+        # 180s with 3 attempts allowed 546s total, so a slow model overran every
+        # proxy ceiling and the caller saw a 504 with no result. Each attempt's
+        # timeout is clamped to the remaining budget, which keeps a retry useful
+        # for a fast transient error while guaranteeing the call returns in time.
+        deadline = loop.time() + settings.LLM_TOTAL_BUDGET_SECONDS
+        for attempt in range(settings.LLM_MAX_ATTEMPTS):
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                break
             try:
                 kwargs = {
                     "model": self.model,
@@ -754,12 +780,38 @@ class OpenAICompatibleAdapter(AIAdapter):
                 # it on subsequent calls.
                 if not getattr(self, "_skip_temperature", False):
                     kwargs["temperature"] = temperature
-                response = await self.client.chat.completions.create(**kwargs)
+                # Reasoning-effort control. On a thinking model the reasoning
+                # tokens dominate both latency and cost — measured 72% of
+                # completion tokens and 183-272s for one knowledge prompt, versus
+                # 48s at ``low`` with every category still populated. Omitted
+                # when unset so non-reasoning models are unaffected.
+                effort = (settings.LLM_REASONING_EFFORT or "").strip()
+                if effort and not getattr(self, "_skip_reasoning_effort", False):
+                    kwargs["reasoning_effort"] = effort
+                response = await self.client.chat.completions.create(
+                    timeout=min(settings.LLM_REQUEST_TIMEOUT_SECONDS, remaining), **kwargs
+                )
                 return response.choices[0].message.content or ""
             except Exception as e:
                 last_err = e
                 status = getattr(e, "status_code", None) or getattr(e, "status", 0)
                 msg = str(e).lower()
+                # Some models reject the reasoning-effort field outright ("该模型
+                # 始终思考，不支持关闭思考" / unknown parameter). Drop it once and
+                # retry rather than failing a call the model would otherwise serve
+                # without the hint.
+                if (
+                    status == 400
+                    and "reasoning_effort" in msg
+                    and not getattr(self, "_skip_reasoning_effort", False)
+                    and (settings.LLM_REASONING_EFFORT or "").strip()
+                ):
+                    logger.warning(
+                        "LLM model %s rejected reasoning_effort=%s — retrying without it (memoized on adapter).",
+                        self.model, settings.LLM_REASONING_EFFORT,
+                    )
+                    self._skip_reasoning_effort = True
+                    continue
                 # Compatibility fallback: strip temperature on the "deprecated
                 # for this model" 400 and retry immediately (not counted as
                 # a failed attempt).
@@ -773,8 +825,12 @@ class OpenAICompatibleAdapter(AIAdapter):
                 # Only retry on transient errors (network, 429, 5xx)
                 if status and 400 <= status < 500 and status != 429:
                     raise
-                if attempt < 2:
+                if attempt + 1 < settings.LLM_MAX_ATTEMPTS:
                     wait = (attempt + 1) * 2  # 2s, 4s
+                    if deadline - loop.time() <= wait:
+                        # No budget left for another attempt; fail now rather
+                        # than start one the proxy will cut off.
+                        break
                     logger.warning("LLM call failed (attempt %d/3), retrying in %ds: %s", attempt + 1, wait, e)
                     await asyncio.sleep(wait)
         raise last_err  # type: ignore[misc]

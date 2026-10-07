@@ -169,13 +169,16 @@ export const imageGenerationApi = {
     contentApi.post<ImageJobResponse>("/api/v1/image-jobs", payload).then(unwrapData),
 
   createBrief: (payload: BriefJobCreate) =>
-    contentApi.post<ImageJobResponse>("/api/v1/image-jobs/brief", payload).then(unwrapData),
+    // The brief flow submits to the provider and waits for the image in the
+    // same request (measured ~50s against the async image vendor), so the 15s
+    // client default aborted jobs the server was still completing.
+    contentApi.post<ImageJobResponse>("/api/v1/image-jobs/brief", payload, { timeout: 300000 }).then(unwrapData),
 
   delete: (jobId: string) =>
     contentApi.delete(`/api/v1/image-jobs/${jobId}`).then(unwrapData),
 
   refine: (jobId: string, payload: RefineJobCreate) =>
-    contentApi.post<ImageJobResponse>(`/api/v1/image-jobs/${jobId}/refine`, payload).then(unwrapData),
+    contentApi.post<ImageJobResponse>(`/api/v1/image-jobs/${jobId}/refine`, payload, { timeout: 300000 }).then(unwrapData),
 
   lineage: (jobId: string) =>
     contentApi.get<ImageJobResponse[]>(`/api/v1/image-jobs/${jobId}/lineage`).then(unwrapData),

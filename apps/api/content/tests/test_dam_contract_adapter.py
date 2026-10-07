@@ -694,6 +694,50 @@ async def test_receipt_rejects_nonce_replay_and_replays_event_response_safely(ca
         await engine.dispose()
 
 
+def test_real_preflight_accepts_fresh_non_browser_task_worker(monkeypatch, tmp_path) -> None:
+    readiness_file = tmp_path / ".content-worker-readiness.json"
+    _configure_complete_real_preflight(monkeypatch, readiness_file)
+    monkeypatch.setattr(settings, "CONTENT_BROWSER_RUNTIME_ENABLED", False)
+    monkeypatch.setattr(settings, "CONTENT_TASK_WORKER_READINESS_FILE", str(readiness_file))
+    readiness_file.write_text(
+        json.dumps({
+            "checked_at": time.time(),
+            "worker_ready": True,
+            "worker_id": "content-worker-lite",
+            "worker_instance_id": "worker-instance-1",
+        }),
+        encoding="utf-8",
+    )
+    assert require_real_mode_configuration() is None
+
+    readiness_file.write_text(
+        json.dumps({
+            "checked_at": time.time() - 60,
+            "worker_ready": True,
+            "worker_id": "content-worker-lite",
+            "worker_instance_id": "worker-instance-1",
+        }),
+        encoding="utf-8",
+    )
+    with pytest.raises(DamContractError) as stale:
+        require_real_mode_configuration()
+    assert stale.value.code == "DAM_REAL_PREFLIGHT_FAILED"
+
+    monkeypatch.setattr(settings, "CONTENT_BROWSER_RUNTIME_ENABLED", True)
+    readiness_file.write_text(
+        json.dumps({
+            "checked_at": time.time(),
+            "worker_ready": True,
+            "worker_id": "content-worker-lite",
+            "worker_instance_id": "worker-instance-1",
+        }),
+        encoding="utf-8",
+    )
+    with pytest.raises(DamContractError) as browser:
+        require_real_mode_configuration()
+    assert browser.value.code == "DAM_REAL_PREFLIGHT_FAILED"
+
+
 def test_compat_is_default_and_real_preflight_fails_closed(monkeypatch) -> None:
     monkeypatch.setattr(settings, "DAM_INTEGRATION_MODE", "compat")
     with pytest.raises(DamContractError) as compat:

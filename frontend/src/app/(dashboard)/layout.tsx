@@ -476,7 +476,7 @@ export default function DashboardLayout({
   }
 
   const contentGroup: SidebarGroup = {
-    label: "Content 内容生产域",
+    label: "内容生产域",
     items: [
       {
         name: "企业资产",
@@ -518,7 +518,7 @@ export default function DashboardLayout({
       items: [
         { name: "素材中台", href: "/dam", icon: FolderOpen },
         { name: "分镜脚本", href: "/dam/scripts", icon: FileText },
-        { name: "成片库", href: "/dam/videos", icon: Video },
+        { name: "成品视频", href: "/dam/videos", icon: Video },
         { name: "质量管理", href: "/dam/audits", icon: FileCheck },
       ],
     }] : []),
@@ -782,7 +782,7 @@ export default function DashboardLayout({
                     if (pathname.includes("/scripts")) {
                       items.push({ name: "分镜脚本", href: "/dam/scripts" });
                     } else if (pathname.includes("/videos")) {
-                      items.push({ name: "成片库", href: "/dam/videos" });
+                      items.push({ name: "成品视频", href: "/dam/videos" });
                     } else if (pathname.includes("/audits")) {
                       items.push({ name: "质量管理", href: "/dam/audits" });
                     }

@@ -199,7 +199,7 @@ export const creationsApi = {
 
   regenerateBrollPlan: (creationId: string, payload: { constraint?: string | null } = {}) =>
     contentApi
-      .post<RegenerateBrollPlanResponse>(`/api/v1/creations/${creationId}/regenerate-broll-plan`, payload, { timeout: 180000 })
+      .post<RegenerateBrollPlanResponse>(`/api/v1/creations/${creationId}/regenerate-broll-plan`, payload, { timeout: 300000 })
       .then(unwrapData),
 
   brollSuggestions: (creationId: string, params?: { aspect?: string }) =>
