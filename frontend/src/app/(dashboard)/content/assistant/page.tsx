@@ -14,6 +14,7 @@ import {
 import { authApi } from "@/lib/api/auth";
 import { useGeneralStore } from "@/lib/store";
 import { getApiErrorMessage, toUserFacingErrorMessage } from "@/lib/api/http";
+import { MarkdownMessage } from "./_components/markdown-message";
 import { appendThinkingText, StreamThinkingPanel } from "../_components/stream-thinking-panel";
 
 type MemoryFilter = AssistantMemoryStatus | "all";
@@ -544,7 +545,11 @@ export default function AssistantPage() {
                         className="mb-2 bg-white/70"
                       />
                     ) : null}
-                    <div className="whitespace-pre-wrap">{item.content || (streaming && item.role === "assistant" ? "正在生成..." : "")}</div>
+                    {item.role === "assistant" ? (
+                      <MarkdownMessage content={item.content || (streaming ? "正在生成..." : "")} />
+                    ) : (
+                      <div className="whitespace-pre-wrap">{item.content}</div>
+                    )}
                     {item.role === "assistant" && pendingActions(item).length ? (
                       <div className="mt-3 space-y-2 border-t border-slate-200 pt-3">
                         {pendingActions(item).map((action) => (
