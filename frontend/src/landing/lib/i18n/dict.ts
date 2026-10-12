@@ -25,7 +25,7 @@ export const DEFAULT_LOCALE: Locale = "zh";
 
 const zh = {
   /* ── 品牌 / 导航 ── */
-  brand: "钱思 AI",
+  brand: "钱言 AI",
   brandTag: "您的 AI 营销平台",
   navIdea: "理念",
   navProduct: "产品",

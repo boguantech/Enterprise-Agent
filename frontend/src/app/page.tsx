@@ -42,7 +42,7 @@ import "@/landing/landing.css";
 export const metadata: Metadata = {
   // absolute 绕开根 layout 的 template "%s | 钱言AI"：这是对外品牌页，
   // 标签栏是品牌资产本身，不加内部导航后缀。
-  title: { absolute: "钱思 AI | 您的 AI 营销平台" },
+  title: { absolute: "钱言 AI | 您的 AI 营销平台" },
   description:
     "将您的营销策略、数据资产与多模态内容生产无缝接驳，驱动从策略生成到全渠道交付的闭环业务。",
 };
