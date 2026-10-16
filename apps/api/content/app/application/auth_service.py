@@ -14,13 +14,19 @@ from app.application.domain_grant_service import get_domain_grant, upsert_domain
 logger = logging.getLogger(__name__)
 
 
-async def _sync_user_to_dam(
+async def sync_user_dam_access(
     db: AsyncSession, user: User, *, dam_role: str | None = None, dam_access: bool = True
 ) -> None:
     """Project the identity into the DAM schema when the workspace sells DAM.
 
     Content owns the projection, so it is written synchronously here rather than
     through the DAM IAM write route (which answers 409) or an offline ETL.
+
+    Both account creation and every later Content-side authority change route
+    through this one function.  Re-enabling DAM must never require the offline
+    binding import, so an authority change re-projects the identity here instead
+    of leaving ``dam_binding_enabled`` false until an operator replays a
+    manifest.
 
     ``dam_access=False`` is the ``access='content'`` boundary: the identity holds
     a Content role but was never granted the DAM domain, so it must produce no
@@ -77,7 +83,7 @@ async def create_admin(db: AsyncSession, email: str, password: str) -> User:
     await upsert_domain_grant(
         db, workspace_id=workspace.id, domain="content", enabled=True, actor_id=user.id
     )
-    await _sync_user_to_dam(db, user)
+    await sync_user_dam_access(db, user)
     await db.commit()
     await db.refresh(user)
     return user
@@ -112,7 +118,7 @@ async def create_managed_account(
     )
     db.add(user)
     await db.flush()
-    await _sync_user_to_dam(db, user, dam_role=dam_role, dam_access=dam_access)
+    await sync_user_dam_access(db, user, dam_role=dam_role, dam_access=dam_access)
     await db.commit()
     await db.refresh(user)
     return user

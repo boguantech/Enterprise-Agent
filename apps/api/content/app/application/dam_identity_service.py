@@ -391,8 +391,11 @@ dam_binding_resolver = DamBindingResolver()
 def revoke_local_dam_binding(owner: User | Workspace) -> bool:
     """Fail closed when Content IAM authority changes.
 
-    Re-enabling requires the existing audited binding ETL to verify the
-    projection again; management routes never write DAM IAM over HTTP.
+    This is only the fail-closed default: callers that keep the identity
+    DAM-eligible re-project it synchronously right afterwards
+    (``auth_service.sync_user_dam_access``), so re-enabling never requires the
+    audited binding import to be replayed.  Management routes still never write
+    DAM IAM over HTTP.
     """
     if not owner.dam_binding_enabled and owner.dam_binding_verified_at is None:
         return False

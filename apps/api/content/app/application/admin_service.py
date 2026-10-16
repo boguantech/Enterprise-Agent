@@ -7,7 +7,11 @@ import uuid
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.application.auth_service import create_managed_account, update_password
+from app.application.auth_service import (
+    create_managed_account,
+    sync_user_dam_access,
+    update_password,
+)
 from app.application.dam_identity_service import revoke_local_dam_binding
 from app.application.dam_projection_service import dam_schema_present, remove_dam_projection
 from app.application.domain_grant_service import upsert_domain_grant
@@ -412,6 +416,12 @@ async def update_account(db: AsyncSession, account_id: uuid.UUID, data: AccountU
         field in payload
         for field in ("workspace_id", "is_active", "content_role")
     )
+    # Read the DAM role the projection already holds before the change, so a
+    # ``content_role='none'`` (pure-DAM) account keeps the concrete role it was
+    # created with: that role is not derivable from the Content role.
+    previous_dam_role = None
+    if authority_changed and user.dam_actor_id is not None:
+        previous_dam_role = (await _dam_roles_by_actor(db, [user])).get(user.dam_actor_id)
     if "workspace_id" in payload and payload["workspace_id"]:
         workspace_id = uuid.UUID(payload["workspace_id"])
         workspace = await db.get(Workspace, workspace_id)
@@ -428,7 +438,13 @@ async def update_account(db: AsyncSession, account_id: uuid.UUID, data: AccountU
         user.content_role = payload["content_role"]
         user.is_admin = user.content_role in {"super_admin", "workspace_admin"}
     if authority_changed:
+        # Content is the IAM authority, so an authority change re-writes the DAM
+        # projection synchronously.  Revoking first keeps the fail-closed default
+        # for a Workspace that does not sell DAM; the projection then puts the
+        # binding back, which is what makes 素材资产域 reachable again without an
+        # offline binding import.
         revoke_local_dam_binding(user)
+        await sync_user_dam_access(db, user, dam_role=previous_dam_role)
     await db.commit()
     await db.refresh(user)
     dam_roles = await _dam_roles_by_actor(db, [user])

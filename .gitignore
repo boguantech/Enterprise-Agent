@@ -53,6 +53,9 @@
 !/apps/api/content/tests/test_dam_content_contract_fixture.py
 !/apps/api/content/tests/test_dam_contract_adapter.py
 !/apps/api/content/tests/test_dam_data_foundation.py
+# Domain-scoped access contract: the role mapping, the fail-closed domain gates,
+# and the rule that an authority change re-projects the identity into DAM.
+!/apps/api/content/tests/test_domain_scoped_access.py
 !/apps/api/content/tests/test_dam_finished_video_integration.py
 !/apps/api/content/tests/test_dam_identity_bindings.py
 !/apps/api/content/tests/test_dam_media_integration.py
