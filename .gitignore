@@ -279,3 +279,10 @@ docs/playbook/钱言AI传媒平台-产品能力手册.md
 /.review-base/
 /.commandcode/
 /.worktrees/
+
+# The acceptance manual is regenerable (screenshots, generated guides, one-off
+# probe scripts) except the coverage data and summary that
+# docs/playbook/browser-click-acceptance.md links to.
+/docs/product-manual/*
+!/docs/product-manual/coverage.json
+!/docs/product-manual/COVERAGE.md
