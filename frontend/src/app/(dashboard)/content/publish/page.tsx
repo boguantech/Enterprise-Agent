@@ -371,6 +371,7 @@ function metricUnitLabel(field: PlatformMetricCatalogField) {
 export default function ContentPublishPage() {
   const searchParams = useSearchParams();
   const queryContentId = searchParams.get("content_id");
+  const queryPublishingJobId = searchParams.get("publishing_job_id");
   const queryPlatform = searchParams.get("default_platform");
   const [tab, setTab] = useState<PublishTab>("available");
   const [search, setSearch] = useState("");
@@ -670,12 +671,12 @@ export default function ContentPublishPage() {
   }, [activeAccounts, creationById, queryPlatform]);
 
   useEffect(() => {
-    if (!queryContentId || jobsLoading || availableJobs.length === 0 || selectedJob) return;
-    const match = availableJobs.find((job) => job.creation_id === queryContentId);
+    if ((!queryContentId && !queryPublishingJobId) || jobsLoading || availableJobs.length === 0 || selectedJob) return;
+    const match = availableJobs.find((job) => queryPublishingJobId ? job.id === queryPublishingJobId : job.creation_id === queryContentId);
     if (!match) return;
     const timer = window.setTimeout(() => openConfig(match), 0);
     return () => window.clearTimeout(timer);
-  }, [availableJobs, jobsLoading, openConfig, queryContentId, selectedJob]);
+  }, [availableJobs, jobsLoading, openConfig, queryContentId, queryPublishingJobId, selectedJob]);
 
   useEffect(() => {
     if (!accountsError && !capabilitiesError) return;
