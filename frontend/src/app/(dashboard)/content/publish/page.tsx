@@ -22,6 +22,7 @@ import { authApi } from "@/lib/api/auth";
 import { useGeneralStore } from "@/lib/store";
 import { assetsApi } from "@/lib/api/assets";
 import { creationsApi, type CreationResponse } from "@/lib/api/creations";
+import { damService } from "@/lib/api/dam";
 import { getApiErrorMessage } from "@/lib/api/http";
 import { contentPerformanceSourceLabel, contentPlatformLabel, contentTypeLabel, isScriptContentType, metricFieldLabel, platformMetricLabel } from "@/lib/content-labels";
 import {
@@ -437,6 +438,15 @@ export default function ContentPublishPage() {
   const finishedVideos = useMemo(
     () => finishedVideosPage?.data ?? [],
     [finishedVideosPage?.data],
+  );
+  const selectedFinishedVideo = finishedVideos.find((video) => video.id === selectedFinishedVideoId) ?? null;
+  const { data: selectedFinishedVideoScript, error: selectedFinishedVideoScriptError } = useSWR(
+    workspaceId && selectedFinishedVideo ? ["publish-finished-video-script", workspaceId, selectedFinishedVideo.source_script_submission_id] : null,
+    async () => {
+      const page = await damService.getApprovedScripts(workspaceId as string);
+      return page.data.find((script) => script.publishing_job_id === selectedFinishedVideo?.source_script_submission_id || script.id === selectedFinishedVideo?.source_script_submission_id) ?? null;
+    },
+    { revalidateOnFocus: false },
   );
 
   const {
@@ -1180,6 +1190,30 @@ export default function ContentPublishPage() {
                   </button>
                 );
               })}
+            </div>
+          )}
+
+          {selectedFinishedVideo && (
+            <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="truncate text-sm font-semibold text-slate-900">{selectedFinishedVideo.original_filename || selectedFinishedVideo.title}</h3>
+                  <p className="mt-1 text-xs text-slate-500">脚本：{selectedFinishedVideoScript?.title || "未读取到关联脚本"}</p>
+                </div>
+                <button
+                  type="button"
+                  className="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700"
+                  onClick={() => void navigator.clipboard.writeText(selectedFinishedVideoScript?.content || "").then(() => setMessage("脚本正文已复制。")).catch((error) => setError(getApiErrorMessage(error, "脚本正文复制失败。")))}
+                  disabled={!selectedFinishedVideoScript?.content}
+                >
+                  复制正文
+                </button>
+              </div>
+              {selectedFinishedVideoScriptError ? (
+                <p className="mt-3 text-sm text-red-600">{getApiErrorMessage(selectedFinishedVideoScriptError, "关联脚本读取失败。")}</p>
+              ) : (
+                <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-700">{selectedFinishedVideoScript?.content || "关联脚本暂无正文。"}</p>
+              )}
             </div>
           )}
 
