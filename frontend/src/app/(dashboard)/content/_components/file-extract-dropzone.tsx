@@ -21,11 +21,11 @@ export function FileExtractDropzone({
     >
       <span className="flex flex-col items-center gap-1.5 text-xs text-slate-400 transition-colors group-hover:text-blue-600">
         {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : <UploadCloud className="h-5 w-5" />}
-        <span>{loading ? "正在提取文件内容" : "点击上传 PDF / DOCX / PPTX / XLSX / CSV / TXT"}</span>
+        <span>{loading ? "正在提取文件内容" : "点击上传 PDF / DOC / DOCX / PPTX / XLSX / CSV / TXT / MD"}</span>
       </span>
       <input
         type="file"
-        accept=".pdf,.docx,.pptx,.xlsx,.csv,.txt"
+        accept=".pdf,.doc,.docx,.pptx,.xlsx,.csv,.txt,.md"
         disabled={disabled}
         className="sr-only"
         onChange={(event) => {

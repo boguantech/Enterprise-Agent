@@ -17,7 +17,7 @@ from app.models.task_run import TaskRun
 
 TASK_TYPE = "brandkit.voice.suggest"
 TERMINAL_STATUSES = {"completed", "failed", "cancelled"}
-SUPPORTED_FILE_SUFFIXES = {".pdf", ".docx", ".pptx", ".xlsx", ".csv", ".txt"}
+SUPPORTED_FILE_SUFFIXES = {".pdf", ".doc", ".docx", ".pptx", ".xlsx", ".csv", ".txt", ".md"}
 MAX_SOURCE_BYTES = 300 * 1024 * 1024
 
 

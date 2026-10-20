@@ -66,9 +66,11 @@ function isKnowledgeAskResponse(value: unknown): value is KnowledgeAskResponse {
 function KnowledgeCard({
   item,
   onDelete,
+  onToggle,
 }: {
   item: KnowledgeItemResponse;
   onDelete: (id: string) => void;
+  onToggle: (item: KnowledgeItemResponse, flag: "favorite" | "obsolete") => void;
 }) {
   return (
     <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
@@ -82,6 +84,8 @@ function KnowledgeCard({
               {knowledgeTypeLabel(item.knowledge_type)}
             </span>
             <span className="text-xs text-slate-400">{sourceLabels[item.source_type] ?? "知识"}</span>
+            <span className="text-xs text-slate-400">{new Date(item.created_at).toLocaleString("zh-CN", { hour12: false, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })}</span>
+            {item.tags_json?.obsolete === true && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-400">已失效</span>}
             {item.confidence != null && <span className="text-xs text-slate-400">{Math.round(item.confidence * 100)}%</span>}
           </div>
           <h3 className="font-semibold text-slate-900 truncate" title={localizeKnowledgeText(item.title)}>{localizeKnowledgeText(item.title)}</h3>
@@ -89,6 +93,18 @@ function KnowledgeCard({
             {localizeKnowledgeText(item.content_raw) || "无正文"}
           </p>
         </div>
+        <button
+          onClick={() => onToggle(item, "favorite")}
+          className="rounded-lg px-2 py-1 text-xs font-semibold text-blue-600 hover:bg-blue-50"
+        >
+          {item.tags_json?.favorite === true ? "取消收藏" : "收藏"}
+        </button>
+        <button
+          onClick={() => onToggle(item, "obsolete")}
+          className="rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100"
+        >
+          {item.tags_json?.obsolete === true ? "取消失效" : "标记失效"}
+        </button>
         <button
           onClick={() => onDelete(item.id)}
           className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:bg-red-50 hover:text-red-600"
@@ -197,7 +213,16 @@ export default function KnowledgePage() {
     },
   );
 
-  const items = useMemo(() => knowledgePage?.items ?? [], [knowledgePage]);
+  const items = useMemo(() => {
+    const records = [...(knowledgePage?.items ?? [])];
+    const rank = (item: KnowledgeItemResponse) => {
+      const tags = item.tags_json;
+      if (tags?.favorite === true) return 0;
+      if (tags?.obsolete === true) return 2;
+      return 1;
+    };
+    return records.sort((left, right) => rank(left) - rank(right) || right.created_at.localeCompare(left.created_at));
+  }, [knowledgePage]);
   const totalItems = knowledgePage?.total ?? items.length;
 
   const showMessage = (type: "success" | "error", text: string) => setMessage({ type, text });
@@ -231,6 +256,20 @@ export default function KnowledgePage() {
       showMessage("success", "知识已添加");
     } catch (err) {
       showMessage("error", getApiErrorMessage(err, "新增知识失败"));
+    } finally {
+      setWorking(null);
+    }
+  };
+
+  const toggleItemFlag = async (item: KnowledgeItemResponse, flag: "favorite" | "obsolete") => {
+    const tags = item.tags_json && typeof item.tags_json === "object" ? item.tags_json : {};
+    setWorking(`${flag}-${item.id}`);
+    setMessage(null);
+    try {
+      await knowledgeApi.update(item.id, { tags_json: { ...tags, [flag]: tags[flag] !== true } });
+      await mutateKnowledge();
+    } catch (err) {
+      showMessage("error", getApiErrorMessage(err, flag === "favorite" ? "收藏状态保存失败。" : "失效状态保存失败。"));
     } finally {
       setWorking(null);
     }
@@ -708,7 +747,7 @@ export default function KnowledgePage() {
           ) : (
             <div className="space-y-3">
               {items.map((item) => (
-                <KnowledgeCard key={item.id} item={item} onDelete={deleteItem} />
+                <KnowledgeCard key={item.id} item={item} onDelete={deleteItem} onToggle={toggleItemFlag} />
               ))}
             </div>
           )}

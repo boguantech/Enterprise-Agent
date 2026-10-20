@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import logging
+import tempfile
 import uuid
 from pathlib import Path
 from typing import Literal
@@ -576,6 +577,34 @@ def _extract_docx_text(content: bytes) -> str:
     return "\n".join(p.text for p in doc.paragraphs if p.text.strip())
 
 
+def _extract_legacy_doc_text(content: bytes) -> str:
+    import pythoncom
+    import win32com.client
+
+    with tempfile.TemporaryDirectory() as directory:
+        source = Path(directory) / "source.doc"
+        target = Path(directory) / "source.txt"
+        source.write_bytes(content)
+        pythoncom.CoInitialize()
+        word = None
+        document = None
+        try:
+            word = win32com.client.Dispatch("Word.Application")
+            word.Visible = False
+            word.DisplayAlerts = 0
+            document = word.Documents.Open(str(source), False, True, False)
+            document.SaveAs(str(target), FileFormat=2)
+        except Exception as exc:
+            raise HTTPException(400, f"旧版 Word 文档解析失败：{exc}") from exc
+        finally:
+            if document is not None:
+                document.Close(False)
+            if word is not None:
+                word.Quit()
+            pythoncom.CoUninitialize()
+        return target.read_text(encoding="utf-8", errors="ignore")
+
+
 def _extract_pptx_text(content: bytes) -> str:
     from pptx import Presentation
     prs = Presentation(io.BytesIO(content))
@@ -755,7 +784,7 @@ async def extract_text_from_source(
             elif filename.endswith(".docx"):
                 text = _extract_docx_text(content)
             elif filename.endswith(".doc"):
-                raise HTTPException(400, _legacy_office_format_detail(file.filename))
+                text = _extract_legacy_doc_text(content)
             elif filename.endswith(".xlsx"):
                 text = _extract_excel_text(content)
             elif filename.endswith(".xls"):
@@ -764,12 +793,12 @@ async def extract_text_from_source(
                 text = _extract_pptx_text(content)
             elif filename.endswith(".ppt"):
                 raise HTTPException(400, _legacy_office_format_detail(file.filename))
-            elif filename.endswith((".txt", ".csv")):
+            elif filename.endswith((".txt", ".csv", ".md")):
                 text = content.decode("utf-8", errors="ignore")
             else:
                 raise HTTPException(
                     400,
-                    f"Unsupported file format: {file.filename}. Supported: PDF, DOCX, PPTX, XLSX, CSV, TXT",
+                    f"Unsupported file format: {file.filename}. Supported: PDF, DOC, DOCX, PPTX, XLSX, CSV, TXT, MD",
                 )
         except HTTPException:
             raise
