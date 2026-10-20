@@ -11,6 +11,7 @@ import json as json_mod
 
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
+from pydantic import BaseModel, Field
 from fastapi.responses import StreamingResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -876,6 +877,28 @@ async def extract_text_from_source(
         return normalized, "url", None
 
     raise HTTPException(400, "Please provide a file or URL")
+
+
+class PromptOptimizeRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=5000)
+
+
+class PromptOptimizeResponse(BaseModel):
+    text: str
+
+
+@router.post("/optimize-prompt", response_model=PromptOptimizeResponse)
+async def optimize_prompt(payload: PromptOptimizeRequest, db: AsyncSession = Depends(get_db)):
+    adapter = await get_ai_adapter(db, scene_key="assistant", model_type="text_llm")
+    optimized = await adapter.complete(
+        "你是提示词编辑器。只返回优化后的提示词正文，不加解释。",
+        payload.text,
+        max_tokens=1200,
+        temperature=0.2,
+    )
+    if not optimized.strip():
+        raise HTTPException(502, "提示词优化没有返回内容。")
+    return PromptOptimizeResponse(text=optimized.strip())
 
 
 def _localized_extract_error_detail(detail: object) -> str:

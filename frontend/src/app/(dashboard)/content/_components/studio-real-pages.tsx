@@ -23,6 +23,7 @@ import {
 import { assetHasUsableFile, assetHasUsablePreview, assetThumbnailUrl, assetsApi, type AssetResponse, type AssetSliceResponse, type SourceMediaCandidate } from "@/lib/api/assets";
 import { appsApi, type ScriptWriterBatchCreation, type ScriptWriterOption, type TopicStudioContextPreview } from "@/lib/api/apps";
 import { creationsApi, type BrollPlanItem, type BrollSuggestionMatch, type CreationResponse } from "@/lib/api/creations";
+import { assistantApi } from "@/lib/api/assistant";
 import { getApiErrorMessage, toUserFacingErrorMessage } from "@/lib/api/http";
 import {
   imageGenerationApi,
@@ -2946,6 +2947,7 @@ export function ImageStudioRealPage() {
   const base = useStudioBase();
   const [imageMode, setImageMode] = useState<ImageMode>("brief");
   const [brief, setBrief] = useState("");
+  const [optimizingImagePrompt, setOptimizingImagePrompt] = useState(false);
   const [sellingPoint, setSellingPoint] = useState("");
   const [templateId, setTemplateId] = useState("");
   const [aspectRatio, setAspectRatio] = useState<ImageAspectRatio>("9:16");
@@ -3435,6 +3437,22 @@ export function ImageStudioRealPage() {
               </div>
             ) : null}
 
+            <div className="flex justify-start">
+              <button
+                type="button"
+                disabled={!brief.trim() || optimizingImagePrompt}
+                onClick={() => {
+                  setOptimizingImagePrompt(true);
+                  setError("");
+                  void assistantApi.optimizePrompt(brief).then((result) => setBrief(result.text)).catch((optimizeError) => {
+                    setError(getApiErrorMessage(optimizeError, "提示词优化失败。"));
+                  }).finally(() => setOptimizingImagePrompt(false));
+                }}
+                className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 disabled:opacity-40"
+              >
+                {optimizingImagePrompt ? "优化中" : "优化提示词"}
+              </button>
+            </div>
             <textarea
               // Three rows while empty, not one: the placeholder is the derived
               // context sentence (`围绕"…"补充画面主体、使用场景、构图和质感。`), which
