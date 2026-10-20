@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import logging
 import uuid
 
@@ -6,8 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.exceptions import NotFoundError
 from app.infrastructure.offer_repo import OfferRepository
 from app.infrastructure.strategy_unit_repo import StrategyUnitRepository
+from app.infrastructure.topic_plan_repo import TopicPlanRepository
 from app.models.strategy_unit import StrategyUnit
-from app.schemas.strategy_unit import StrategyUnitCreate, StrategyUnitUpdate
+from app.schemas.strategy_unit import StrategyUnitCreate, StrategyUnitResponse, StrategyUnitUpdate
 
 logger = logging.getLogger(__name__)
 
@@ -129,6 +132,14 @@ class StrategyUnitService:
     ) -> tuple[list[StrategyUnit], int]:
         offset = (page - 1) * page_size
         return await self.repo.list(offer_id=offer_id, workspace_id=workspace_id, offset=offset, limit=page_size)
+
+    async def project_topic_counts(self, units: list[StrategyUnit]) -> list[StrategyUnitResponse]:
+        """Read counts from persisted plans; legacy counter columns may be stale."""
+        counts = await TopicPlanRepository(self.session).counts_by_strategy_unit([unit.id for unit in units])
+        return [
+            StrategyUnitResponse.model_validate(unit).model_copy(update={"topic_count": counts.get(unit.id, 0)})
+            for unit in units
+        ]
 
     async def update(self, unit_id: uuid.UUID, data: StrategyUnitUpdate) -> StrategyUnit:
         unit = await self.get(unit_id)

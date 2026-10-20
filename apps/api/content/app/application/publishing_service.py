@@ -446,6 +446,7 @@ class PublishingService:
         snapshot["compliance_summary"] = await self._load_compliance_summary(creation.id)
         snapshot["review_mode"] = "dam_real"
         snapshot["dam_submission"] = contract_snapshot.model_dump(mode="json")
+        snapshot["content_type"] = contract_snapshot.payload.content_type
         if snapshot_overrides:
             snapshot.update(snapshot_overrides)
 

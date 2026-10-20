@@ -108,6 +108,13 @@ export function contentTypeLabel(value?: string | null) {
   return CONTENT_TYPE_LABELS[value] ?? "其他内容";
 }
 
+/** Script writer persists platform-specific values such as script_text_post.
+ * They remain scripts throughout the Content/DAM review chain. */
+export function isScriptContentType(value?: unknown) {
+  const normalized = String(value || "").trim().toLowerCase();
+  return normalized === "script" || normalized.startsWith("script_");
+}
+
 export function contentPlatformLabel(value?: string | null) {
   if (!value) return "-";
   const canonical = CONTENT_PLATFORM_ALIASES[value] ?? value;

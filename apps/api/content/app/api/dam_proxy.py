@@ -6,6 +6,7 @@ from typing import Any
 
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
+from sqlalchemy import or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.dam_contract import DamContractError, get_dam_contract_client
@@ -434,13 +435,16 @@ async def delete_media(
 @router.patch("/media/{media_id}/scripts")
 async def link_media_scripts(media_id: uuid.UUID, body: dict[str, Any], request: Request, db: AsyncSession = Depends(get_db)):
     binding = await _binding(db, request)
+    idempotency_key = request.headers.get("Idempotency-Key")
+    if not idempotency_key or len(idempotency_key) > 160:
+        raise HTTPException(400, "IDEMPOTENCY_KEY_REQUIRED")
     script_ids = body.get("script_submission_ids")
     if not isinstance(script_ids, list):
         raise HTTPException(422, "REQUEST_INVALID")
     try:
         ids = [uuid.UUID(str(value)) for value in script_ids]
         result = await get_dam_contract_client().link_media_scripts(
-            binding=binding, media_id=media_id, script_ids=ids
+            binding=binding, media_id=media_id, script_ids=ids, idempotency_key=idempotency_key
         )
         return {"data": {"media_file_id": media_id, "script_submission_ids": result}}
     except (ValueError, DamContractError) as exc:
@@ -513,7 +517,10 @@ async def list_published_scripts(request: Request, db: AsyncSession = Depends(ge
         PublishingJob.workspace_id == binding.local_workspace_id,
         PublishingJob.approval_status == "confirmed",
         PublishingJob.payload_snapshot["review_mode"].as_string() == "dam_real",
-        PublishingJob.payload_snapshot["content_type"].as_string() == "script",
+        or_(
+            PublishingJob.payload_snapshot["content_type"].as_string() == "script",
+            PublishingJob.payload_snapshot["content_type"].as_string().like("script\\_%", escape="\\"),
+        ),
         PublishingJob.snapshot_hash.is_not(None),
         PublishingJob.confirmed_at.is_not(None),
     )

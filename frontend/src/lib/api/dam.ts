@@ -289,6 +289,26 @@ export const damService = {
     return { data: payload.data || [], total: payload.total || 0, page: payload.page, page_size: payload.page_size };
   },
 
+  /** Approved sources accepted by both media links and finished-video uploads. */
+  async getApprovedScripts(workspaceId: string): Promise<PaginatedResponse<DamScript>> {
+    const data: DamScript[] = [];
+    for (const source of ["content", "dam"] as const) {
+      let page = 1;
+      let response: PaginatedResponse<DamScript>;
+      do {
+        response = source === "content"
+          ? await damService.getPublishedScripts({ workspace_id: workspaceId, limit: 100, offset: (page - 1) * 100 })
+          : await damService.listLocalScripts({ workspace_id: workspaceId, page, page_size: 100 });
+        data.push(...response.data.filter((script) =>
+          (source === "content" ? script.status === "confirmed" : script.status === "approved")
+          && Boolean(script.publishing_job_id || script.id)
+        ));
+        page += 1;
+      } while (response.data.length > 0 && (page - 1) * 100 < response.total);
+    }
+    return { data, total: data.length };
+  },
+
   async createLocalScript(workspaceId: string, body: { title: string; content: string }): Promise<DamScript> {
     const response = await damApi.post("/api/v1/dam-proxy/scripts/local", body, { params: { workspace_id: workspaceId }, headers: { "Idempotency-Key": `dam-script:${crypto.randomUUID()}` } });
     return response.data.data;
@@ -411,10 +431,10 @@ export const damService = {
     });
   },
 
-  async linkMediaScripts(workspaceId: string, mediaId: string, scriptIds: string[]): Promise<string[]> {
+  async linkMediaScripts(workspaceId: string, mediaId: string, scriptIds: string[], idempotencyKey = crypto.randomUUID()): Promise<string[]> {
     const response = await damApi.patch(`/api/v1/dam-proxy/media/${mediaId}/scripts`, {
       script_submission_ids: scriptIds,
-    }, { params: { workspace_id: workspaceId } });
+    }, { params: { workspace_id: workspaceId }, headers: { "Idempotency-Key": idempotencyKey } });
     return response.data.data.script_submission_ids;
   },
 
@@ -456,8 +476,8 @@ export const damService = {
     page?: number;
     page_size?: number;
   }): Promise<PaginatedResponse<DamReviewTask>> {
-    const { workspace_id, ...query } = params;
-    const response = await damApi.get(`/api/v1/dam-proxy/review-tasks`, { params: { ...query, workspace_id } });
+    const { workspace_id, status, ...query } = params;
+    const response = await damApi.get(`/api/v1/dam-proxy/review-tasks`, { params: { ...query, workspace_id, review_status: status } });
     const payload = response.data as { data?: Array<DamReviewTask & { review_task_id?: string }>; items?: Array<DamReviewTask & { review_task_id?: string }>; total?: number; page?: number; page_size?: number };
     const data = (payload.data || payload.items || []).map((task) => ({
       ...task,

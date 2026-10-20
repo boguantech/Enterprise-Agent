@@ -114,7 +114,7 @@ export default function FinishedVideosPage() {
     try {
     const [videoResponse, scriptResponse] = await Promise.all([
       damService.getVideoList({ workspace_id: workspaceId, page: 1, page_size: 100 }),
-      damService.getPublishedScripts({ workspace_id: workspaceId, limit: 100, offset: 0 }),
+      damService.getApprovedScripts(workspaceId),
     ]);
       if (sequence !== loadSequence.current) return;
       setLoadedWorkspace(workspaceId);

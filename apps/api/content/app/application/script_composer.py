@@ -140,7 +140,7 @@ def _build_markdown_instruction(platform: ScriptPlatform, structure: ScriptStruc
 
 
 def _persuasion_technique_spec(is_zh: bool) -> str:
-    """Persuasion-technique spine constraint. Distilled from a pro content-marketing
+    """Conditional persuasion guidance. Distilled from a pro content-marketing
     course (7 techniques) and tightened into two hard prompt rules:
 
     1. Pick ONE technique as the whole-script spine — don't ladder through several.
@@ -153,7 +153,9 @@ def _persuasion_technique_spec(is_zh: bool) -> str:
     """
     if is_zh:
         return (
-            "## 说服手法（必选 1 种作全片骨架）\n"
+            "## 说服手法（请求需要说服时适用）\n"
+            "仅在本次请求需要说服且不超出用户明确范围时采用本层，包括下方20%/80%的篇幅约束。"
+            "纯操作教学等无说服需求的请求省略本层。\n"
             "从以下 7 种说服手法中选 1 种作为**全片的主脊**，整条脚本都围绕它展开。"
             "其余知识库内容只作为对主脊的具体支撑，不得自行另起一条叙事线：\n"
             "\n"
@@ -176,7 +178,9 @@ def _persuasion_technique_spec(is_zh: bool) -> str:
             "- **主脊选择依据 KB 里最锋利的那个点**。如果 KB 里有强痛点数据，就走痛点；有独家工艺，就走 USP/细节；有达人/检测报告，就走权威。\n"
         )
     return (
-        "## Persuasion Technique (choose exactly ONE as the spine)\n"
+        "## Persuasion Technique (when requested)\n"
+        "Only when the current request calls for persuasion within its explicit scope, apply this layer "
+        "including the 20%/80% allocation below. Omit it for tasks such as pure operating instructions.\n"
         "Pick ONE of the 7 techniques below as the spine for the entire script. "
         "Every line must serve that spine — other knowledge-base content is only "
         "supporting evidence, never a parallel narrative:\n"

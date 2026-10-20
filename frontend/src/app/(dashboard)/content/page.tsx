@@ -30,6 +30,7 @@ import { getApiErrorMessage } from "@/lib/api/http";
 import { kolsApi, type KOLProfileResponse } from "@/lib/api/kols";
 import { offersApi } from "@/lib/api/offers";
 import { publishApi, type DamIntegrationStatus, type PublishJob } from "@/lib/api/publish";
+import { isScriptContentType } from "@/lib/content-labels";
 
 type ContentType = "article" | "script" | "topic" | "image" | "video" | string;
 type ViewMode = "creations" | "review" | "queue";
@@ -71,8 +72,8 @@ const sourceAppColor: Record<string, string> = {
 const publishStatusConfigMap: Record<string, { label: string; color: string; dot: string }> = {
   queued: { label: "等待送审", color: "text-amber-600", dot: "bg-amber-400" },
   sending: { label: "正在送审", color: "text-blue-600", dot: "bg-blue-400" },
-  delivered: { label: "审核中", color: "text-blue-600", dot: "bg-blue-400" },
-  failed: { label: "审批失败", color: "text-red-500", dot: "bg-red-400" },
+  delivered: { label: "已送达", color: "text-blue-600", dot: "bg-blue-400" },
+  failed: { label: "处理失败", color: "text-red-500", dot: "bg-red-400" },
   pending: { label: "等待结果", color: "text-blue-600", dot: "bg-blue-400" },
   confirmed: { label: "审核通过", color: "text-emerald-600", dot: "bg-emerald-400" },
   approved: { label: "审批通过", color: "text-emerald-600", dot: "bg-emerald-400" },
@@ -118,6 +119,7 @@ function creationContent(creation: CreationResponse) {
 
 function creationType(creation: CreationResponse): ContentType {
   const type = creation.content_type || "";
+  if (isScriptContentType(type)) return "script";
   if (type) return type;
   if (creation.source_app === "script_writer") return "script";
   if (creation.source_app === "topic_studio") return "topic";
@@ -141,6 +143,18 @@ function toCreationBusinessError(error: unknown, fallback = "操作失败") {
 
 function labelPublishStatus(status?: string | null) {
   return publishStatusConfigMap[status || ""]?.label || "待处理";
+}
+
+function getReviewStatusConfig(job: PublishJob) {
+  if (["confirmed", "approved", "rejected"].includes(job.approval_status)) {
+    return publishStatusConfigMap[job.approval_status];
+  }
+  if (job.approval_status === "failed") return { ...publishStatusConfigMap.failed, label: "审批失败" };
+  if (job.review_status === "failed") return { ...publishStatusConfigMap.failed, label: "送审失败" };
+  if (job.review_status === "delivered" && job.approval_status === "pending") {
+    return { ...publishStatusConfigMap.delivered, label: "审核中" };
+  }
+  return publishStatusConfigMap[job.review_status] || { label: "待确认", color: "text-slate-500", dot: "bg-slate-400" };
 }
 
 function labelPredictionStatus(status?: string | null) {
@@ -421,7 +435,7 @@ function QueueView({
         ) : (
           <div className="divide-y divide-slate-100">
             {jobs.map((job) => {
-              const review = publishStatusConfigMap[job.review_status] || publishStatusConfigMap.queued;
+              const review = getReviewStatusConfig(job);
               return (
                 <div key={job.id} className="flex items-center gap-3 px-4 py-3.5">
                   <span className={`h-2 w-2 shrink-0 rounded-full ${review.dot}`} />

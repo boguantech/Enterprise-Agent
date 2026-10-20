@@ -1206,7 +1206,7 @@ class DamContractClient:
         )
 
     async def link_media_scripts(
-        self, *, binding: DamActorBinding, media_id: uuid.UUID, script_ids: list[uuid.UUID]
+        self, *, binding: DamActorBinding, media_id: uuid.UUID, script_ids: list[uuid.UUID], idempotency_key: str
     ) -> list[uuid.UUID]:
         body = {"script_submission_ids": [str(value) for value in script_ids], "actor_id": str(binding.dam_actor_id)}
         response = await self._request(
@@ -1215,7 +1215,7 @@ class DamContractClient:
             query=None, body=body,
             response_model=DamSingleResponse[dict[str, Any]],
             workspace_hash=_workspace_hash(binding.dam_workspace_id),
-            idempotency_key=f"dam-media-link:{media_id}:{binding.dam_actor_id}",
+            idempotency_key=idempotency_key,
         )
         return [uuid.UUID(str(value)) for value in (response.data.get("script_submission_ids") or [])]
 

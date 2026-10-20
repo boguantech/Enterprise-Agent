@@ -20,6 +20,59 @@ logger = logging.getLogger(__name__)
 _MAX_KNOWLEDGE_ITEMS = 15
 _MAX_CONTENT_CHARS = 500
 
+
+def _script_knowledge_items(context) -> list[dict]:
+    """Prioritize the selected offer before spending the shared prompt budget."""
+    ordered = sorted(context.knowledge_items, key=lambda item: {
+        "offer": 0, "workspace": 1,
+    }.get(getattr(item, "scope_type", None), 2))
+    return [{
+        "knowledge_type": item.knowledge_type,
+        "title": item.title,
+        "scope_type": getattr(item, "scope_type", None),
+        "scope_id": str(getattr(item, "scope_id", "")),
+        "content_raw": (item.content_raw or "")[:_MAX_CONTENT_CHARS],
+    } for item in ordered]
+
+
+def _knowledge_scope_rule(language: str) -> str:
+    if language.startswith("en"):
+        return (
+            "\n\n## Knowledge attribution\n"
+            "Use scope=offer as facts about the selected product. Company background "
+            "(scope=workspace) describes the company and must not automatically be attributed "
+            "to the selected product. Product ingredients, production, delivery, benefits and "
+            "figures require explicit product evidence; omit unsupported claims rather than "
+            "filling gaps from company background. Preserve the entity named in each source title."
+        )
+    return (
+        "\n\n## 知识归属\n"
+        "scope=offer 是当前商品的事实；scope=workspace 是企业背景。"
+        "企业背景不得自动归为当前商品的事实。商品的配方、生产、配送、功效和数字"
+        "必须有明确商品依据，缺少依据时省略，不得用企业背景补全。引用时保留知识标题所指的主体。"
+    )
+
+
+def _creative_scope_rule(language: str) -> str:
+    """Resolve style defaults against the current brief without changing facts or schema."""
+    if language.startswith("en"):
+        return (
+            "\n\n## Current creative scope\n"
+            "The explicit scope and exclusions in this request's topic and extra_req take precedence over "
+            "default platform, persona, goal, narrative, persuasion and remembered style guidance. "
+            "Apply those defaults only where compatible; omit promotional, engagement or other passages "
+            "outside the requested scope. For a steps-only brief, finish after the requested steps and "
+            "necessary operating precautions. This precedence governs expression only: preserve factual "
+            "grounding and the required output format; never invent claims to satisfy a style template."
+        )
+    return (
+        "\n\n## 本次创作范围\n"
+        "本次请求 topic 和 extra_req 中明确的范围与禁写项，优先于平台、人设、目标、叙事结构、说服手法和记忆中的默认风格要求。"
+        "默认要求仅在不冲突时采用；省略超出请求范围的推广、互动或其他段落。"
+        "仅写步骤时，在所需步骤和必要操作注意事项后结束。此优先级只约束表达范围，"
+        "必须保留事实依据与规定的输出格式，不得为套用风格模板编造事实。"
+    )
+
 # Legacy goal key → Chinese/English label (for user message, kept for backwards compat)
 _GOAL_LABELS = {
     "reach_growth": ("涨粉丝", "Grow Audience"),
@@ -553,16 +606,8 @@ class ScriptWriterService:
         ctx_service = ContextService(self.session)
         context = await ctx_service.get_offer_context(request.offer_id)
 
-        knowledge_items = []
-        kb_sample_parts = []
-        for k in context.knowledge_items:
-            content = (k.content_raw or "")[:_MAX_CONTENT_CHARS]
-            knowledge_items.append({
-                "knowledge_type": k.knowledge_type,
-                "title": k.title,
-                "content_raw": content,
-            })
-            kb_sample_parts.append((k.title or "") + " " + content)
+        knowledge_items = _script_knowledge_items(context)
+        kb_sample_parts = [(k["title"] or "") + " " + k["content_raw"] for k in knowledge_items]
 
         # KB-centric language rule: if ``request.language`` is set the
         # caller explicitly picked; otherwise follow the KB's detected
@@ -575,7 +620,8 @@ class ScriptWriterService:
         )
 
         knowledge_text = format_knowledge_flat(
-            knowledge_items[:_MAX_KNOWLEDGE_ITEMS], language=request.language
+            knowledge_items, language=request.language,
+            max_items=_MAX_KNOWLEDGE_ITEMS, include_scope=True,
         )
 
         # Load strategy unit context if provided
@@ -686,6 +732,8 @@ class ScriptWriterService:
             asset_text=asset_text,
             is_video=is_video_request,
         )
+        offer_label = "Selected product" if request.language.startswith("en") else "当前商品"
+        user_message = f"{offer_label}: {context.offer.name}\n{user_message}"
         if trend_user_block:
             user_message = user_message + "\n" + trend_user_block
 
@@ -749,6 +797,8 @@ class ScriptWriterService:
                 mode="script_gen", language=request.language
             )
 
+        system_prompt += _knowledge_scope_rule(request.language)
+        system_prompt += _creative_scope_rule(request.language)
         return self.ai, system_prompt, user_message, len(knowledge_items), platform, structure
 
     async def generate(self, request: ScriptWriterRequest) -> dict:
@@ -817,11 +867,14 @@ class ScriptWriterService:
             if not title:
                 title = "Script"
 
-            # Determine content_type for the creation
-            content_type = "script_writer"
-            if structured_content:
-                ct = structured_content.get("content_type", "video")
-                content_type = f"script_{ct}"  # e.g. "script_video", "script_text_post"
+            # Video scripts use the review/source contract's canonical type.
+            # Structured content retains the platform-specific output shape.
+            from app.application.script_platforms import get_platform
+            platform = get_platform(request.platform_id) if request.platform_id else None
+            ct = (structured_content or {}).get("content_type") or (
+                platform.content_type if platform else "video"
+            )
+            content_type = "script" if ct == "video" else f"script_{ct}"
 
             repo = CreationRepository(self.session)
             creation = await repo.create(
@@ -870,16 +923,8 @@ class ScriptWriterService:
         ctx_service = ContextService(self.session)
         context = await ctx_service.get_offer_context(_uuid.UUID(offer_id))
 
-        knowledge_items = []
-        kb_raw_sample = []
-        for k in context.knowledge_items:
-            content = (k.content_raw or "")[:_MAX_CONTENT_CHARS]
-            knowledge_items.append({
-                "knowledge_type": k.knowledge_type,
-                "title": k.title,
-                "content_raw": content,
-            })
-            kb_raw_sample.append((k.title or "") + " " + content)
+        knowledge_items = _script_knowledge_items(context)
+        kb_raw_sample = [(k["title"] or "") + " " + k["content_raw"] for k in knowledge_items]
 
         # Presence-of-language rule (matches _prepare): explicit wins, else KB.
         from app.libs.lang_detect import resolve_output_language
@@ -890,7 +935,8 @@ class ScriptWriterService:
         is_en = effective_language.startswith("en")
 
         knowledge_text = format_knowledge_flat(
-            knowledge_items[:_MAX_KNOWLEDGE_ITEMS], language=effective_language
+            knowledge_items, language=effective_language,
+            max_items=_MAX_KNOWLEDGE_ITEMS, include_scope=True,
         )
 
         # Load strategy unit
@@ -984,6 +1030,7 @@ class ScriptWriterService:
         from app.adapters.prompt_builder import format_brand_voice_layer
         brand_voice = await ctx_service.resolve_brand_voice(_uuid.UUID(offer_id))
         system += format_brand_voice_layer(brand_voice, effective_language)
+        system += _knowledge_scope_rule(effective_language)
 
         if isinstance(self.ai, OpenAICompatibleAdapter):
             # Use streaming to collect the response — non-streaming can return empty content

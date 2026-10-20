@@ -36,3 +36,11 @@
 - 文档先行，然后代码，然后测试，最后真实容器和浏览器点击验收。
 - 设置页验收以真实 cookie 登录为准，不以 localStorage mock token 作为成功依据。
 - 浏览器点击验收手册维护在 `docs/playbook/browser-click-acceptance.md`，表头固定为“检查项 / 角色 / 结果 / 备注”。
+
+## 5. 生产环境入口
+
+- 站点：`https://qian.cooingcode.space`（落地页 `/`，登录 `/login`）。
+- SSH：`ssh enterprise-platform`（`~/.ssh/config`，用户 `deploy`，密钥 `~/.ssh/ecs_deploy_ed25519`，免密 sudo）。不要用 `root`，会 Permission denied。
+- 主机：阿里云 ECS `121.43.195.160`，主机名 `iZbp1fbaaa0nteu9jd6xiyZ`，Alibaba Cloud Linux 3，`deploy` uid 1001。运行时是 Podman + systemd，不是 Docker。
+- 容器：Content API、Content worker、DAM API、DAM worker、Frontend、MinIO、Oransim、PI runtime。健康检查 Content `/health`、站点 `/login`。
+- 登录不走 SSH 密码。浏览器账号口令不入库；向用户索取或复用其已有会话。密钥、Cookie、对象存储凭据不写入文档。

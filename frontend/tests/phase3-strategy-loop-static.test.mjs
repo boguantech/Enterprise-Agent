@@ -54,6 +54,9 @@ test("offer asset tab exposes search, copy assets, and video-only slice drawer t
 
   assert.doesNotMatch(source, /重新打标/, "asset tab should use business-facing recognition copy");
   assert.match(source, /asset\.asset_type === "video"/, "only video assets should expose the segment drawer");
+  assert.match(source, /asset\.asset_type === "copy"/, "copy assets should use an inline text preview instead of a file URL");
+  assert.match(source, /查看文案/, "copy assets should expose a business-facing preview action");
+  assert.match(source, /文案正文已从素材记录读取/, "copy preview should explain that no file download exists");
 });
 
 test("offer detail hides internal phase, api, and raw enum labels from the UI", () => {

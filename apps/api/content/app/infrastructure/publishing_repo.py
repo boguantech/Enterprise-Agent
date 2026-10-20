@@ -241,11 +241,19 @@ def _content_type_clause(content_type: str | None):
     snapshot_type = PublishingJob.payload_snapshot["content_type"].astext
     source_app = PublishingJob.payload_snapshot["source_app"].astext
     if value == "script":
-        return or_(snapshot_type == "script", (snapshot_type.is_(None)) & (source_app == "script_writer"))
-    if value == "article":
         return or_(
-            snapshot_type == "article",
-            (snapshot_type.is_(None)) & (source_app.is_distinct_from("script_writer")),
-            (snapshot_type == "") & (source_app.is_distinct_from("script_writer")),
+            snapshot_type == "script",
+            snapshot_type.like("script\\_%", escape="\\"),
+            (snapshot_type.is_(None)) & (source_app == "script_writer"),
+        )
+    if value == "article":
+        # The publish page displays every type outside its explicit video,
+        # script, image and topic branches as 图文. Keep the server filter in
+        # lockstep so historical ``general``/``text_post``/``script_text_post``
+        # snapshots remain discoverable instead of requiring a data rewrite.
+        return or_(
+            snapshot_type.is_(None),
+            snapshot_type == "",
+            snapshot_type.not_in(("video", "script", "image", "topic")),
         )
     return snapshot_type == value

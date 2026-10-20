@@ -74,6 +74,6 @@ export const topicPlansApi = {
 
   generateForStrategyUnit: (unitId: string, payload: TopicPlanGenerateRequest = {}) =>
     contentApi
-      .post<TopicPlanGenerateResponse>(`/api/v1/strategy-units/${unitId}/generate-topics`, payload)
+      .post<TopicPlanGenerateResponse>(`/api/v1/strategy-units/${unitId}/generate-topics`, payload, { timeout: 300000 })
       .then(unwrapData),
 };

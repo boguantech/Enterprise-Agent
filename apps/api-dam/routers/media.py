@@ -16,7 +16,7 @@ from database import get_db
 from config import settings
 from dependencies.auth import CurrentUser
 from dependencies.permissions import is_owner_or_admin, get_dam_role
-from dependencies.service_auth import require_content_hmac_actor, require_content_hmac_actor_body
+from dependencies.service_auth import require_content_hmac_actor, require_content_hmac_actor_body, store_safe_response
 from integrations.oss_client import get_download_url, delete_file
 from models.media_file import MediaFile, MediaTag, TagOption, TagDimension
 from models.upload_task import UploadTask
@@ -270,6 +270,9 @@ async def patch_media_scripts(
     current_user: CurrentUser,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
+    replay = getattr(request.state, "replay_response", None)
+    if replay is not None:
+        return replay
     effective_user_id = current_user.id
     if body.actor_id is not None and body.actor_id != current_user.id:
         raise HTTPException(status_code=403, detail="ACTOR_BINDING_MISMATCH")
@@ -302,9 +305,11 @@ async def patch_media_scripts(
         if code == "script_not_confirmed":
             raise HTTPException(status_code=409, detail="Only confirmed scripts can be linked") from exc
         raise HTTPException(status_code=502, detail="Content script contract is unavailable") from exc
-    await db.commit()
     script_ids = await media_service.list_media_script_ids(db, media.id)
-    return contract_ok(MediaScriptLinkResponse(media_file_id=media.id, script_submission_ids=script_ids).model_dump())
+    response = contract_ok(MediaScriptLinkResponse(media_file_id=media.id, script_submission_ids=script_ids).model_dump())
+    store_safe_response(request, status_code=200, response=response)
+    await db.commit()
+    return response
 
 
 @router.patch(
@@ -549,7 +554,7 @@ async def download_media(
 
     if media.availability != "available":
         raise HTTPException(status_code=409, detail="SOURCE_UNAVAILABLE")
-    filename = media.title or media.original_filename or "file"
+    filename = media.original_filename or media.title or "file"
     url = get_download_url(
         media.storage_key,
         filename,

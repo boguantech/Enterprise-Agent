@@ -4,6 +4,7 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 
 import { use, useEffect, useMemo, useState } from "react";
+import { isAxiosError } from "axios";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import useSWR from "swr";
@@ -801,6 +802,11 @@ function AssetsTab({ offerId, onChanged }: { offerId: string; onChanged: () => v
   const [sliceLoading, setSliceLoading] = useState(false);
   const [sliceError, setSliceError] = useState<string | null>(null);
 
+  const openCopy = (asset: AssetResponse) => {
+    setDrawerAsset(asset);
+    setSliceError(null);
+  };
+
   const filteredAssets = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     if (!query) return assets;
@@ -1110,7 +1116,11 @@ function AssetsTab({ offerId, onChanged }: { offerId: string; onChanged: () => v
                           </div>
                         </div>
                         <div className="flex shrink-0 flex-wrap gap-2">
-                          {assetHasUsableFile(asset) ? (
+                          {asset.asset_type === "copy" ? (
+                            <button type="button" onClick={() => openCopy(asset)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition-all duration-200 hover:bg-white active:scale-95">
+                              查看文案
+                            </button>
+                          ) : assetHasUsableFile(asset) ? (
                             <a href={assetFileUrl(asset.id)} target="_blank" rel="noreferrer" className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition-all duration-200 hover:bg-white active:scale-95">
                               查看
                             </a>
@@ -1212,7 +1222,7 @@ function AssetsTab({ offerId, onChanged }: { offerId: string; onChanged: () => v
           <aside className="flex h-full w-full max-w-xl flex-col border-l border-slate-200 bg-white shadow-md">
             <div className="flex items-start justify-between gap-4 border-b border-slate-100 p-5">
               <div className="min-w-0">
-                <div className="text-xs font-medium text-blue-600">视频分段</div>
+                <div className="text-xs font-medium text-blue-600">{drawerAsset.asset_type === "copy" ? "文案素材" : "视频分段"}</div>
                 <h3 className="mt-1 truncate text-lg font-semibold text-slate-900" title={drawerAsset.title || drawerAsset.file_name}>{drawerAsset.title || drawerAsset.file_name}</h3>
                 <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
                   <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-500">{assetTypeLabel(drawerAsset.asset_type)}</span>
@@ -1234,8 +1244,12 @@ function AssetsTab({ offerId, onChanged }: { offerId: string; onChanged: () => v
                   {drawerAsset.content_text}
                 </div>
               )}
-              {sliceError && <div className="mb-4 rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-600">{sliceError}</div>}
-              {sliceLoading ? (
+              {drawerAsset.asset_type === "copy" ? (
+                <div className="rounded-lg border border-dashed border-slate-200 p-4 text-xs text-slate-500">
+                  文案正文已从素材记录读取；该类型不产生文件下载地址。
+                </div>
+              ) : sliceError && <div className="mb-4 rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-600">{sliceError}</div>}
+              {drawerAsset.asset_type !== "copy" && (sliceLoading ? (
                 <div className="space-y-3">
                   {[1, 2, 3].map((item) => <SkeletonCustom key={item} className="h-24 w-full" />)}
                 </div>
@@ -1265,7 +1279,7 @@ function AssetsTab({ offerId, onChanged }: { offerId: string; onChanged: () => v
                     );
                   })}
                 </div>
-              )}
+              ))}
             </div>
           </aside>
         </div>
@@ -1480,11 +1494,20 @@ function StrategyTab({
     setWorking("generate-topics");
     setMessage(null);
     try {
-      await strategyUnitsApi.generateTopics(selectedUnit.id, { channel: selectedUnit.channel || undefined, language: "zh-CN", count: 5 });
+      const result = await strategyUnitsApi.generateTopics(selectedUnit.id, { channel: selectedUnit.channel || undefined, language: "zh-CN", count: 5 });
       await refresh();
-      setMessage({ type: "success", text: "已提交选题生成" });
+      setMessage({ type: "success", text: `已生成 ${result.plans?.length ?? result.count ?? 0} 个选题` });
     } catch (err) {
-      setMessage({ type: "error", text: getApiErrorMessage(err, "生成选题失败") });
+      if (isAxiosError(err) && (["ECONNABORTED", "ETIMEDOUT", "ERR_NETWORK"].includes(err.code ?? "") || err.response?.status === 504)) {
+        try {
+          await refresh();
+          setMessage({ type: "error", text: "生成结果尚未确认，已刷新选题列表。请稍后再次刷新查看，避免重复提交。" });
+        } catch {
+          setMessage({ type: "error", text: "生成结果尚未确认，列表刷新也未完成。请稍后刷新查看，避免重复提交。" });
+        }
+      } else {
+        setMessage({ type: "error", text: getApiErrorMessage(err, "生成选题失败") });
+      }
     } finally {
       setWorking(null);
     }

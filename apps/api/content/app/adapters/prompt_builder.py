@@ -418,15 +418,22 @@ def format_knowledge_flat(
     *,
     language: str = "zh-CN",
     max_items: int = 15,
+    include_scope: bool = False,
 ) -> str:
     """Format knowledge as a flat list (for topic generation context)."""
     if not knowledge_items:
         return ""
     is_en = language.startswith("en")
-    lines = [
-        f"- [{k.get('knowledge_type', 'general')}] {k.get('title', '')}: {k.get('content_raw', '')}"
-        for k in knowledge_items[:max_items]
-    ]
+    scope_labels = ({"offer": "Product facts", "workspace": "Company background"} if is_en else
+                    {"offer": "商品事实", "workspace": "企业背景"})
+    lines = []
+    for k in knowledge_items[:max_items]:
+        scope = k.get("scope_type") or "unknown"
+        scope_text = (
+            f"[scope={scope}; {scope_labels.get(scope, 'Unspecified scope' if is_en else '归属未标明')}] "
+            if include_scope else ""
+        )
+        lines.append(f"- {scope_text}[{k.get('knowledge_type', 'general')}] {k.get('title', '')}: {k.get('content_raw', '')}")
     header = "\nKnowledge base:" if is_en else "\n知识库："
     return header + "\n" + "\n".join(lines)
 

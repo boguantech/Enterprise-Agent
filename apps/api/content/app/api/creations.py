@@ -63,7 +63,10 @@ def _prediction_status_from(creation: Creation, task: TaskRun | None) -> tuple[s
             return "failed", f"prediction_status:{status}"
         return "failed", "prediction_status:unknown"
     if task is None:
-        if getattr(creation, "source_app", None) in {"manual", "content_studio"}:
+        # The single-script studio stream persists a Creation but deliberately
+        # does not enqueue the optional Oransim slow-chain task. Report that
+        # contract explicitly instead of presenting a permanent queue state.
+        if getattr(creation, "source_app", None) in {"manual", "content_studio", "script_writer"}:
             return "not_started", None
         return "pending", None
     if task.status == "failed":

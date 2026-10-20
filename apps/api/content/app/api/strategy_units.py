@@ -44,7 +44,7 @@ async def list_strategy_units(
     items, total = await svc.list(
         offer_id=offer_id, workspace_id=scoped_workspace_id, **pagination
     )
-    return PaginatedResponse(items=items, total=total, **pagination)
+    return PaginatedResponse(items=await svc.project_topic_counts(items), total=total, **pagination)
 
 
 @router.get("/{unit_id}", response_model=StrategyUnitResponse)
@@ -54,7 +54,7 @@ async def get_strategy_unit(
     svc = StrategyUnitService(db)
     unit = await svc.get(unit_id)
     await enforce_request_workspace_id(db, request, unit.workspace_id)
-    return unit
+    return (await svc.project_topic_counts([unit]))[0]
 
 
 @router.patch("/{unit_id}", response_model=StrategyUnitResponse)
@@ -67,7 +67,8 @@ async def update_strategy_unit(
     svc = StrategyUnitService(db)
     unit = await svc.get(unit_id)
     await enforce_request_workspace_id(db, request, unit.workspace_id)
-    return await svc.update(unit_id, data)
+    updated = await svc.update(unit_id, data)
+    return (await svc.project_topic_counts([updated]))[0]
 
 
 @router.delete("/{unit_id}", status_code=204)

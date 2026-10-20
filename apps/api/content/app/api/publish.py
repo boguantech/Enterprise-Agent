@@ -61,6 +61,11 @@ from app.schemas.dam_integration import (
     DamScriptSubmissionProjection,
 )
 
+
+def _is_script_content_type(value: object) -> bool:
+    normalized = str(value or "").strip().lower()
+    return normalized == "script" or normalized.startswith("script_")
+
 router = APIRouter(prefix="/publish", tags=["publish"])
 publishing_jobs_router = APIRouter(prefix="/publishing-jobs", tags=["publishing-jobs"])
 
@@ -373,7 +378,7 @@ async def _dam_script_projection(
     snapshot = dict(job.payload_snapshot or {})
     if (
         snapshot.get("review_mode") != "dam_real"
-        or snapshot.get("content_type") != "script"
+        or not _is_script_content_type(snapshot.get("content_type"))
         or job.approval_status != "confirmed"
         or not job.snapshot_hash
         or not job.confirmed_at
@@ -483,7 +488,7 @@ async def list_publish_jobs(
             job
             for job in rows
             if (job.payload_snapshot or {}).get("review_mode") == "dam_real"
-            and (job.payload_snapshot or {}).get("content_type") == "script"
+            and _is_script_content_type((job.payload_snapshot or {}).get("content_type"))
         ]
         total = len(eligible)
         selected = eligible[(pagination["page"] - 1) * pagination["page_size"] : pagination["page"] * pagination["page_size"]]

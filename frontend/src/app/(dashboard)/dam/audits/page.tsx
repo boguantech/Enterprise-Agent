@@ -106,8 +106,10 @@ export default function AuditsPage() {
     setShowRejectForm(false);
     try {
       const detail = await damService.getReviewTaskDetail(workspaceId, item.id);
+      if (detail.status !== "pending_review") setAudits((current) => current.filter((audit) => audit.id !== item.id));
       setSelectedAudit((current) => current?.id === item.id ? {
         ...current,
+        status: detail.status,
         title: detail.display_title || current.title,
         summary: detail.display_summary || current.summary,
         sourceDomain: detail.source_domain || current.sourceDomain,
@@ -349,7 +351,9 @@ export default function AuditsPage() {
 
               {/* Action Buttons */}
               <div className="pt-6 border-t border-slate-100 space-y-3">
-                {!showRejectForm ? (
+                {selectedAudit.status !== "pending_review" ? (
+                  <p className="text-xs text-slate-500">该任务已完成审核。</p>
+                ) : !showRejectForm ? (
                   <div className="flex gap-3">
                     <button
                       onClick={() => setShowRejectForm(true)}

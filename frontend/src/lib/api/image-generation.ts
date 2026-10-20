@@ -99,8 +99,8 @@ export interface ReferenceSuggestionsResponse {
 
 export interface CoverSuggestionResponse {
   brief?: string | null;
-  visual_tags?: string[];
-  asset_suggestions?: Array<ApiRecord>;
+  tags?: string[];
+  suggested_asset_ids?: string[];
   aspect_ratio?: string | null;
 }
 
@@ -201,7 +201,7 @@ export const imageGenerationApi = {
     contentApi.post<ImageJobResponse>(`/api/v1/creations/${creationId}/cover`, payload).then(unwrapData),
 
   suggestCover: (creationId: string, params?: { platform_id?: string | null }) =>
-    contentApi.get<CoverSuggestionResponse>(`/api/v1/creations/${creationId}/cover/suggest`, { params }).then(unwrapData),
+    contentApi.get<CoverSuggestionResponse>(`/api/v1/creations/${creationId}/cover/suggest`, { params, timeout: 120000 }).then(unwrapData),
 
   uploadReference: (payload: { file: File; offer_id: string; role?: string }) =>
     imageGenerationApi.referenceUpload(payload),

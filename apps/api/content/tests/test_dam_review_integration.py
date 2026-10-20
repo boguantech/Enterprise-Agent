@@ -27,6 +27,7 @@ from app.exceptions import AppError, ConflictError
 from app.models.content_audit_record import ContentAuditRecord
 from app.models.account_quota_policy import AccountQuotaPolicy
 from app.models.creation import Creation
+from app.models.offer import Offer
 from app.models.inbound_dam_receipt import InboundDamReceipt
 from app.models.publishing_job import PublishingJob
 from app.models.task_run import TaskRun
@@ -51,6 +52,7 @@ async def review_db():
             AccountQuotaPolicy.__table__,
             User.__table__,
             Creation.__table__,
+            Offer.__table__,
             PublishingJob.__table__,
             TaskRun.__table__,
             InboundDamReceipt.__table__,
@@ -164,6 +166,73 @@ async def _seed_bound_submission(session):
     session.add_all([user, creation])
     await session.flush()
     return workspace, user, creation
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("structured, expected", [
+    ({"content_type": "video"}, "script"),
+    (None, "script"),
+    ({"content_type": "text_post"}, "script_text_post"),
+])
+async def test_script_writer_persists_reviewable_type(review_db, structured, expected):
+    from app.application.script_writer_service import ScriptWriterService
+    from app.schemas.app import ScriptWriterRequest
+    async with review_db() as session:
+        workspace, _, _ = await _seed_bound_submission(session)
+        offer = Offer(workspace_id=workspace.id, name="stub tutorial product")
+        session.add(offer)
+        await session.flush()
+        creation_id = await ScriptWriterService(session)._save_creation(
+            ScriptWriterRequest(offer_id=offer.id, topic="stub shooting script"),
+            "Three shots", structured,
+        )
+        assert creation_id is not None
+        session.expire_all()
+        from uuid import UUID
+        saved = await session.get(Creation, UUID(creation_id))
+        assert saved.content_type == expected
+        assert saved.structured_content == structured
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("content_type, target", [
+    ("script", "script"), ("script_video", "script"), ("script_writer", "script"),
+    ("script_text_post", "script"), ("article", "proposal"),
+])
+async def test_review_submission_routes_generated_types(review_db, monkeypatch, content_type, target):
+    from unittest.mock import AsyncMock
+    from app.api import review_list
+    from app.schemas.review_list import ReviewListSubmitRequest, ReviewListSubmitItem
+    _enable_real(monkeypatch)
+    async with review_db() as session:
+        workspace, user, creation = await _seed_bound_submission(session)
+        creation.content_type = content_type
+        creation.review_batch_id = uuid4()
+        await session.flush()
+        monkeypatch.setattr(review_list, "enforce_request_workspace_id", AsyncMock(return_value=workspace.id))
+        monkeypatch.setattr(review_list, "get_request_user", AsyncMock(return_value=user))
+        result = await review_list.submit_review_list(
+            creation.review_batch_id,
+            ReviewListSubmitRequest(items=[ReviewListSubmitItem(creation_id=creation.id)]),
+            None, session,
+        )
+        job = await session.get(PublishingJob, result.jobs[0].publishing_job_id)
+        assert job.payload_snapshot["content_type"] == ("script" if target == "script" else content_type)
+        task = (await session.execute(select(TaskRun))).scalar_one()
+        assert task.params["target_type"] == target
+
+
+@pytest.mark.asyncio
+async def test_script_filter_includes_legacy_writer_types(review_db):
+    from app.infrastructure.creation_repo import CreationRepository
+    async with review_db() as session:
+        workspace, _, _ = await _seed_bound_submission(session)
+        for content_type in ("script_video", "script_writer", "script_text_post", "article"):
+            session.add(Creation(workspace_id=workspace.id, title="stub filter", content="stub body", content_type=content_type))
+        await session.flush()
+        rows, total = await CreationRepository(session).list(workspace_id=workspace.id, content_type="script")
+        assert total == 4
+        assert {row.content_type for row in rows} == {"script", "script_video", "script_writer", "script_text_post"}
 
 
 @pytest.mark.asyncio

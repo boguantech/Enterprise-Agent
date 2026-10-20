@@ -139,7 +139,6 @@ async function runUploadTask(
   try {
     const form = new FormData();
     Object.entries(policy.fields).forEach(([key, value]) => form.append(key, value));
-    form.append("success_action_status", "200");
     form.append("file", file);
     const uploadResponse = await fetch(policy.upload_url, { method: "POST", body: form });
     if (!uploadResponse.ok) throw new Error(`STORAGE_UPLOAD_${uploadResponse.status}`);
@@ -224,7 +223,7 @@ export default function DamPage() {
       return () => window.clearTimeout(timer);
     }
     let cancelled = false;
-    void damService.getPublishedScripts({ workspace_id: workspaceId, limit: 100, offset: 0 })
+    void damService.getApprovedScripts(workspaceId)
         .then((response) => setAvailableScripts(response.data.map((script) => ({ id: script.publishing_job_id || script.id || "", title: script.title }))))
         .catch((error) => {
           if (!cancelled) setScriptsError(getApiErrorMessage(error, "可关联脚本暂不可用。"));

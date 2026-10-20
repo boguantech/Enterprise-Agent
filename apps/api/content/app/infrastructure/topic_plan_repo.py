@@ -59,6 +59,16 @@ class TopicPlanRepository:
         stmt = select(func.count()).select_from(TopicPlan).where(TopicPlan.strategy_unit_id == unit_id)
         return (await self.session.execute(stmt)).scalar_one()
 
+    async def counts_by_strategy_unit(self, unit_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+        if not unit_ids:
+            return {}
+        stmt = (
+            select(TopicPlan.strategy_unit_id, func.count())
+            .where(TopicPlan.strategy_unit_id.in_(unit_ids))
+            .group_by(TopicPlan.strategy_unit_id)
+        )
+        return dict((await self.session.execute(stmt)).all())
+
     async def update_rating(self, plan_id: uuid.UUID, rating: int | None) -> TopicPlan | None:
         plan = await self.get_by_id(plan_id)
         if not plan:

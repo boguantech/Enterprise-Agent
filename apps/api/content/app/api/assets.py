@@ -7,7 +7,7 @@ import uuid
 
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, PlainTextResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.storage import LocalStorageAdapter
@@ -397,6 +397,22 @@ async def get_file(
             request=request,
             db=db,
             download=download,
+        )
+    # Text assets are persisted in ``content_text`` and intentionally have no
+    # storage object.  Serving the same field from the file endpoint keeps the
+    # generic "查看" action usable for callers that do not special-case copy
+    # assets (older clients did this).
+    if asset.asset_type == "copy":
+        if not asset.content_text:
+            raise HTTPException(status_code=404, detail="File not available")
+        headers = {"Cache-Control": "private, no-store"}
+        if download:
+            encoded_filename = quote(asset.file_name or "copy.txt", safe="")
+            headers["Content-Disposition"] = f"attachment; filename*=UTF-8''{encoded_filename}"
+        return PlainTextResponse(
+            content=asset.content_text,
+            media_type="text/plain; charset=utf-8",
+            headers=headers,
         )
     if not asset.storage_uri:
         raise HTTPException(status_code=404, detail="File not available")

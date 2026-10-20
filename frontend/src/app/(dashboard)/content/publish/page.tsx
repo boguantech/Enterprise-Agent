@@ -23,7 +23,7 @@ import { useGeneralStore } from "@/lib/store";
 import { assetsApi } from "@/lib/api/assets";
 import { creationsApi, type CreationResponse } from "@/lib/api/creations";
 import { getApiErrorMessage } from "@/lib/api/http";
-import { contentPerformanceSourceLabel, contentPlatformLabel, contentTypeLabel, metricFieldLabel, platformMetricLabel } from "@/lib/content-labels";
+import { contentPerformanceSourceLabel, contentPlatformLabel, contentTypeLabel, isScriptContentType, metricFieldLabel, platformMetricLabel } from "@/lib/content-labels";
 import {
   manualSourceReferenceError,
   normalizeSourceReference,
@@ -195,6 +195,7 @@ function getCreationType(creation?: CreationResponse | null, job?: PublishJob | 
     (typeof snapshot.content_type === "string" ? snapshot.content_type : "") ||
     creation?.content_type ||
     (creation?.source_app === "script_writer" ? "script" : "article");
+  if (isScriptContentType(type)) return "脚本";
   if (type === "video") return "视频";
   if (type === "script") return "脚本";
   if (type === "image") return "图片";
@@ -205,7 +206,7 @@ function getCreationType(creation?: CreationResponse | null, job?: PublishJob | 
 function isScriptCreation(creation?: CreationResponse | null, job?: PublishJob | null) {
   const snapshot = job ? getSnapshot(job) : {};
   if (snapshot.content_type === "video") return false;
-  return snapshot.content_type === "script" || creation?.content_type === "script" || creation?.source_app === "script_writer";
+  return isScriptContentType(snapshot.content_type) || isScriptContentType(creation?.content_type) || creation?.source_app === "script_writer";
 }
 
 function getTags(creation?: CreationResponse | null) {

@@ -41,8 +41,17 @@ class CreationRepository:
             base = base.where(Creation.offer_id == offer_id)
             count_base = count_base.where(Creation.offer_id == offer_id)
         if content_type:
-            base = base.where(Creation.content_type == content_type)
-            count_base = count_base.where(Creation.content_type == content_type)
+            # Script writer persists platform-specific aliases such as
+            # ``script_text_post``. They are all script workflow records.
+            type_clause = (
+                or_(
+                    Creation.content_type == "script",
+                    Creation.content_type.like("script\\_%", escape="\\"),
+                )
+                if content_type == "script" else Creation.content_type == content_type
+            )
+            base = base.where(type_clause)
+            count_base = count_base.where(type_clause)
         if source_app:
             # Trailing ":*" turns the value into a prefix glob — used by
             # the creations.html "MCP External" filter, which needs to

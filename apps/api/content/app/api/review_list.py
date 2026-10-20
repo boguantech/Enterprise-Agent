@@ -29,6 +29,11 @@ from app.schemas.review_list import (
 router = APIRouter(prefix="/review-list", tags=["review-list"])
 
 
+def _is_script_content_type(value: str | None) -> bool:
+    normalized = str(value or "").strip().lower()
+    return normalized == "script" or normalized.startswith("script_")
+
+
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -234,7 +239,7 @@ async def submit_review_list(
                 requested_by_user_id=actor.id,
                 target_type=(
                     "script"
-                    if str(creation.content_type or "").strip().lower() == "script"
+                    if _is_script_content_type(creation.content_type)
                     else "proposal"
                 ),
                 snapshot_overrides=overrides,

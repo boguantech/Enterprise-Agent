@@ -35,6 +35,7 @@ import { knowledgeApi } from "@/lib/api/knowledge";
 import { offersApi, type OfferResponse } from "@/lib/api/offers";
 import { strategyUnitsApi, type StrategyUnitResponse } from "@/lib/api/strategy-units";
 import { topicPlansApi, type TopicPlanResponse } from "@/lib/api/topic-plans";
+import { contentTypeLabel, isScriptContentType } from "@/lib/content-labels";
 import { NativeSelect } from "@/components/ui/native-select";
 import { appendThinkingText, StreamThinkingPanel } from "./stream-thinking-panel";
 
@@ -138,7 +139,8 @@ function getLanguageLabel(value: string) {
 }
 
 function getCreationTypeLabel(value?: string | null) {
-  return STUDIO_OPTION_I18N_ZH[value || ""] || "内容";
+  if (isScriptContentType(value)) return "脚本";
+  return contentTypeLabel(value) || STUDIO_OPTION_I18N_ZH[value || ""] || "内容";
 }
 
 function getTaskStatusLabel(value?: string | null) {
@@ -150,6 +152,7 @@ function getPredictionStatusLabel(value?: string | null) {
   if (status === "completed" || status === "done" || status === "success" || status === "succeeded") return "预测已完成";
   if (status === "running" || status === "processing") return "预测运行中";
   if (status === "failed" || status === "error") return "预测失败";
+  if (status === "not_started") return "预测未启动";
   return "预测排队中";
 }
 
@@ -158,6 +161,7 @@ function getPredictionStatusTone(value?: string | null) {
   if (status === "completed" || status === "done" || status === "success" || status === "succeeded") return "text-emerald-700";
   if (status === "failed" || status === "error") return "text-red-600";
   if (status === "running" || status === "processing") return "text-blue-700";
+  if (status === "not_started") return "text-slate-500";
   return "text-amber-700";
 }
 
@@ -1437,6 +1441,7 @@ function TextStudioRealPage({ mode }: { mode: StudioMode }) {
   const [coverBrief, setCoverBrief] = useState("");
   const [coverReferences, setCoverReferences] = useState<string[]>([]);
   const [coverSuggestionEmpty, setCoverSuggestionEmpty] = useState(false);
+  const coverSuggestionPendingRef = useRef(false);
   const resumedCoverPollsRef = useRef(new Set<string>());
 
   const sourceApp = mode === "article" ? "content_studio" : "script_writer";
@@ -2010,7 +2015,8 @@ function TextStudioRealPage({ mode }: { mode: StudioMode }) {
   };
 
   const suggestArticleCover = async () => {
-    if (!currentCreation || mode !== "article") return;
+    if (!currentCreation || mode !== "article" || busyId || coverSuggestionPendingRef.current) return;
+    coverSuggestionPendingRef.current = true;
     setBusyId("suggest-cover");
     setError("");
     setCoverBrief("");
@@ -2019,13 +2025,14 @@ function TextStudioRealPage({ mode }: { mode: StudioMode }) {
     try {
       const suggestion = await imageGenerationApi.suggestArticleCover(currentCreation.id, { platform_id: platformId });
       const nextBrief = suggestion.brief?.trim() || "";
-      const nextReferences = (suggestion.asset_suggestions || []).map((item) => String(item.asset_id || "")).filter(Boolean);
+      const nextReferences = (suggestion.suggested_asset_ids || []).filter(Boolean);
       setCoverBrief(nextBrief);
       setCoverReferences(nextReferences);
-      setCoverSuggestionEmpty(!nextBrief && nextReferences.length === 0 && (suggestion.visual_tags || []).length === 0);
+      setCoverSuggestionEmpty(!nextBrief && nextReferences.length === 0 && (suggestion.tags || []).length === 0);
     } catch (coverError) {
       setError(getApiErrorMessage(coverError, "封面建议失败"));
     } finally {
+      coverSuggestionPendingRef.current = false;
       setBusyId("");
     }
   };
@@ -2388,7 +2395,10 @@ function TextStudioRealPage({ mode }: { mode: StudioMode }) {
             <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-2">
                 <h2 className="text-sm font-bold text-slate-800">图文封面</h2>
-                <button type="button" onClick={suggestArticleCover} className="text-xs font-semibold text-blue-600">封面建议</button>
+                <button type="button" onClick={suggestArticleCover} disabled={Boolean(busyId)} className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 disabled:opacity-50">
+                  {busyId === "suggest-cover" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  {busyId === "suggest-cover" ? "正在获取建议" : "封面建议"}
+                </button>
               </div>
               <textarea
                 value={coverBrief}
@@ -2401,8 +2411,9 @@ function TextStudioRealPage({ mode }: { mode: StudioMode }) {
               {coverSuggestionEmpty ? (
                 <div data-testid="cover-suggestion-empty" className="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-3 text-sm text-slate-500">
                   <div className="font-semibold">暂无可用封面建议</div>
-                  <button type="button" onClick={suggestArticleCover} className="mt-2 text-xs font-semibold text-blue-600">
-                    重新获取建议
+                  <button type="button" onClick={suggestArticleCover} disabled={Boolean(busyId)} className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-blue-600 disabled:opacity-50">
+                    {busyId === "suggest-cover" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    {busyId === "suggest-cover" ? "正在获取建议" : "重新获取建议"}
                   </button>
                 </div>
               ) : null}

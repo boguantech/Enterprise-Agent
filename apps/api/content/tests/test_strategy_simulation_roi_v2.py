@@ -538,6 +538,12 @@ def test_creation_prediction_status_uses_task_state_and_structured_prediction():
     creation = SimpleNamespace(structured_content={})
 
     assert _prediction_status_from(creation, None) == ("pending", None)
+    creation.source_app = "script_writer"
+    assert _prediction_status_from(creation, None) == ("not_started", None)
+    for status in ("pending", "running", "completed", "failed"):
+        task = SimpleNamespace(status=status, error_message=None)
+        assert _prediction_status_from(creation, task) == (status, None)
+    creation.source_app = "acceptance_fixture"
     assert _prediction_status_from(creation, SimpleNamespace(status="running", error_message=None)) == ("running", None)
     assert _prediction_status_from(creation, SimpleNamespace(status="failed", error_message="oransim unavailable")) == (
         "failed",

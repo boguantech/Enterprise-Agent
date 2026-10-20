@@ -64,7 +64,10 @@ export const knowledgeApi = {
     page_size?: number;
   }) =>
     contentApi
-      .get<PaginatedResponse<KnowledgeItemResponse>>("/api/v1/knowledge", { params })
+      .get<PaginatedResponse<KnowledgeItemResponse>>("/api/v1/knowledge", {
+        params,
+        paramsSerializer: { indexes: null },
+      })
       .then(unwrapData)
       .then(normalizePage),
 
