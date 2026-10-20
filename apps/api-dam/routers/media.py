@@ -17,7 +17,7 @@ from config import settings
 from dependencies.auth import CurrentUser
 from dependencies.permissions import is_owner_or_admin, get_dam_role
 from dependencies.service_auth import require_content_hmac_actor, require_content_hmac_actor_body, store_safe_response
-from integrations.oss_client import get_download_url, delete_file
+from integrations.oss_client import get_download_url, get_preview_url, delete_file
 from models.media_file import MediaFile, MediaTag, TagOption, TagDimension
 from models.upload_task import UploadTask
 from models.integration_outbox import IntegrationOutbox
@@ -524,6 +524,44 @@ async def delete_media(
 
     if storage_key:
         delete_file(storage_key)
+
+
+@router.get(
+    "/{media_id}/preview",
+    response_model=dict,
+    dependencies=[Depends(require_content_hmac_actor("dam_downloader"))],
+)
+async def preview_media(
+    workspace_id: uuid.UUID,
+    media_id: uuid.UUID,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """图片素材的短时内联预览。视频没有现成封面，不在这里签发整段视频。"""
+    result = await db.execute(
+        select(MediaFile).where(
+            MediaFile.id == media_id,
+            MediaFile.workspace_id == workspace_id,
+        )
+    )
+    media = result.scalar_one_or_none()
+    if media is None:
+        raise HTTPException(status_code=404, detail="Media file not found")
+    if media.availability != "available":
+        raise HTTPException(status_code=409, detail="SOURCE_UNAVAILABLE")
+    if media.file_type != "image":
+        raise HTTPException(status_code=409, detail="PREVIEW_UNAVAILABLE")
+    url = get_preview_url(media.storage_key)
+    if url is None:
+        raise HTTPException(status_code=503, detail="PREVIEW_PROVIDER_UNAVAILABLE")
+    expires_at = datetime.now(timezone.utc) + timedelta(seconds=3600)
+    return contract_ok({
+        "resource_id": media.id,
+        "resource_version": int(media.resource_version or 1),
+        "url": url,
+        "expires_at": expires_at,
+        "content_disposition": "inline",
+        "mime_type": media.mime_type or "application/octet-stream",
+    })
 
 
 @router.get(

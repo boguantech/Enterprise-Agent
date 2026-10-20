@@ -180,6 +180,7 @@ export default function DamPage() {
   const [folderDownloadBusy, setFolderDownloadBusy] = useState(false);
   const [batchDownloadBusy, setBatchDownloadBusy] = useState(false);
   const [selectedFileIds, setSelectedFileIds] = useState<Set<string>>(new Set());
+  const [imagePreviewUrls, setImagePreviewUrls] = useState<Record<string, string>>({});
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -204,6 +205,15 @@ export default function DamPage() {
     if (sequence !== loadSequence.current) return;
     setFiles(nextFiles);
     setLoadedWorkspace(workspaceId);
+    const previews = await Promise.all(nextFiles.filter((file) => file.type === "image").map(async (file) => {
+      try {
+        return [file.id, await damService.getMediaPreviewUrl(workspaceId, file.id)] as const;
+      } catch {
+        return null;
+      }
+    }));
+    if (sequence !== loadSequence.current) return;
+    setImagePreviewUrls(Object.fromEntries(previews.filter((item) => item !== null)));
     setFolders(folderResponse.data.map((folder) => ({
       id: folder.name,
       name: folder.name.split("/").at(-1) || folder.name,
@@ -1017,6 +1027,7 @@ export default function DamPage() {
                     key={file.id}
                     file={file}
                     selected={selectedFileIds.has(file.id)}
+                    previewUrl={imagePreviewUrls[file.id]}
                     onToggleSelected={() => toggleFileSelected(file.id)}
                     onOpenDetail={() => openMediaDetail(file)}
                     onPreviewVideo={() => void openVideoPreview(file)}
@@ -1047,6 +1058,7 @@ export default function DamPage() {
                 key={file.id}
                 file={file}
                 selected={selectedFileIds.has(file.id)}
+                previewUrl={imagePreviewUrls[file.id]}
                 onToggleSelected={() => toggleFileSelected(file.id)}
                 onOpenDetail={() => openMediaDetail(file)}
                 onPreviewVideo={() => void openVideoPreview(file)}
@@ -1504,6 +1516,7 @@ export default function DamPage() {
 function FileCard({
   file,
   selected,
+  previewUrl,
   onToggleSelected,
   onOpenDetail,
   onPreviewVideo,
@@ -1512,6 +1525,7 @@ function FileCard({
 }: {
   file: MediaFile;
   selected: boolean;
+  previewUrl?: string;
   onToggleSelected: () => void;
   onOpenDetail: () => void;
   onPreviewVideo: () => void;
@@ -1522,7 +1536,10 @@ function FileCard({
     <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm flex flex-col group select-none">
       {/* File Thumbnail */}
       <div className="aspect-video bg-slate-100 border-b border-slate-100 flex items-center justify-center relative overflow-hidden shrink-0">
-        {file.type === "video" ? (
+        {previewUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- DAM preview URLs are short-lived signed object URLs.
+          <img src={previewUrl} alt="" className="h-full w-full object-cover" />
+        ) : file.type === "video" ? (
           <div className="absolute inset-0 bg-black/10 flex items-center justify-center">
             <div className="w-10 h-10 rounded-full bg-white/95 flex items-center justify-center shadow-lg text-slate-800">
               <PlayCircle className="w-5 h-5 text-slate-800 ml-0.5 fill-current" />

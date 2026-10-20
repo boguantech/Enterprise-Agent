@@ -438,6 +438,11 @@ export const damService = {
     return response.data.data.script_submission_ids;
   },
 
+  async getMediaPreviewUrl(workspaceId: string, mediaId: string): Promise<string> {
+    const response = await damApi.get(`/api/v1/dam-proxy/media/${mediaId}/preview`, { params: { workspace_id: workspaceId } });
+    return response.data.data.url;
+  },
+
   async getMediaDownloadUrl(workspaceId: string, mediaId: string): Promise<string> {
     const response = await damApi.get(`/api/v1/dam-proxy/media/${mediaId}/download`, { params: { workspace_id: workspaceId } });
     return response.data.data.url;

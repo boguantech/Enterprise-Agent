@@ -1040,6 +1040,23 @@ class DamContractClient:
         )
         return response.data
 
+    async def get_media_preview(
+        self,
+        *,
+        binding: DamActorBinding,
+        media_id: uuid.UUID,
+    ) -> DamShortLivedAccess:
+        response = await self._request(
+            operation="D-05.preview",
+            method="GET",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/media/{media_id}/preview",
+            query={"actor_id": str(binding.dam_actor_id)},
+            body=None,
+            response_model=DamSingleResponse[DamShortLivedAccess],
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+        )
+        return response.data
+
     async def delete_media(
         self,
         *,
