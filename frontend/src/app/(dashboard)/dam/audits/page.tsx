@@ -43,6 +43,7 @@ interface AuditItem {
 
 export default function AuditsPage() {
   const [activeTab, setActiveTab] = useState<"script" | "proposal" | "media" | "finished_video">("script");
+  const [statusFilter, setStatusFilter] = useState<"pending_review" | "approved">("pending_review");
   const [audits, setAudits] = useState<AuditItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -60,7 +61,7 @@ export default function AuditsPage() {
       setError(null);
       const response = await damService.getReviewTasks({
         workspace_id: workspaceId,
-        status: "pending_review",
+        status: statusFilter,
         page: 1,
         page_size: 100,
       });
@@ -94,7 +95,7 @@ export default function AuditsPage() {
     } finally {
       setLoading(false);
     }
-  }, [workspaceId]);
+  }, [statusFilter, workspaceId]);
 
   // 加载审核任务
   useEffect(() => {
@@ -156,7 +157,7 @@ export default function AuditsPage() {
   const handleApprove = async (id: string) => {
     try {
       await damService.approveReviewTask(workspaceId, id, "审核通过");
-      setAudits(audits.filter((a) => a.id !== id));
+      setAudits((current) => current.map((audit) => audit.id === id ? { ...audit, status: "approved" } : audit));
       setSelectedAudit(null);
       triggerToast("已通过审核！回执已异步派发至业务模块。");
     } catch (err) {
@@ -182,7 +183,7 @@ export default function AuditsPage() {
     }
   };
 
-  const filteredItems = audits.filter((a) => a.type === activeTab);
+  const filteredItems = audits.filter((audit) => audit.type === activeTab && audit.status === statusFilter);
 
   return (
     <div className="space-y-6">
@@ -209,6 +210,24 @@ export default function AuditsPage() {
         <p className="text-sm text-slate-500 mt-1">
           在此审批内容域提交的脚本与策划方案，以及素材域提审的成品视频。
         </p>
+      </div>
+
+      <div className="flex gap-2">
+        {([
+          ["pending_review", "待审核"],
+          ["approved", "已通过"],
+        ] as const).map(([status, label]) => (
+          <button
+            key={status}
+            type="button"
+            onClick={() => { setStatusFilter(status); setSelectedAudit(null); }}
+            className={`rounded-lg border px-3 py-1.5 text-sm font-semibold ${
+              statusFilter === status ? "border-blue-600 bg-blue-50 text-blue-700" : "border-slate-200 bg-white text-slate-600"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       {/* Tabs */}
