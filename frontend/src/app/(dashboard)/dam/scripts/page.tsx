@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { Search, Plus, Trash2, CheckCircle2, AlertCircle } from "lucide-react";
 import { damService, type DamScript } from "@/lib/api/dam";
+import { getApiErrorMessage } from "@/lib/api/http";
 import { useGeneralStore } from "@/lib/store";
 
 interface ScriptItem {
@@ -90,7 +91,7 @@ export default function ShootingScriptsPage() {
   };
 
   const handleDelete = async (id: string) => {
-    try { await damService.deleteLocalScript(workspaceId, id); await reloadScripts(); triggerToast("脚本已删除。"); } catch { triggerToast("删除失败，请重试。"); }
+    try { await damService.deleteLocalScript(workspaceId, id); await reloadScripts(); triggerToast("脚本已删除。"); } catch (error) { triggerToast(getApiErrorMessage(error, "删除失败，请重试。")); }
   };
 
   const filteredScripts = scripts.filter((s) => {

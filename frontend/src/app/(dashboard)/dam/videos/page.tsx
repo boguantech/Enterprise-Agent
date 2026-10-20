@@ -318,7 +318,7 @@ export default function FinishedVideosPage() {
       damService.deleteVideo(workspaceId, id).then(() => {
         setVideos((prev) => prev.filter((v) => v.id !== id));
         triggerToast("已删除视频记录");
-      }).catch(() => triggerToast("删除失败，请稍后重试。"));
+      }).catch((error) => triggerToast(getApiErrorMessage(error, "删除失败，请稍后重试。")));
     }
   };
 

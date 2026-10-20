@@ -615,8 +615,8 @@ export default function DamPage() {
       setFiles((current) => current.filter((item) => item.id !== file.id));
       if (selectedFile?.id === file.id) { setSelectedFileId(""); setMediaDetail(null); }
       triggerToast(`已删除素材：${file.name}`);
-    } catch {
-      triggerToast("素材删除失败，请检查权限后重试。");
+    } catch (error) {
+      triggerToast(getApiErrorMessage(error, "素材删除失败，请重试。"));
     }
   };
 
