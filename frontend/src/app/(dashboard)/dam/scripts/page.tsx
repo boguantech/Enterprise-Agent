@@ -3,12 +3,14 @@
 import { useState, useEffect } from "react";
 import { Search, Plus, Trash2, CheckCircle2, AlertCircle } from "lucide-react";
 import { damService, type DamScript } from "@/lib/api/dam";
+import { offersApi } from "@/lib/api/offers";
 import { getApiErrorMessage } from "@/lib/api/http";
 import { useGeneralStore } from "@/lib/store";
 
 interface ScriptItem {
   id: string;
   title: string;
+  content: string;
   reviewStatus: "review" | "approved" | "rejected";
 }
 
@@ -18,6 +20,7 @@ interface ScriptItem {
 const mapScript = (script: DamScript): ScriptItem => ({
   id: script.id || "",
   title: script.title,
+  content: script.content || "",
   reviewStatus: script.status === "approved" ? "approved" : script.status === "rejected" ? "rejected" : "review",
 });
 
@@ -31,7 +34,9 @@ export default function ShootingScriptsPage() {
 
   // 新建脚本弹窗状态
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [newScript, setNewScript] = useState({ title: "" });
+  const [editingScriptId, setEditingScriptId] = useState("");
+  const [newScript, setNewScript] = useState({ title: "", content: "" });
+  const [extracting, setExtracting] = useState(false);
 
   const [toast, setToast] = useState<string | null>(null);
 
@@ -83,7 +88,10 @@ export default function ShootingScriptsPage() {
   const handleCreateScript = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newScript.title.trim()) return;
-    try { await damService.createLocalScript(workspaceId, { title: newScript.title.trim(), content: newScript.title.trim() }); setShowCreateModal(false); setNewScript({ title: "" }); await reloadScripts(); triggerToast("脚本已创建并进入审核。"); } catch { triggerToast("脚本创建失败，请重试。"); }
+    try { const payload = { title: newScript.title.trim(), content: newScript.content.trim() };
+      if (editingScriptId) await damService.updateLocalScript(workspaceId, editingScriptId, payload);
+      else await damService.createLocalScript(workspaceId, payload);
+      setShowCreateModal(false); setEditingScriptId(""); setNewScript({ title: "", content: "" }); await reloadScripts(); triggerToast("脚本已创建并进入审核。"); } catch { triggerToast("脚本创建失败，请重试。"); }
   };
 
   const handleApprove = async (id: string) => {
@@ -224,6 +232,14 @@ export default function ShootingScriptsPage() {
                     <td className="py-3 px-4">{getStatusBadge(s.reviewStatus)}</td>
                     <td className="py-3 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
+                        {s.reviewStatus !== "approved" && (
+                          <button
+                            onClick={() => { setEditingScriptId(s.id); setNewScript({ title: s.title, content: s.content || "" }); setShowCreateModal(true); }}
+                            className="px-2 py-0.5 rounded border border-slate-200 text-xs font-semibold text-slate-600"
+                          >
+                            编辑
+                          </button>
+                        )}
                         {s.reviewStatus === "review" && (
                           <button
                             onClick={() => handleApprove(s.id)}
@@ -263,7 +279,7 @@ export default function ShootingScriptsPage() {
           }}
         >
           <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
-            <h2 className="text-lg font-bold text-slate-900 mb-4">新建拍摄脚本</h2>
+            <h2 className="text-lg font-bold text-slate-900 mb-4">{editingScriptId ? "编辑拍摄脚本" : "新建拍摄脚本"}</h2>
             <form onSubmit={handleCreateScript} className="space-y-4">
               <div>
                 <label htmlFor="script-title" className="block text-sm font-medium text-slate-700 mb-1.5">
@@ -277,6 +293,39 @@ export default function ShootingScriptsPage() {
                   onChange={(e) => setNewScript({ ...newScript, title: e.target.value })}
                   placeholder="如：脚本8: 泽山无机石耐磨测试"
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-slate-50/50 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                />
+              </div>
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-3">
+                  <label htmlFor="script-content" className="block text-sm font-medium text-slate-700">脚本正文</label>
+                  <label className="cursor-pointer text-xs font-semibold text-blue-600">
+                    {extracting ? "正在提取" : "从文件提取"}
+                    <input
+                      type="file"
+                      accept=".pdf,.docx,.pptx,.xlsx,.csv,.txt,.md,.doc"
+                      className="sr-only"
+                      disabled={extracting}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = "";
+                        if (!file) return;
+                        setExtracting(true);
+                        void offersApi.extractText({ file }).then((result) => {
+                          setNewScript((current) => ({ ...current, content: result.text }));
+                        }).catch((error) => {
+                          triggerToast(getApiErrorMessage(error, "文件正文提取失败。"));
+                        }).finally(() => setExtracting(false));
+                      }}
+                    />
+                  </label>
+                </div>
+                <textarea
+                  id="script-content"
+                  value={newScript.content}
+                  onChange={(event) => setNewScript({ ...newScript, content: event.target.value })}
+                  rows={6}
+                  placeholder="正文可选；也可上传 PDF、Word、PPT、表格、CSV、TXT 或 Markdown 提取正文。"
+                  className="w-full resize-y rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                 />
               </div>
 

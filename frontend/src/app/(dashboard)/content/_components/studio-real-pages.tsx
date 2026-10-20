@@ -20,7 +20,7 @@ import {
   Trash2,
 } from "lucide-react";
 
-import { assetHasUsableFile, assetHasUsablePreview, assetThumbnailUrl, assetsApi, type AssetResponse, type AssetSliceResponse } from "@/lib/api/assets";
+import { assetHasUsableFile, assetHasUsablePreview, assetThumbnailUrl, assetsApi, type AssetResponse, type AssetSliceResponse, type SourceMediaCandidate } from "@/lib/api/assets";
 import { appsApi, type ScriptWriterBatchCreation, type ScriptWriterOption, type TopicStudioContextPreview } from "@/lib/api/apps";
 import { creationsApi, type BrollPlanItem, type BrollSuggestionMatch, type CreationResponse } from "@/lib/api/creations";
 import { getApiErrorMessage, toUserFacingErrorMessage } from "@/lib/api/http";
@@ -242,6 +242,7 @@ function getCreationSections(creation?: CreationResponse | null) {
         visual_direction: typeof section.visual_direction === "string" ? section.visual_direction : "",
         image_hint: typeof section.image_hint === "string" ? section.image_hint : "",
         duration_seconds: typeof section.duration_seconds === "number" ? section.duration_seconds : null,
+        media_id: typeof section.media_id === "string" ? section.media_id : "",
       };
     })
     .filter((section) => section.text || section.visual_direction || section.image_hint);
@@ -1433,6 +1434,8 @@ function TextStudioRealPage({ mode }: { mode: StudioMode }) {
   const [historyPage, setHistoryPage] = useState(1);
   const [busyId, setBusyId] = useState("");
   const [sectionDrafts, setSectionDrafts] = useState<Record<string, string>>({});
+  const [sectionOriginals, setSectionOriginals] = useState<Record<string, string>>({});
+  const [sectionMediaOptions, setSectionMediaOptions] = useState<SourceMediaCandidate[]>([]);
   const [refineInstruction, setRefineInstruction] = useState("");
   const [brollConstraint, setBrollConstraint] = useState("");
   const [brollAspect, setBrollAspect] = useState("portrait");
@@ -1445,6 +1448,29 @@ function TextStudioRealPage({ mode }: { mode: StudioMode }) {
   const resumedCoverPollsRef = useRef(new Set<string>());
 
   const sourceApp = mode === "article" ? "content_studio" : "script_writer";
+  const setSectionMedia = (sectionId: string, mediaId: string) => {
+    if (!currentCreation) return;
+    const structured = getStructuredContent(currentCreation) || {};
+    const sectionsRecord = asRecord(structured.sections) || {};
+    const existing = asRecord(sectionsRecord[sectionId]) || {};
+    setCurrentCreation({
+      ...currentCreation,
+      structured_content: {
+        ...structured,
+        sections: { ...sectionsRecord, [sectionId]: { ...existing, media_id: mediaId } },
+      },
+    });
+  };
+  useEffect(() => {
+    if (mode !== "script") return;
+    let cancelled = false;
+    void assetsApi.listSourceMedia({ page: 1, page_size: 100 }).then((page) => {
+      if (!cancelled) setSectionMediaOptions(page.data.filter((media) => media.availability === "available"));
+    }).catch((loadError) => {
+      if (!cancelled) setError(getApiErrorMessage(loadError, "可挂接素材读取失败。"));
+    });
+    return () => { cancelled = true; };
+  }, [mode]);
   const title = mode === "article" ? "图文创作工作室" : "脚本创作工作室";
   const description =
     mode === "article" ? "根据商品资料和创作方向，生成适合不同平台发布的图文" : "为短视频平台生成分镜脚本，支持多个版本和效果预估";
@@ -1939,6 +1965,7 @@ function TextStudioRealPage({ mode }: { mode: StudioMode }) {
       const currentSection = sections.find((section) => section.id === sectionId);
       const updated = await creationsApi.updateSection(currentCreation.id, sectionId, {
         new_text: sectionDrafts[sectionId] ?? currentSection?.text ?? "",
+        media_id: currentSection?.media_id || null,
       });
       setCurrentCreation(updated);
       setGenerated(getCreationText(updated));
@@ -1954,6 +1981,10 @@ function TextStudioRealPage({ mode }: { mode: StudioMode }) {
     if (!currentCreation || !refineInstruction.trim()) return;
     const targetIds = sectionIds?.length ? sectionIds : sections.map((section) => section.id);
     if (targetIds.length === 0) return;
+    const originals = Object.fromEntries(targetIds.map((id) => {
+      const section = sections.find((item) => item.id === id);
+      return [id, sectionDrafts[id] ?? section?.text ?? ""];
+    }));
     setBusyId("refine-sections");
     setError("");
     try {
@@ -1964,6 +1995,7 @@ function TextStudioRealPage({ mode }: { mode: StudioMode }) {
       });
       setCurrentCreation(updated);
       setGenerated(getCreationText(updated));
+      setSectionOriginals((current) => ({ ...current, ...originals }));
       setSectionDrafts((current) => {
         const next = { ...current };
         targetIds.forEach((id) => {
@@ -2210,7 +2242,7 @@ function TextStudioRealPage({ mode }: { mode: StudioMode }) {
               )}
             </div>
 
-            <StudioResultCanvas
+            {sections.length === 0 && <StudioResultCanvas
               title="本次生成结果"
               emptyTitle={mode === "article" ? "开始您的图文内容创作" : "开始您的脚本内容创作"}
                       emptyDetail={mode === "article" ? "先输入或自动推荐选题，点击“生成图文”，系统会输出可编辑的结构化内容" : "先输入或自动推荐选题，点击“生成脚本”，系统会输出可复用的分镜脚本"}
@@ -2228,7 +2260,7 @@ function TextStudioRealPage({ mode }: { mode: StudioMode }) {
             >
               {generating && !generated ? <StateBox title="正在接收流式生成内容" /> : null}
               {generated ? <pre className="whitespace-pre-wrap rounded-lg bg-slate-50 p-4 text-sm leading-relaxed text-slate-700">{generated}</pre> : undefined}
-            </StudioResultCanvas>
+            </StudioResultCanvas>}
           </div>
 
           {currentCreation && sections.length > 0 && (
@@ -2283,6 +2315,12 @@ function TextStudioRealPage({ mode }: { mode: StudioMode }) {
                       </button>
                     </div>
                   </div>
+                  {sectionOriginals[section.id] && (
+                    <div className="mb-2 grid gap-2 md:grid-cols-2">
+                      <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs leading-5 text-slate-500 whitespace-pre-wrap">改写前：{sectionOriginals[section.id]}</div>
+                      <div className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs leading-5 text-slate-700 whitespace-pre-wrap">改写后：{section.text || ""}</div>
+                    </div>
+                  )}
                   <textarea
                     value={sectionDrafts[section.id] ?? section.text ?? ""}
                     onChange={(event) => setSectionDrafts((current) => ({ ...current, [section.id]: event.target.value }))}
@@ -2295,6 +2333,20 @@ function TextStudioRealPage({ mode }: { mode: StudioMode }) {
                         <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
                           <span className="font-bold text-slate-500">画面方向：</span>
                           {section.visual_direction}
+                          <div className="mt-2 flex items-center gap-2">
+                            <select
+                              value={section.media_id}
+                              onChange={(event) => setSectionMedia(section.id, event.target.value)}
+                              className="min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs"
+                            >
+                              <option value="">选择已有素材</option>
+                              {sectionMediaOptions.map((media) => <option key={media.id} value={media.id}>{media.original_filename || media.title}</option>)}
+                            </select>
+                            {section.media_id && (
+                              // eslint-disable-next-line @next/next/no-img-element -- Content asset thumbnails are served by the backend.
+                              <img src={assetThumbnailUrl(section.media_id)} alt="" className="h-10 w-16 rounded object-cover" />
+                            )}
+                          </div>
                         </div>
                       ) : null}
                       {section.image_hint ? (

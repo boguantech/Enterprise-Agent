@@ -374,6 +374,7 @@ class CreationService:
         creation_id: uuid.UUID,
         section_id: str,
         new_text: str,
+        media_id: uuid.UUID | None = None,
     ) -> Creation:
         """Manual section edit — no LLM. Updates sections[id].text +
         rebuilds the plain mirror, single transaction."""
@@ -394,6 +395,8 @@ class CreationService:
 
         existing = dict(sections.get(section_id) or {})
         existing["text"] = new_text.strip()
+        if media_id is not None:
+            existing["media_id"] = str(media_id)
         sections[section_id] = existing
         sc["sections"] = sections
 
