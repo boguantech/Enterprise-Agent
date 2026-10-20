@@ -76,7 +76,7 @@ function mapVideoItem(
 ): VideoItem {
   return {
     id: video.id,
-    title: video.title,
+    title: video.original_filename || video.title,
     associatedScriptTitle: scripts.find((script) => script.id === video.source_script_submission_id)?.title || "无",
     associatedScriptId: video.source_script_submission_id,
     reviewStatus: video.review_status === "approved" ? "approved" : video.review_status === "rejected" ? "rejected" : "review",
