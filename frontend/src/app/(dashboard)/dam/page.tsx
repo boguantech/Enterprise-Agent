@@ -22,6 +22,7 @@ import {
   PlayCircle,
 } from "lucide-react";
 import { getApiErrorMessage } from "@/lib/api/http";
+import { formatBytes } from "@/lib/format-bytes";
 import { damService, type DamMedia, type DamMediaAiTags, type DamTagDimension, type DamUploadTaskDetail, type DamUploadTaskPolicy } from "@/lib/api/dam";
 import {
   DAM_FOLDER_DOWNLOAD_FAILED_MESSAGE,
@@ -107,7 +108,7 @@ function mapMediaFile(media: DamMedia): MediaFile {
     id: media.id,
     name: media.original_filename || media.title,
     type: (media.file_type === "video" ? "video" : media.file_type === "image" ? "image" : "document") as MediaFile["type"],
-    size: `${media.file_size} B`,
+    size: formatBytes(media.file_size),
     uploadedAt: new Date(media.created_at).toLocaleString("zh-CN"),
     tags: [...media.custom_tags, ...media.tags.map((tag) => tag.value)],
     tagRefs: media.tags.map((tag) => ({
@@ -207,7 +208,7 @@ export default function DamPage() {
       id: folder.name,
       name: folder.name.split("/").at(-1) || folder.name,
       fileCount: folder.total_files,
-      totalSize: `${folder.total_size} B`,
+      totalSize: formatBytes(folder.total_size),
       parentId: folder.name.includes("/") ? folder.name.slice(0, folder.name.lastIndexOf("/")) : null,
     })));
     } catch (error) {

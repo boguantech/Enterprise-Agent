@@ -16,6 +16,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { getApiErrorMessage } from "@/lib/api/http";
+import { formatBytes } from "@/lib/format-bytes";
 import { damService, type DamVideo } from "@/lib/api/dam";
 import {
   downloadDamTargetsInSequence,
@@ -80,7 +81,7 @@ function mapVideoItem(
     associatedScriptId: video.source_script_submission_id,
     reviewStatus: video.review_status === "approved" ? "approved" : video.review_status === "rejected" ? "rejected" : "review",
     availability: video.availability,
-    fileSize: `${video.file_size} B`,
+    fileSize: formatBytes(video.file_size),
     createdAt: new Date(video.created_at).toLocaleDateString("zh-CN"),
     note: "",
     resourceVersion: video.resource_version,
