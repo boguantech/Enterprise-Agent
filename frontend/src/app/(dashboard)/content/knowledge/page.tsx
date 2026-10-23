@@ -30,7 +30,10 @@ import {
 import { offersApi } from "@/lib/api/offers";
 import { knowledgeTypeLabel, KNOWLEDGE_TYPE_LABELS } from "@/lib/content-labels";
 import { appendThinkingText, StreamThinkingPanel } from "../_components/stream-thinking-panel";
-import { FileExtractDropzone } from "../_components/file-extract-dropzone";
+import { useFileBatch } from "@/components/file-batch";
+import { KnowledgeEditor } from "../_components/knowledge-editor";
+import { MarkdownMessage } from "../_components/markdown-message";
+import { DocumentResults, FileExtractDropzone } from "../_components/file-extract-dropzone";
 
 const typeOptions: Array<{ value: KnowledgeType | "all"; label: string }> = [
   { value: "all", label: "全部类型" },
@@ -49,7 +52,6 @@ function localizeKnowledgeText(value?: string | null) {
   return (value || "")
     .replace(/AI/g, "智能")
     .replace(/FAQ/g, "常见问题")
-    .replace(/\s+/g, " ")
     .trim();
 }
 
@@ -67,8 +69,10 @@ function KnowledgeCard({
   item,
   onDelete,
   onToggle,
+  onSaved,
 }: {
   item: KnowledgeItemResponse;
+  onSaved: () => Promise<unknown>;
   onDelete: (id: string) => void;
   onToggle: (item: KnowledgeItemResponse, flag: "favorite" | "obsolete") => void;
 }) {
@@ -92,6 +96,7 @@ function KnowledgeCard({
           <p className="text-sm text-slate-500 line-clamp-3 mt-1 whitespace-pre-wrap" title={localizeKnowledgeText(item.content_raw) || undefined}>
             {localizeKnowledgeText(item.content_raw) || "无正文"}
           </p>
+          <KnowledgeEditor item={item} onSaved={onSaved} />
         </div>
         <button
           onClick={() => onToggle(item, "favorite")}
@@ -129,7 +134,7 @@ function KnowledgeAnswer({
         <span className="rounded-full bg-white px-2 py-0.5">可用资料 {answer.knowledge_count}</span>
         {!answer.has_relevant_knowledge && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-700">相关资料不足</span>}
       </div>
-      <p className="whitespace-pre-wrap text-sm leading-6 text-slate-700">{localizeKnowledgeText(answer.answer)}</p>
+      <MarkdownMessage content={localizeKnowledgeText(answer.answer)} />
       {answer.referenced_knowledge.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
           {answer.referenced_knowledge.map((item) => (
@@ -339,26 +344,23 @@ export default function KnowledgePage() {
     }
   };
 
-  const extractFromFile = async (file: File) => {
+  const documents = useFileBatch((file: File) => offersApi.extractText({ file }));
+  const importDocuments = async () => {
+    const successful = documents.items.filter((item) => item.status === "success");
+    if (!ensureScope() || !successful.length) return;
     setWorking("extract-file");
     setMessage(null);
     try {
-      const result = await offersApi.extractText({ file });
-      await upsertItems(
-        [{
-          scope_type: scopeType,
-          scope_id: scopeId as string,
-          knowledge_type: "general",
-          title: result.filename || file.name,
-          content_raw: result.text,
-          source_type: "file",
-          source_ref: file.name,
-          language: "zh-CN",
-        }],
-        "文件提取完成"
-      );
+      await knowledgeApi.batchUpsert({
+        scope_type: scopeType, scope_id: scopeId as string,
+        items: successful.map((item) => ({ scope_type: scopeType, scope_id: scopeId as string, knowledge_type: "general", title: item.file.name, content_raw: item.result!.text, source_type: "file", source_ref: item.file.name, language: "zh-CN" })),
+      });
+      successful.forEach((item) => documents.remove(item.id));
+      await mutateKnowledge();
+      showMessage("success", "所选资料已写入知识库");
     } catch (err) {
-      showMessage("error", getApiErrorMessage(err, "文件提取失败"));
+      showMessage("error", getApiErrorMessage(err, "资料写入失败，提取结果已保留。"));
+    } finally {
       setWorking(null);
     }
   };
@@ -432,7 +434,6 @@ export default function KnowledgePage() {
       await appsApi.streamKbQa(payload, (eventName, data) => {
         if (eventName === "thinking" && typeof data === "string") {
           setQaThinking((current) => appendThinkingText(current, data));
-          setQaThinkingOpen(true);
         }
         if (eventName === "thinking_done") {
           setQaThinkingOpen(false);
@@ -445,7 +446,6 @@ export default function KnowledgePage() {
           completed = true;
           setQaResult(data);
           setQaStreamingAnswer("");
-          setQaThinking("");
           setQaThinkingOpen(false);
         }
         if (eventName === "error" && data && typeof data === "object" && "message" in data) {
@@ -630,10 +630,12 @@ export default function KnowledgePage() {
                 </button>
               </div>
               <FileExtractDropzone
-                disabled={working !== null}
-                loading={working === "extract-file"}
-                onFile={extractFromFile}
+                disabled={working !== null || documents.busy}
+                loading={documents.busy}
+                onFiles={(files) => void documents.add(files)}
               />
+              <DocumentResults {...documents} />
+              {documents.items.some((item) => item.status === "success") && <button type="button" disabled={documents.busy || working !== null} onClick={importDocuments} className="rounded-lg bg-blue-600 px-3 py-2 text-sm text-white disabled:opacity-50">确认导入已提取资料</button>}
             </div>
 
             <form onSubmit={batchImport} className="border-t border-slate-100 pt-4">
@@ -718,14 +720,14 @@ export default function KnowledgePage() {
             )}
             <StreamThinkingPanel
               text={qaThinking}
-              open={qaThinkingOpen && qaWorking && !qaResult}
+              open={qaThinkingOpen}
               onOpenChange={setQaThinkingOpen}
-              active={qaWorking && qaThinkingOpen && !qaResult}
+              active={qaWorking && !qaResult}
               className="mt-4"
             />
             {qaStreamingAnswer && !qaResult && (
               <div className="mt-4 rounded-lg border border-blue-100 bg-blue-50/60 p-4">
-                <p className="whitespace-pre-wrap text-sm leading-6 text-slate-700">{qaStreamingAnswer}</p>
+                <MarkdownMessage content={qaStreamingAnswer} />
               </div>
             )}
             {qaResult && <KnowledgeAnswer answer={qaResult} />}
@@ -747,7 +749,7 @@ export default function KnowledgePage() {
           ) : (
             <div className="space-y-3">
               {items.map((item) => (
-                <KnowledgeCard key={item.id} item={item} onDelete={deleteItem} onToggle={toggleItemFlag} />
+                <KnowledgeCard key={item.id} item={item} onDelete={deleteItem} onToggle={toggleItemFlag} onSaved={mutateKnowledge} />
               ))}
             </div>
           )}

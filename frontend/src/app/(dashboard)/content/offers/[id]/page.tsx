@@ -1,5 +1,8 @@
 "use client";
 
+import { FileResults, useFileBatch } from "@/components/file-batch";
+import { KnowledgeEditor } from "../../_components/knowledge-editor";
+
 /* eslint-disable @next/next/no-img-element */
 /* eslint-disable react-hooks/set-state-in-effect */
 
@@ -657,6 +660,7 @@ function KnowledgeTab({
                   </div>
                   <div className="font-medium text-sm text-slate-800">{item.title}</div>
                   <p className="text-sm text-slate-500 line-clamp-2 mt-1" title={item.content_raw || undefined}>{item.content_raw || "无正文"}</p>
+                  <KnowledgeEditor item={item} onSaved={onChanged} />
                 </div>
                 <button
                   onClick={() => deleteItem(item.id)}
@@ -832,27 +836,14 @@ function AssetsTab({ offerId, onChanged }: { offerId: string; onChanged: () => v
     onChanged();
   };
 
+  const uploads = useFileBatch(async (file: File) => {
+    return assetsApi.upload({ file, scope_type: "offer", scope_id: offerId, asset_type: inferAssetType(file), language: "zh-CN" });
+  });
   const uploadAsset = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+    const files = Array.from(event.target.files ?? []);
     event.target.value = "";
-    if (!file) return;
-    setWorking("upload");
-    setMessage(null);
-    try {
-      await assetsApi.upload({
-        file,
-        scope_type: "offer",
-        scope_id: offerId,
-        asset_type: inferAssetType(file),
-        language: "zh-CN",
-      });
-      setMessage({ type: "success", text: "素材已上传，识别结果稍后会在列表中更新。" });
-      await refresh();
-    } catch (err) {
-      setMessage({ type: "error", text: getApiErrorMessage(err, "素材上传失败") });
-    } finally {
-      setWorking(null);
-    }
+    await uploads.add(files);
+    await refresh();
   };
 
   const startEdit = (asset: AssetResponse) => {
@@ -1027,13 +1018,15 @@ function AssetsTab({ offerId, onChanged }: { offerId: string; onChanged: () => v
             <div className="mb-3 flex items-center justify-between gap-3">
               <div>
                 <div className="text-sm font-semibold text-slate-900">补充素材</div>
-                <div className="mt-1 text-xs text-slate-400">上传文件或保存文案，都会进入当前商品素材</div>
+                <div className="mt-1 text-xs text-slate-400">上传文件或保存文案，都会进入当前商品素材；单个文件最多 25 MiB</div>
               </div>
               <label className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition-all duration-200 hover:bg-slate-50 active:scale-95" title="上传素材" aria-label="上传素材">
-                {working === "upload" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-                <input type="file" className="hidden" onChange={uploadAsset} />
+                {uploads.busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                <input type="file" multiple disabled={uploads.busy} className="hidden" onChange={uploadAsset} />
               </label>
             </div>
+              <FileResults {...uploads} retry={async () => { await uploads.retry(); await refresh(); }} />
+
             <div className="space-y-2">
               <input
                 value={copyTitle}

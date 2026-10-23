@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useFileBatch } from "@/components/file-batch";
 import Image from "next/image";
 import Link from "next/link";
 import useSWR from "swr";
@@ -35,7 +36,7 @@ import {
   type ScoreBreakdown,
 } from "@/lib/api/offers";
 import { knowledgeTypeLabel } from "@/lib/content-labels";
-import { FileExtractDropzone } from "../_components/file-extract-dropzone";
+import { DocumentResults, FileExtractDropzone } from "../_components/file-extract-dropzone";
 
 const typeConfig: Record<OfferType, { label: string; bg: string; text: string }> = {
   product: { label: "实体/数字产品", bg: "bg-blue-50", text: "text-blue-600" },
@@ -124,7 +125,7 @@ function OfferCard({
             event.preventDefault();
             setMenuOpen((open) => !open);
           }}
-          className="w-7 h-7 rounded-md flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 opacity-0 group-hover:opacity-100 transition-all"
+          className="w-7 h-7 rounded-md flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 transition-all"
           aria-label="更多操作"
         >
           <MoreVertical className="w-4 h-4" />
@@ -264,16 +265,19 @@ function CreateWizardModal({
   const [createdOfferId, setCreatedOfferId] = useState<string | null>(null);
   const [step, setStep] = useState<0 | 1 | 2>(0);
 
+  const documents = useFileBatch((file: File) => offersApi.extractText({ file }));
+
   if (!open) return null;
 
   const resetAndClose = () => {
-    if (working) return;
+    if (working || documents.busy) return;
     setName("");
     setOfferType("product");
     setDescription("");
     setUrl("");
     setExtractedText("");
     setSourceName("");
+    documents.clear();
     setSuggestions(null);
     setError(null);
     setCreateCommandId(null);
@@ -282,7 +286,7 @@ function CreateWizardModal({
     onClose();
   };
 
-  const combinedDescription = [description.trim(), extractedText.trim()].filter(Boolean).join("\n\n");
+  const combinedDescription = [description.trim(), extractedText.trim(), ...documents.items.filter((item) => item.status === "success").map((item) => `【${item.file.name}】\n${item.result!.text}`)].filter(Boolean).join("\n\n");
 
   const runExtract = async (payload: { url?: string; file?: File }) => {
     setWorking("extract");
@@ -446,7 +450,7 @@ function CreateWizardModal({
               type="button"
               aria-label="关闭创建商品弹窗"
               onClick={resetAndClose}
-              disabled={working !== null}
+              disabled={working !== null || documents.busy}
               className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50"
             >
               <X className="h-5 w-5" />
@@ -541,7 +545,7 @@ function CreateWizardModal({
                       <button
                         type="button"
                         onClick={() => runExtract({ url })}
-                        disabled={!url.trim() || working !== null}
+                        disabled={!url.trim() || working !== null || documents.busy}
                         className="inline-flex items-center justify-center gap-2 rounded-lg bg-slate-100 px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-200 disabled:opacity-50"
                       >
                         {working === "extract" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Globe className="h-4 w-4" />}
@@ -553,10 +557,11 @@ function CreateWizardModal({
                   <div>
                     <div className="mb-1 text-xs text-slate-500">文件上传</div>
                     <FileExtractDropzone
-                      disabled={working !== null}
-                      loading={working === "extract"}
-                      onFile={(file) => runExtract({ file })}
+                      disabled={working !== null || documents.busy}
+                      loading={documents.busy}
+                      onFiles={(files) => void documents.add(files)}
                     />
+                    <DocumentResults {...documents} />
                   </div>
                 </div>
               </div>
@@ -648,14 +653,14 @@ function CreateWizardModal({
             上一步
           </button>
           <div className="flex items-center gap-3">
-            <button type="button" onClick={resetAndClose} disabled={working !== null} className="rounded-lg px-4 py-2 text-sm text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-50">
+            <button type="button" onClick={resetAndClose} disabled={working !== null || documents.busy} className="rounded-lg px-4 py-2 text-sm text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-50">
               取消
             </button>
             {step === 0 ? (
               <button
                 type="button"
                 onClick={runInfer}
-                disabled={working !== null || !name.trim() || !combinedDescription.trim()}
+                disabled={working !== null || documents.busy || !name.trim() || !combinedDescription.trim()}
                 className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 disabled:opacity-50"
               >
                 {working === "infer" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
@@ -757,7 +762,7 @@ export default function OffersPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm("确认删除这个商品？")) return;
+    if (!window.confirm("确认删除这个商品及其关联知识、策略、创作、品牌资料和记忆？此操作不可撤销。")) return;
     setDeleteError(null);
     try {
       await offersApi.delete(id);
