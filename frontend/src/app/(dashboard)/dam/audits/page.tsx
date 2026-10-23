@@ -51,6 +51,7 @@ export default function AuditsPage() {
   const [rejectReason, setRejectReason] = useState("");
   const [showRejectForm, setShowRejectForm] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [videoPreview, setVideoPreview] = useState<{ id: string; url: string | null; reason: string | null } | null>(null);
 
   const workspaceId = useGeneralStore((state) => state.currentWorkspace?.id || "");
 
@@ -105,9 +106,21 @@ export default function AuditsPage() {
   const handleSelectAudit = async (item: AuditItem) => {
     setSelectedAudit(item);
     setShowRejectForm(false);
+    setVideoPreview(item.type === "finished_video" ? { id: item.target_id, url: null, reason: null } : null);
+    if (item.type === "finished_video") {
+      try {
+        const url = await damService.getVideoPreviewUrl(workspaceId, item.target_id);
+        setVideoPreview((current) => (current?.id === item.target_id ? { id: item.target_id, url, reason: null } : current));
+      } catch (error) {
+        const reason = getApiErrorMessage(error, "该成片的在线预览地址暂不可用。");
+        setVideoPreview((current) => (current?.id === item.target_id ? { id: item.target_id, url: null, reason } : current));
+      }
+    }
     try {
       const detail = await damService.getReviewTaskDetail(workspaceId, item.id);
-      if (detail.status !== "pending_review") setAudits((current) => current.filter((audit) => audit.id !== item.id));
+      if (statusFilter === "pending_review" && detail.status !== "pending_review") {
+        setAudits((current) => current.filter((audit) => audit.id !== item.id));
+      }
       setSelectedAudit((current) => current?.id === item.id ? {
         ...current,
         status: detail.status,
@@ -233,10 +246,10 @@ export default function AuditsPage() {
       {/* Tabs */}
       <div className="flex border-b border-slate-200 gap-4">
         {[
-          { id: "script", name: "待审核脚本", count: audits.filter(a => a.type === "script").length },
-          { id: "proposal", name: "待审核方案", count: audits.filter(a => a.type === "proposal").length },
-          { id: "media", name: "待审核素材", count: audits.filter(a => a.type === "media").length },
-          { id: "finished_video", name: "待审核成片", count: audits.filter(a => a.type === "finished_video").length },
+          { id: "script", name: "脚本", count: audits.filter(a => a.type === "script").length },
+          { id: "proposal", name: "方案", count: audits.filter(a => a.type === "proposal").length },
+          { id: "media", name: "素材", count: audits.filter(a => a.type === "media").length },
+          { id: "finished_video", name: "成片", count: audits.filter(a => a.type === "finished_video").length },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -273,7 +286,9 @@ export default function AuditsPage() {
               </div>
             </div>
           ) : filteredItems.length === 0 ? (
-            <div className="p-12 text-center text-slate-400 text-sm">暂无等待审核的项目</div>
+            <div className="p-12 text-center text-slate-400 text-sm">
+              {statusFilter === "pending_review" ? "暂无等待审核的项目" : "暂无已通过的项目"}
+            </div>
           ) : (
             filteredItems.map((item) => (
               <div
@@ -344,6 +359,27 @@ export default function AuditsPage() {
                             <span className="text-[10px] text-slate-400">({selectedAudit.details.fileSize})</span>
                           </div>
                         </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {selectedAudit.type === "finished_video" && (
+                    <div className="space-y-3">
+                      <h4 className="font-bold text-slate-700">在线预览</h4>
+                      <div className="aspect-video overflow-hidden rounded-lg bg-black">
+                        {videoPreview?.id === selectedAudit.target_id && videoPreview.url ? (
+                          <video
+                            src={videoPreview.url}
+                            controls
+                            playsInline
+                            preload="metadata"
+                            className="h-full w-full object-contain"
+                          />
+                        ) : (
+                          <p className="flex h-full items-center justify-center px-3 text-center text-[11px] text-slate-300">
+                            {videoPreview?.reason || "正在获取该成片的在线预览地址…"}
+                          </p>
+                        )}
                       </div>
                     </div>
                   )}
