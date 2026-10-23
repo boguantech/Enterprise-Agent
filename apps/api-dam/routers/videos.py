@@ -13,14 +13,14 @@ from datetime import timedelta
 from datetime import datetime, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import select, and_, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 from dependencies.auth import CurrentUser
 from dependencies.permissions import is_owner_or_operator_or_admin, get_dam_role
-from dependencies.service_auth import require_content_hmac_actor
+from dependencies.service_auth import require_content_hmac_actor, store_safe_response
 from config import settings
 from integrations.oss_client import get_download_url, get_preview_url, get_video_snapshot_url, delete_file
 from models.finished_video import FinishedVideo
@@ -208,6 +208,7 @@ async def patch_video(
     video_id: uuid.UUID,
     body: FinishedVideoPatchRequest,
     current_user: CurrentUser,
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """
@@ -283,6 +284,7 @@ async def delete_video(
     workspace_id: uuid.UUID,
     video_id: uuid.UUID,
     current_user: CurrentUser,
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """
@@ -290,6 +292,8 @@ async def delete_video(
     旧: FinishedVideoDetailView.destroy()
     规则: owner 可删（已通过除外），dam_admin 可删任意
     """
+    if getattr(request.state, "replay_response", None) is not None:
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
     result = await db.execute(
         select(FinishedVideo).where(
             FinishedVideo.id == video_id,
@@ -361,6 +365,7 @@ async def delete_video(
 
     if storage_key:
         delete_file(storage_key)
+    store_safe_response(request, status_code=status.HTTP_204_NO_CONTENT, response={})
 
 
 # ``GET /{video_id}/review-task`` was removed by

@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import select, and_, or_, func
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -199,6 +199,8 @@ async def list_media(
         )
     if availability:
         conditions.append(MediaFile.availability == availability)
+    else:
+        conditions.append(MediaFile.availability != "deleted")
     if updated_after:
         conditions.append(MediaFile.updated_at > updated_after)
 
@@ -461,6 +463,7 @@ async def delete_media(
     workspace_id: uuid.UUID,
     media_id: uuid.UUID,
     current_user: CurrentUser,
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """
@@ -468,6 +471,8 @@ async def delete_media(
     旧: FileDetailView.destroy()
     权限: owner 或 dam_admin
     """
+    if getattr(request.state, "replay_response", None) is not None:
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
     result = await db.execute(
         select(MediaFile).where(
             MediaFile.id == media_id,
@@ -524,6 +529,7 @@ async def delete_media(
 
     if storage_key:
         delete_file(storage_key)
+    store_safe_response(request, status_code=status.HTTP_204_NO_CONTENT, response={})
 
 
 @router.get(
