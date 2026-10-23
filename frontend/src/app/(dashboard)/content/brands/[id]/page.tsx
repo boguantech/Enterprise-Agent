@@ -61,6 +61,7 @@ function compactText(value?: string | null, max = 88) {
 
 export default function BrandKitEditPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  const [colorDrafts, setColorDrafts] = useState<Record<string, string>>({});
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [brandVoice, setBrandVoice] = useState("");
@@ -132,14 +133,28 @@ export default function BrandKitEditPage({ params }: { params: Promise<{ id: str
     }
   };
 
-  const setNamedColor = async (role: string, hex: string) => {
-    const existing = colors.find((color) => color.role === role);
-    if (existing) {
-      await brandsApi.updateColor(id, existing.id, { hex: hex.toUpperCase() });
-    } else {
-      await brandsApi.createColor(id, { role, hex: hex.toUpperCase(), priority: 0 });
+  const saveColor = async (color: BrandKitColor, value: string) => {
+    const hex = value.trim().toUpperCase();
+    if (!/^#[0-9A-F]{6}$/.test(hex)) {
+      setMessage({ type: "error", text: "请输入完整的六位十六进制色值，例如 #1E40AF。" });
+      return;
     }
-    await mutateColors();
+    if (hex === color.hex.toUpperCase()) return;
+    setWorking(`color-${color.id}`);
+    setMessage(null);
+    try {
+      await brandsApi.updateColor(id, color.id, { hex });
+      await mutateColors();
+      setColorDrafts((current) => {
+        const next = { ...current };
+        delete next[color.id];
+        return next;
+      });
+    } catch (err) {
+      setMessage({ type: "error", text: getApiErrorMessage(err, "色值保存失败，修改已保留，请重试。") });
+    } finally {
+      setWorking(null);
+    }
   };
 
   const setNamedFont = async (role: string, fontName: string) => {
@@ -522,7 +537,8 @@ export default function BrandKitEditPage({ params }: { params: Promise<{ id: str
                       <input
                         type="color"
                         value={color.hex}
-                        onChange={(event) => setNamedColor(color.role, event.target.value)}
+                        disabled={working !== null}
+                        onChange={(event) => void saveColor(color, event.target.value)}
                         className="absolute inset-0 h-[200%] w-[200%] -translate-x-1/4 -translate-y-1/4 cursor-pointer opacity-0"
                         aria-label={`${color.role} 色值`}
                       />
@@ -531,8 +547,11 @@ export default function BrandKitEditPage({ params }: { params: Promise<{ id: str
                       <div className="text-xs font-semibold capitalize text-slate-400">{color.role}</div>
                       <input
                         type="text"
-                        value={color.hex}
-                        onChange={(event) => setNamedColor(color.role, event.target.value)}
+                        value={colorDrafts[color.id] ?? color.hex}
+                        disabled={working !== null}
+                        onChange={(event) => setColorDrafts((current) => ({ ...current, [color.id]: event.target.value }))}
+                        onBlur={(event) => void saveColor(color, event.target.value)}
+                        onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
                         className="mt-1 w-full bg-transparent text-sm font-semibold uppercase text-slate-800 outline-none"
                         aria-label={`${color.role} 色值文本`}
                       />
