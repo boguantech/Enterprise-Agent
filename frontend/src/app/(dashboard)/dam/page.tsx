@@ -1,5 +1,7 @@
 "use client";
 
+import { FileResults, useFileBatch } from "@/components/file-batch";
+
 import { useState, useEffect, useRef, useCallback } from "react";
 import {
   FolderOpen,
@@ -23,7 +25,7 @@ import {
 } from "lucide-react";
 import { getApiErrorMessage } from "@/lib/api/http";
 import { formatBytes } from "@/lib/format-bytes";
-import { damService, type DamMedia, type DamMediaAiTags, type DamTagDimension, type DamUploadTaskDetail, type DamUploadTaskPolicy } from "@/lib/api/dam";
+import { damService, type DamMedia, type DamMediaAiTags, type DamTagDimension, type DamUploadTaskPolicy } from "@/lib/api/dam";
 import {
   DAM_FOLDER_DOWNLOAD_FAILED_MESSAGE,
   downloadDamFolder,
@@ -123,39 +125,6 @@ function mapMediaFile(media: DamMedia): MediaFile {
   };
 }
 
-/**
- * 单一上传执行器：创建/续传两条入口共用「直传 → confirm → 重载」三步，
- * 避免两条入口对该流程给出不同语义。
- *
- * 返回是否成功落库，调用方据此收口未落库横幅——不留下一个已经成功的"待续传"提示。
- */
-async function runUploadTask(
-  workspaceId: string,
-  policy: DamUploadTaskPolicy,
-  file: File,
-  setUploading: (busy: boolean) => void,
-  triggerToast: (message: string) => void,
-  reload: () => Promise<void>,
-): Promise<boolean> {
-  try {
-    const form = new FormData();
-    Object.entries(policy.fields).forEach(([key, value]) => form.append(key, value));
-    form.append("file", file);
-    const uploadResponse = await fetch(policy.upload_url, { method: "POST", body: form });
-    if (!uploadResponse.ok) throw new Error(`STORAGE_UPLOAD_${uploadResponse.status}`);
-    await damService.confirmUploadTask(workspaceId, policy.task_id);
-    await reload();
-    triggerToast("素材上传完成，已写入素材库。");
-    return true;
-  } catch (error) {
-    console.error("Failed to upload DAM media", error);
-    triggerToast("素材上传未完成，请检查权限、OSS 配置或重试。");
-    return false;
-  } finally {
-    setUploading(false);
-  }
-}
-
 export default function DamPage() {
   const [viewMode, setViewMode] = useState<"folder" | "grid">("folder");
   const [currentFolder, setCurrentFolder] = useState<Folder | null>(null);
@@ -170,12 +139,10 @@ export default function DamPage() {
   const [files, setFiles] = useState<MediaFile[]>(emptyFiles);
   const [availableScripts, setAvailableScripts] = useState<{ id: string; title: string }[]>([]);
   const [scriptsError, setScriptsError] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(null);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
-  /** 已创建但未落库的上传任务：凭据过期后按 id 复读状态再决定续传还是收口。 */
-  const [resumableUpload, setResumableUpload] = useState<{ taskId: string; file: File } | null>(null);
+  const uploadTasks = useRef(new Map<File, { key: string; workspaceId: string; folder: string; relative: string; policy?: DamUploadTaskPolicy; stored: boolean }>());
   const workspaceId = useGeneralStore((state) => state.currentWorkspace?.id || "");
 
   // 下载状态：文件夹归档为异步任务（创建 + 轮询），批量下载为串行逐文件。
@@ -261,9 +228,6 @@ export default function DamPage() {
   // 注意 task_id 与 media_file_id **不是同一个值**（DAM 落库时 MediaFile 用自己的主键，
   // `upload_task_id` 是另一个列），且 D-04 素材投影不返回 `upload_task_id`——
   // 因此任务 id 只能在创建上传任务时取得，详情面也只能挂在创建/续传这条链上。
-  const [taskState, setTaskState] = useState<DamUploadTaskDetail | null>(null);
-  const [taskStateLoading, setTaskStateLoading] = useState(false);
-  const [taskStateError, setTaskStateError] = useState<string | null>(null);
 
   /**
    * 打开抽屉：先以列表行做即时骨架，再按 id 调 **D-04 单对象读取**取最新投影。
@@ -383,32 +347,6 @@ export default function DamPage() {
     void loadTagCatalog();
     void loadAiTags();
   }, [drawerTab, selectedFileId, loadTagCatalog, loadAiTags]);
-
-  /**
-   * 按 `task_id` 复读上传任务的**真实状态**（`upload-tasks/{id}` 单对象读取）。
-   * `task_id` 来自创建上传任务的返回，是这条链上唯一可靠的句柄——
-   * DAM 落库时 MediaFile 用自己的主键，D-04 素材投影也不返回 `upload_task_id`。
-   */
-  const loadTaskState = useCallback(async (taskId: string) => {
-    if (!workspaceId || !taskId) return;
-    setTaskStateLoading(true);
-    setTaskStateError(null);
-    try {
-      setTaskState(await damService.getUploadTask(workspaceId, taskId));
-    } catch (error) {
-      setTaskState(null);
-      setTaskStateError(getApiErrorMessage(error, "该上传任务已不存在或状态不可读。"));
-    } finally {
-      setTaskStateLoading(false);
-    }
-  }, [workspaceId]);
-
-  // 待续传上传任务的状态：只在横幅可见（`resumableUpload` 存在）时按 task_id 复读。
-  const resumableTaskId = resumableUpload?.taskId || "";
-  useEffect(() => {
-    if (!resumableTaskId) return;
-    void loadTaskState(resumableTaskId);
-  }, [resumableTaskId, loadTaskState]);
 
   const openTagPicker = () => {
     if (!selectedFile) return;
@@ -648,131 +586,43 @@ export default function DamPage() {
     }
   };
 
-  const handleUploadFile = async (file: File) => {
-    if (!workspaceId) {
-      triggerToast("请先选择 Workspace。");
-      return;
+  const uploads = useFileBatch(async (file: File) => {
+    if (!workspaceId) throw new Error("请先选择工作空间。");
+    const entry = uploadTasks.current.get(file)!;
+    if (entry.workspaceId !== workspaceId) throw new Error("请切回原工作空间后重试该文件。");
+    if (entry.policy) {
+      const task = await damService.getUploadTask(workspaceId, entry.policy.task_id);
+      if (task.status === "ready") return;
+      if (task.status !== "pending") throw new Error(`上传任务状态为 ${task.status}，请重新选择文件。`);
+    } else {
+      entry.policy = await damService.createUploadTask({
+        workspace_id: workspaceId, filename: file.name, file_size: file.size,
+        content_type: file.type, resource_type: "media", folder_name: entry.folder,
+        relative_path: entry.relative,
+      }, entry.key);
     }
-    setUploading(true);
-    let policy: DamUploadTaskPolicy | null = null;
-    try {
-      policy = await damService.createUploadTask({
-        workspace_id: workspaceId,
-        filename: file.name,
-        file_size: file.size,
-        content_type: file.type,
-        resource_type: "media",
-        folder_name: currentFolder?.id || "",
+    if (!entry.stored) {
+      const form = new FormData();
+      Object.entries(entry.policy.fields).forEach(([key, value]) => form.append(key, value));
+      form.append("file", file);
+      const response = await fetch(entry.policy.upload_url, { method: "POST", body: form });
+      if (!response.ok) throw new Error(`对象上传失败（${response.status}）；凭据过期时请移除记录后重新选择文件。`);
+      entry.stored = true;
+    }
+    await damService.confirmUploadTask(workspaceId, entry.policy.task_id);
+  });
+  const uploading = uploads.busy;
+  const handleUploadFiles = async (files: File[]) => {
+    for (const file of files) {
+      const parts = file.webkitRelativePath.split("/");
+      uploadTasks.current.set(file, {
+        key: crypto.randomUUID(), workspaceId, stored: false,
+        folder: [currentFolder?.id, parts.length > 1 ? parts[0] : ""].filter(Boolean).join("/"),
+        relative: parts.length > 1 ? parts.slice(1).join("/") : "",
       });
-    } catch (error) {
-      console.error("Failed to create DAM upload task", error);
-      setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-      triggerToast("素材上传未完成，请检查权限、OSS 配置或重试。");
-      return;
     }
-    setResumableUpload({ taskId: policy.task_id, file });
-    const completed = await runUploadTask(workspaceId, policy, file, setUploading, triggerToast, loadMedia);
-    if (completed) setResumableUpload(null);
-  };
-
-  /**
-   * 文件夹上传：浏览器只给出每个文件的相对路径，DAM 仍是一文件一 UploadTask。
-   * 目录名进入 folder_name（支持 "父/子" 层级），文件在目录内的相对位置进入
-   * relative_path；逐个直传 + confirm，最后统一刷新一次列表。
-   */
-  const handleUploadFolder = async (fileList: FileList) => {
-    if (!workspaceId) {
-      triggerToast("请先选择 Workspace。");
-      return;
-    }
-    const files = Array.from(fileList);
-    if (files.length === 0) return;
-    const rootName = files[0].webkitRelativePath.split("/")[0] || "素材文件夹";
-    const folderName = currentFolder ? `${currentFolder.id}/${rootName}` : rootName;
-    setUploading(true);
-    setUploadProgress({ done: 0, total: files.length });
-    let succeeded = 0;
-    let failed = 0;
-    try {
-      for (const [index, file] of files.entries()) {
-        try {
-          const policy = await damService.createUploadTask({
-            workspace_id: workspaceId,
-            filename: file.name,
-            file_size: file.size,
-            content_type: file.type,
-            resource_type: "media",
-            folder_name: folderName,
-            relative_path: file.webkitRelativePath.split("/").slice(1).join("/"),
-          });
-          const form = new FormData();
-          Object.entries(policy.fields).forEach(([key, value]) => form.append(key, value));
-          form.append("file", file);
-          const uploadResponse = await fetch(policy.upload_url, { method: "POST", body: form });
-          if (!uploadResponse.ok) throw new Error(`STORAGE_UPLOAD_${uploadResponse.status}`);
-          await damService.confirmUploadTask(workspaceId, policy.task_id);
-          succeeded += 1;
-        } catch (error) {
-          console.error("Failed to upload folder file", file.name, error);
-          failed += 1;
-        }
-        setUploadProgress({ done: index + 1, total: files.length });
-      }
-      await loadMedia();
-      triggerToast(
-        failed === 0
-          ? `已上传文件夹「${rootName}」，共 ${succeeded} 个文件。`
-          : `文件夹「${rootName}」上传完成 ${succeeded} 个，失败 ${failed} 个。`,
-      );
-    } finally {
-      setUploading(false);
-      setUploadProgress(null);
-    }
-  };
-
-  /**
-   * 已创建但未落库的上传任务可续传/重试。
-   *
-   * 复读任务的**真实状态**（`getUploadTask` 单对象读取），不依赖创建时返回的凭据：
-   * - `pending`：`upload_url` 早已过期，重新取一份新凭据后再跑第 2、3 步；
-   * - `ready`：DAM 侧已落库，直接读终态，不再重复确认；
-   * - `failed` / `orphaned` / `deleted`：终态，不再重试，给出稳定业务原因。
-   */
-  const resumeUploadTask = async () => {
-    if (!resumableUpload || !workspaceId || uploading) return;
-    const { taskId, file } = resumableUpload;
-    setUploading(true);
-    try {
-      const task = await damService.getUploadTask(workspaceId, taskId);
-      if (task.status === "ready") {
-        setResumableUpload(null);
-        await loadMedia();
-        triggerToast(`「${task.original_filename || file.name}」已完成落库。`);
-        return;
-      }
-      if (task.status !== "pending") {
-        setResumableUpload(null);
-        triggerToast(`该上传任务已进入终态（${task.status}），无法续传，请重新上传。`);
-        return;
-      }
-      // `pending` 任务的 upload_url 已过期，按 id 重新取一份新凭据后再跑直传+确认。
-      const policy = await damService.createUploadTask({
-        workspace_id: workspaceId,
-        filename: file.name,
-        file_size: file.size,
-        content_type: file.type,
-        resource_type: "media",
-        folder_name: currentFolder?.id || "",
-      });
-      setResumableUpload({ taskId: policy.task_id, file });
-      const completed = await runUploadTask(workspaceId, policy, file, setUploading, triggerToast, loadMedia);
-      if (completed) setResumableUpload(null);
-    } catch (error) {
-      console.error("Failed to resume DAM upload task", error);
-      triggerToast(getApiErrorMessage(error, "上传任务重试失败，请稍后重试。"));
-      setUploading(false);
-    }
+    await uploads.add(files);
+    await loadMedia();
   };
 
   // 文件夹导航只使用已从真实 API 返回的数据
@@ -889,10 +739,12 @@ export default function DamPage() {
           <input
             ref={fileInputRef}
             type="file"
+            multiple
             className="hidden"
             onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) void handleUploadFile(file);
+              const files = Array.from(event.target.files ?? []);
+              event.target.value = "";
+              if (files.length) void handleUploadFiles(files);
             }}
           />
           <input
@@ -903,7 +755,7 @@ export default function DamPage() {
             {...({ webkitdirectory: "true", directory: "true" } as Record<string, string>)}
             onChange={(event) => {
               const files = event.target.files;
-              if (files && files.length > 0) void handleUploadFolder(files);
+              if (files && files.length > 0) void handleUploadFiles(Array.from(files));
               event.target.value = "";
             }}
           />
@@ -925,87 +777,17 @@ export default function DamPage() {
           >
             {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <UploadCloud className="w-4 h-4" />}
             <span>
-              {uploading
-                ? uploadProgress
-                  ? `上传中 ${uploadProgress.done}/${uploadProgress.total}`
-                  : "上传中..."
-                : "上传素材"}
+              {uploading ? "上传中..." : "上传素材"}
             </span>
           </button>
         </div>
       </div>
 
-      {/* 未落库的上传任务：续传/重试前先按 id 复读任务真实状态。 */}
-      {resumableUpload && (
-        <div className="flex flex-col gap-2 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <span>
-              「{resumableUpload.file.name}」的上传任务未完成落库。续传前会读取该任务在服务端的真实状态。
-            </span>
-            <span className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                disabled={uploading}
-                onClick={() => void resumeUploadTask()}
-                className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
-              >
-                {uploading ? "续传中…" : "重试上传任务"}
-              </button>
-              <button
-                type="button"
-                disabled={uploading}
-                onClick={() => setResumableUpload(null)}
-                className="rounded-lg border border-amber-200 bg-white px-3 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
-              >
-                不再重试
-              </button>
-            </span>
-          </div>
-          <div className="text-xs">
-            {taskStateLoading ? (
-              <span className="inline-flex items-center gap-2 text-amber-800">
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                正在读取上传任务的真实状态…
-              </span>
-            ) : taskStateError ? (
-              <span role="alert" className="text-red-700">
-                {taskStateError}
-                <button onClick={() => void loadTaskState(resumableUpload.taskId)} className="ml-2 underline">重试</button>
-              </span>
-            ) : taskState ? (
-              <dl className="flex flex-wrap gap-x-4 gap-y-1 text-amber-900">
-                <div className="flex items-center gap-1.5">
-                  <dt className="text-amber-700">服务端任务状态</dt>
-                  <dd className="font-semibold">{taskState.status}</dd>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <dt className="text-amber-700">预期大小</dt>
-                  <dd className="font-semibold">{taskState.expected_size} B</dd>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <dt className="text-amber-700">落库素材</dt>
-                  <dd className="font-semibold">{taskState.media_file_id || "尚未落库"}</dd>
-                </div>
-                {taskState.error_message && (
-                  <div className="flex items-center gap-1.5">
-                    <dt className="text-amber-700">处理说明</dt>
-                    <dd className="font-semibold text-red-700">{taskState.error_message}</dd>
-                  </div>
-                )}
-              </dl>
-            ) : (
-              <button
-                type="button"
-                disabled={uploading}
-                onClick={() => void loadTaskState(resumableUpload.taskId)}
-                className="underline disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                读取该上传任务的服务端状态
-              </button>
-            )}
-          </div>
-        </div>
-      )}
+      <FileResults {...uploads} retry={async () => { await uploads.retry(); await loadMedia(); }} remove={(id) => {
+        const item = uploads.items.find((row) => row.id === id);
+        if (item) uploadTasks.current.delete(item.file);
+        uploads.remove(id);
+      }} />
 
       {/* Filter and Search Bar */}
       <div className="flex flex-nowrap gap-3 overflow-x-auto">
