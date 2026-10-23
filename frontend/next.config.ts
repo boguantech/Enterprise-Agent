@@ -25,6 +25,7 @@ const nextConfig: NextConfig = {
     root: workspaceRoot,
   },
   experimental: {
+    proxyClientMaxBodySize: "30mb",
     // The rewrite proxy defaults to a 30s cutoff. `POST /api/v1/image-jobs/brief`
     // legitimately runs longer: measured 201 in 71.5s when the API is called
     // directly, but 500 at 30.08s through this origin with `ECONNRESET` in the

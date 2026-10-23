@@ -18,7 +18,7 @@ from app.application.account_context_service import (
     get_request_user,
     require_account_workspace_id,
 )
-from app.application.asset_service import AssetService
+from app.application.asset_service import ASSET_UPLOAD_MAX_BYTES, AssetService
 from app.config import settings
 from app.application.task_service import enqueue_asset_parse
 from app.database import get_db
@@ -103,7 +103,7 @@ async def upload_asset(
     storage: LocalStorageAdapter = Depends(get_storage),
 ):
     await ensure_scope_access(db, request, scope_type=scope_type.value, scope_id=scope_id)
-    content = await file.read()
+    content = await file.read(ASSET_UPLOAD_MAX_BYTES + 1)
     meta = AssetUploadMeta(
         scope_type=scope_type,
         scope_id=scope_id,

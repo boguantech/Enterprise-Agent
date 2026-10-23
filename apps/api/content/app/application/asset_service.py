@@ -23,7 +23,7 @@ from app.adapters.dam_contract import (
 )
 from app.adapters.storage import StorageAdapter
 from app.application.dam_identity_service import dam_binding_resolver
-from app.exceptions import ConflictError, NotFoundError
+from app.exceptions import AppError, ConflictError, NotFoundError
 from app.infrastructure.asset_repo import AssetProcessingJobRepository, AssetRepository, AssetSliceRepository
 from app.models.asset import Asset
 from app.models.asset_slice import AssetSlice
@@ -35,6 +35,7 @@ logger = logging.getLogger(__name__)
 
 _AUTO_TAG_SEMAPHORE: asyncio.Semaphore | None = None
 AUTO_TAG_TIMEOUT_SECONDS = 120
+ASSET_UPLOAD_MAX_BYTES = 25 * 1024 * 1024
 
 
 def _asset_job_timestamp() -> datetime:
@@ -163,6 +164,8 @@ class AssetService:
         mime_type: str | None,
         meta: AssetUploadMeta,
     ) -> Asset:
+        if len(file_content) > ASSET_UPLOAD_MAX_BYTES:
+            raise AppError("ASSET_FILE_TOO_LARGE", "单个素材文件不能超过 25 MiB。", 413)
         import hashlib
         file_hash = hashlib.sha256(file_content).hexdigest()
         storage_uri = await self.storage.save_file(

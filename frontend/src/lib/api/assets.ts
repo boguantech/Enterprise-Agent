@@ -124,6 +124,8 @@ export const assetThumbnailUrl = (assetId: string) => `/api/v1/assets/${assetId}
 export const assetHasUsableFile = (asset: AssetResponse) => asset.availability === "available";
 export const assetHasUsablePreview = (asset: AssetResponse) => asset.preview_availability !== "unavailable";
 
+export const ASSET_UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
+
 export const assetsApi = {
   list: (params?: {
     scope_type?: AssetScopeType | null;
@@ -209,6 +211,9 @@ export const assetsApi = {
     asset_type: AssetType;
     language?: string;
   }) => {
+    if (payload.file.size > ASSET_UPLOAD_MAX_BYTES) {
+      return Promise.reject(new Error("单个素材文件不能超过 25 MiB。"));
+    }
     const form = new FormData();
     form.append("file", payload.file);
     form.append("scope_type", payload.scope_type);
