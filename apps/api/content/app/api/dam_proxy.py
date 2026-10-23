@@ -628,6 +628,39 @@ async def get_video(video_id: uuid.UUID, request: Request, db: AsyncSession = De
         raise _contract_http_error(exc) from exc
 
 
+@router.patch("/videos/{video_id}")
+async def patch_video(
+    video_id: uuid.UUID,
+    body: dict[str, Any],
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    idempotency_key: str | None = Header(None, alias="Idempotency-Key"),
+):
+    binding = await _binding(db, request)
+    if not idempotency_key or len(idempotency_key) > 160:
+        raise HTTPException(400, "IDEMPOTENCY_KEY_REQUIRED")
+    payload = {key: body[key] for key in ("title",) if key in body}
+    if not payload:
+        raise HTTPException(422, "REQUEST_INVALID")
+    try:
+        data = await get_dam_contract_client().update_video(
+            binding=binding, video_id=video_id, body=payload, idempotency_key=idempotency_key
+        )
+        return {"data": data.model_dump(mode="json")}
+    except DamContractError as exc:
+        raise _contract_http_error(exc) from exc
+
+
+@router.get("/videos/{video_id}/preview")
+async def preview_video(video_id: uuid.UUID, request: Request, db: AsyncSession = Depends(get_db)):
+    binding = await _binding(db, request)
+    try:
+        data = await get_dam_contract_client().get_video_preview(binding=binding, video_id=video_id)
+        return {"data": data.model_dump(mode="json")}
+    except DamContractError as exc:
+        raise _contract_http_error(exc) from exc
+
+
 @router.get("/videos/{video_id}/download")
 async def download_video(video_id: uuid.UUID, request: Request, db: AsyncSession = Depends(get_db)):
     binding = await _binding(db, request)

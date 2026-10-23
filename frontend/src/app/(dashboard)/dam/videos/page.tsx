@@ -14,6 +14,7 @@ import {
   FileText,
   Info,
   Loader2,
+  Pencil,
 } from "lucide-react";
 import { getApiErrorMessage } from "@/lib/api/http";
 import { formatBytes } from "@/lib/format-bytes";
@@ -76,7 +77,7 @@ function mapVideoItem(
 ): VideoItem {
   return {
     id: video.id,
-    title: video.original_filename || video.title,
+    title: video.title || video.original_filename,
     associatedScriptTitle: scripts.find((script) => script.id === video.source_script_submission_id)?.title || "无",
     associatedScriptId: video.source_script_submission_id,
     reviewStatus: video.review_status === "approved" ? "approved" : video.review_status === "rejected" ? "rejected" : "review",
@@ -152,6 +153,8 @@ export default function FinishedVideosPage() {
   });
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const videoFileInputRef = useRef<HTMLInputElement>(null);
+  const [editingVideo, setEditingVideo] = useState<{ id: string; title: string } | null>(null);
+  const [editBusy, setEditBusy] = useState(false);
 
   // 详情 Drawer 与 Tab 切换管理关联关系
   const [selectedVideoId, setSelectedVideoId] = useState("");
@@ -209,7 +212,7 @@ export default function FinishedVideosPage() {
       return;
     }
     try {
-      const url = await resolveDamDownloadUrl(workspaceId, "finished_video", video.id);
+      const url = await damService.getVideoPreviewUrl(workspaceId, video.id);
       setPreviewVideo((current) =>
         current?.video.id === video.id ? { video, url, reason: url ? null : "该成片暂无可用在线预览地址。" } : current
       );
@@ -232,13 +235,33 @@ export default function FinishedVideosPage() {
     setTimeout(() => setToast(null), 2500);
   };
 
+  const handleSaveVideoTitle = async () => {
+    if (!editingVideo) return;
+    const title = editingVideo.title.trim();
+    if (!title) {
+      triggerToast("请输入成片标题。");
+      return;
+    }
+    setEditBusy(true);
+    try {
+      await damService.updateVideo(workspaceId, editingVideo.id, { title });
+      setEditingVideo(null);
+      await loadVideos();
+      triggerToast("成片标题已更新。");
+    } catch (error) {
+      triggerToast(getApiErrorMessage(error, "成片标题更新失败，请重试。"));
+    } finally {
+      setEditBusy(false);
+    }
+  };
+
   const handleDownload = async (videoId: string) => {
     try {
       // Shared decision module: `/dam`, `/dam/videos` and `/dam/audits` must
       // resolve one object to the same endpoint and the same result.
       openDamDownload(await resolveDamDownloadUrl(workspaceId, "finished_video", videoId));
-    } catch {
-      triggerToast("下载地址获取失败，请稍后重试。");
+    } catch (error) {
+      triggerToast(getApiErrorMessage(error, "下载地址获取失败，请稍后重试。"));
     }
   };
 
@@ -473,6 +496,11 @@ export default function FinishedVideosPage() {
                     </td>
                     <td className="py-3 px-4">
                       <div className="font-bold text-slate-800">{v.title}</div>
+                      {v.originalFilename && v.originalFilename !== v.title && (
+                        <div className="mt-0.5 truncate text-[10px] text-slate-400" title={v.originalFilename}>
+                          原始文件：{v.originalFilename}
+                        </div>
+                      )}
                       <div className="mt-1 text-[10px] text-slate-400">
                         {v.availability === "available" ? "可用" : v.availability === "deleted" ? "已删除" : "暂不可用"}
                       </div>
@@ -510,6 +538,13 @@ export default function FinishedVideosPage() {
                           }
                         >
                           <Eye className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => setEditingVideo({ id: v.id, title: v.title })}
+                          className="p-1 hover:bg-slate-100 rounded text-slate-400 hover:text-slate-600 transition-colors"
+                          title="修改标题"
+                        >
+                          <Pencil className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleDownload(v.id)}
@@ -838,6 +873,53 @@ export default function FinishedVideosPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── 修改成片标题 Modal ── */}
+      {editingVideo && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEditingVideo(null);
+          }}
+        >
+          <div className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl">
+            <h2 className="text-lg font-bold text-slate-900">修改成片标题</h2>
+            <p className="mt-1 text-xs text-slate-400">
+              只改展示标题，不会替换文件，也不会改变来源脚本快照和审核状态。
+            </p>
+            <div className="mt-4">
+              <label htmlFor="video-edit-title" className="mb-1.5 block text-sm font-medium text-slate-700">
+                成片标题
+              </label>
+              <input
+                id="video-edit-title"
+                type="text"
+                required
+                value={editingVideo.title}
+                onChange={(e) => setEditingVideo({ ...editingVideo, title: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              />
+            </div>
+            <div className="mt-5 flex justify-end gap-3 border-t border-slate-100 pt-4">
+              <button
+                type="button"
+                onClick={() => setEditingVideo(null)}
+                className="rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={editBusy}
+                onClick={() => void handleSaveVideoTitle()}
+                className="rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                {editBusy ? "保存中…" : "保存"}
+              </button>
+            </div>
           </div>
         </div>
       )}

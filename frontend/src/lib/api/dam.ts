@@ -557,6 +557,19 @@ export const damService = {
     return response.data.data.url;
   },
 
+  async getVideoPreviewUrl(workspaceId: string, videoId: string): Promise<string> {
+    const response = await damApi.get(`/api/v1/dam-proxy/videos/${videoId}/preview`, { params: { workspace_id: workspaceId } });
+    return response.data.data.url;
+  },
+
+  async updateVideo(workspaceId: string, videoId: string, body: { title?: string }): Promise<DamVideo> {
+    const response = await damApi.patch(`/api/v1/dam-proxy/videos/${videoId}`, body, {
+      params: { workspace_id: workspaceId },
+      headers: { "Idempotency-Key": `dam-video-update:${videoId}:${crypto.randomUUID()}` },
+    });
+    return response.data.data as DamVideo;
+  },
+
   // ========== Folder Download Tasks (文件夹异步打包下载) ==========
 
   /**

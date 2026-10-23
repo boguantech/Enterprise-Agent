@@ -1110,6 +1110,43 @@ class DamContractClient:
         )
         return response.data
 
+    async def update_video(
+        self,
+        *,
+        binding: DamActorBinding,
+        video_id: uuid.UUID,
+        body: Mapping[str, Any],
+        idempotency_key: str,
+    ) -> DamFinishedVideoProjection:
+        response = await self._request(
+            operation="D-07.update",
+            method="PATCH",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/videos/{video_id}",
+            query={"actor_id": str(binding.dam_actor_id)},
+            body=body,
+            response_model=DamSingleResponse[DamFinishedVideoProjection],
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+            idempotency_key=idempotency_key,
+        )
+        return response.data
+
+    async def get_video_preview(
+        self,
+        *,
+        binding: DamActorBinding,
+        video_id: uuid.UUID,
+    ) -> DamShortLivedAccess:
+        response = await self._request(
+            operation="D-08.preview",
+            method="GET",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/videos/{video_id}/preview",
+            query={"actor_id": str(binding.dam_actor_id)},
+            body=None,
+            response_model=DamSingleResponse[DamShortLivedAccess],
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+        )
+        return response.data
+
     async def get_video_download(
         self,
         *,

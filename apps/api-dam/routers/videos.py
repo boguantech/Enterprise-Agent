@@ -124,8 +124,7 @@ async def list_videos(
 
     conditions = [
         FinishedVideo.workspace_id == workspace_id,
-        FinishedVideo.review_status == "approved",
-        FinishedVideo.availability == "available",
+        FinishedVideo.availability == (availability or "available"),
     ]
     visibility_condition = _build_video_visibility_conditions(current_user, dam_role)
     if visibility_condition is not None:
@@ -137,8 +136,6 @@ async def list_videos(
         conditions.append(FinishedVideo.uploaded_by == uploader_id)
     if script_id or source_script_submission_id:
         conditions.append(FinishedVideo.source_script_submission_id == (source_script_submission_id or script_id))
-    if availability:
-        conditions.append(FinishedVideo.availability == availability)
     if updated_after:
         conditions.append(FinishedVideo.updated_at > updated_after)
 
@@ -193,9 +190,62 @@ async def get_video(
     if visibility_condition is not None and video.review_status != "approved" and video.uploaded_by != current_user.id:
         raise HTTPException(status_code=404, detail="Finished video not found")
 
-    if video.review_status != "approved" or video.availability != "available":
+    if video.availability != "available":
         raise HTTPException(status_code=404, detail="Finished video not found")
     return contract_ok(_contract_video_response(video))
+
+
+@router.get(
+    "/{video_id}/preview",
+    response_model=dict,
+    dependencies=[Depends(require_content_hmac_actor("dam_downloader"))],
+)
+async def preview_video(
+    workspace_id: uuid.UUID,
+    video_id: uuid.UUID,
+    current_user: CurrentUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Inline preview for a video the caller is allowed to see, including pending review."""
+    result = await db.execute(
+        select(FinishedVideo).where(
+            FinishedVideo.id == video_id,
+            FinishedVideo.workspace_id == workspace_id,
+        )
+    )
+    video = result.scalar_one_or_none()
+    if video is None:
+        raise HTTPException(status_code=404, detail="Finished video not found")
+
+    member_result = await db.execute(
+        select(WorkspaceMember).where(
+            WorkspaceMember.user_id == current_user.id,
+            WorkspaceMember.workspace_id == workspace_id,
+        )
+    )
+    member = member_result.scalar_one_or_none()
+    dam_role = get_dam_role(member, current_user.is_super_admin)
+    if (
+        dam_role not in {"dam_admin", "dam_operator"}
+        and video.review_status != "approved"
+        and video.uploaded_by != current_user.id
+    ):
+        raise HTTPException(status_code=404, detail="Finished video not found")
+    if video.availability != "available":
+        raise HTTPException(status_code=409, detail="SOURCE_UNAVAILABLE")
+
+    url = get_preview_url(video.storage_key)
+    if url is None:
+        raise HTTPException(status_code=503, detail="PREVIEW_PROVIDER_UNAVAILABLE")
+    expires_at = datetime.now(timezone.utc) + timedelta(seconds=3600)
+    return contract_ok({
+        "resource_id": video.id,
+        "resource_version": int(video.resource_version or 1),
+        "url": url,
+        "expires_at": expires_at,
+        "content_disposition": "inline",
+        "mime_type": video.mime_type or "video/mp4",
+    })
 
 
 @router.patch(
@@ -216,9 +266,12 @@ async def patch_video(
     旧: FinishedVideoDetailView.update()
     规则:
     - editor 只能改自己的且未通过审核的
-    - 已通过审核不能修改
+    - 标题/描述是展示元数据，已通过也可改
+    - 文件本体与来源脚本快照不可换
     - 驳回后修改自动重置为 pending_review
     """
+    if getattr(request.state, "replay_response", None) is not None:
+        return request.state.replay_response
     result = await db.execute(
         select(FinishedVideo).where(
             FinishedVideo.id == video_id,
@@ -241,8 +294,9 @@ async def patch_video(
     if not is_owner_or_operator_or_admin(video.uploaded_by, current_user.id, dam_role):
         raise HTTPException(status_code=403, detail="No permission to modify this video")
 
-    if video.review_status == "approved":
-        raise HTTPException(status_code=409, detail="Approved video is immutable")
+    # Title/description are presentation metadata; editing them does not
+    # invalidate an approval. The media bytes and the source-script snapshot
+    # stay immutable, so an approved deliverable remains the same asset.
 
     changed = any(value is not None for value in (body.title, body.description, body.script_id))
 
@@ -272,7 +326,9 @@ async def patch_video(
 
     await db.commit()
     await db.refresh(video)
-    return ok(_to_response(video))
+    response = contract_ok(_contract_video_response(video))
+    store_safe_response(request, status_code=200, response=response)
+    return response
 
 
 @router.delete(
