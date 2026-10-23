@@ -1,15 +1,17 @@
 "use client";
 
+import { FileResults, type FileResult } from "@/components/file-batch";
+import type { ExtractTextResponse } from "@/lib/api/offers";
 import { Loader2, UploadCloud } from "lucide-react";
 
 export function FileExtractDropzone({
   disabled = false,
   loading = false,
-  onFile,
+  onFiles,
 }: {
   disabled?: boolean;
   loading?: boolean;
-  onFile: (file: File) => void;
+  onFiles: (files: File[]) => void;
 }) {
   return (
     <label
@@ -21,19 +23,37 @@ export function FileExtractDropzone({
     >
       <span className="flex flex-col items-center gap-1.5 text-xs text-slate-400 transition-colors group-hover:text-blue-600">
         {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : <UploadCloud className="h-5 w-5" />}
-        <span>{loading ? "正在提取文件内容" : "点击上传 PDF / DOC / DOCX / PPTX / XLSX / CSV / TXT / MD"}</span>
+        <span>{loading ? "正在提取文件内容" : "可多选 PDF / DOC / DOCX / PPTX / XLSX / CSV / TXT / MD"}</span>
       </span>
       <input
         type="file"
+        multiple
         accept=".pdf,.doc,.docx,.pptx,.xlsx,.csv,.txt,.md"
         disabled={disabled}
         className="sr-only"
         onChange={(event) => {
-          const file = event.target.files?.[0];
+          const files = Array.from(event.target.files ?? []);
           event.target.value = "";
-          if (file) onFile(file);
+          if (files.length) onFiles(files);
         }}
       />
     </label>
   );
+}
+
+export function DocumentResults(props: {
+  items: FileResult<ExtractTextResponse>[];
+  busy: boolean;
+  retry: () => Promise<void>;
+  remove: (id: string) => void;
+}) {
+  return <div className="space-y-2">
+    <FileResults {...props} />
+    {props.items.filter((item) => item.status === "success").map((item) => (
+      <details key={item.id} className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
+        <summary className="cursor-pointer text-blue-700">查看提取内容 · {item.file.name}</summary>
+        <pre className="mt-2 max-h-60 overflow-y-auto whitespace-pre-wrap break-words font-sans leading-6">{item.result?.text}</pre>
+      </details>
+    ))}
+  </div>;
 }
