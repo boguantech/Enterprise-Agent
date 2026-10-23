@@ -244,8 +244,6 @@ async def patch_local_script(
 
     if body.status is not None:
         raise HTTPException(status_code=422, detail="Script review status is controlled by ReviewTask")
-    if script.status == "approved":
-        raise HTTPException(status_code=409, detail="已通过脚本不能原地修改，请新建版本后再送审。")
 
     changed = False
     if body.title is not None:

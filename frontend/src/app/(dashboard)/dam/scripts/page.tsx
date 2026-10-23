@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Search, Plus, Trash2, CheckCircle2, AlertCircle } from "lucide-react";
+import { Search, Plus, Trash2, CheckCircle2, AlertCircle, Eye, X, XCircle } from "lucide-react";
 import { damService, type DamScript } from "@/lib/api/dam";
 import { offersApi } from "@/lib/api/offers";
 import { getApiErrorMessage } from "@/lib/api/http";
@@ -37,6 +37,10 @@ export default function ShootingScriptsPage() {
   const [editingScriptId, setEditingScriptId] = useState("");
   const [newScript, setNewScript] = useState({ title: "", content: "" });
   const [extracting, setExtracting] = useState(false);
+  const [viewingScript, setViewingScript] = useState<ScriptItem | null>(null);
+  const [reviewingScript, setReviewingScript] = useState<ScriptItem | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [reviewBusy, setReviewBusy] = useState(false);
 
   const [toast, setToast] = useState<string | null>(null);
 
@@ -94,8 +98,28 @@ export default function ShootingScriptsPage() {
       setShowCreateModal(false); setEditingScriptId(""); setNewScript({ title: "", content: "" }); await reloadScripts(); triggerToast("脚本已创建并进入审核。"); } catch { triggerToast("脚本创建失败，请重试。"); }
   };
 
-  const handleApprove = async (id: string) => {
-    try { const tasks = await damService.getReviewTasks({ workspace_id: workspaceId, target_type: "script", page: 1, page_size: 100 }); const task = tasks.data.find((item) => item.target_id === id); if (!task) throw new Error("review_task_missing"); await damService.approveReviewTask(workspaceId, task.id); await reloadScripts(); triggerToast("脚本已通过审核。"); } catch { triggerToast("审核未完成，请重试。"); }
+  const handleReview = async (action: "approve" | "reject") => {
+    if (!reviewingScript) return;
+    if (action === "reject" && !rejectReason.trim()) {
+      triggerToast("请填写驳回理由。");
+      return;
+    }
+    setReviewBusy(true);
+    try {
+      const tasks = await damService.getReviewTasks({ workspace_id: workspaceId, target_type: "script", page: 1, page_size: 100 });
+      const task = tasks.data.find((item) => item.target_id === reviewingScript.id && item.status === "pending_review");
+      if (!task) throw new Error("review_task_missing");
+      if (action === "approve") await damService.approveReviewTask(workspaceId, task.id, "审核通过");
+      else await damService.rejectReviewTask(workspaceId, task.id, rejectReason.trim());
+      setReviewingScript(null);
+      setRejectReason("");
+      await reloadScripts();
+      triggerToast(action === "approve" ? "脚本已通过审核。" : "脚本已驳回。");
+    } catch {
+      triggerToast("审核未完成，请重试。");
+    } finally {
+      setReviewBusy(false);
+    }
   };
 
   const handleDelete = async (id: string) => {
@@ -228,28 +252,42 @@ export default function ShootingScriptsPage() {
               ) : (
                 filteredScripts.map((s) => (
                   <tr key={s.id} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="py-3 px-4 font-bold text-slate-800">{s.title}</td>
+                    <td className="py-3 px-4">
+                      <button
+                        type="button"
+                        onClick={() => setViewingScript(s)}
+                        className="font-bold text-slate-800 text-left hover:text-blue-600 hover:underline"
+                        title="查看脚本内容"
+                      >
+                        {s.title}
+                      </button>
+                    </td>
                     <td className="py-3 px-4">{getStatusBadge(s.reviewStatus)}</td>
                     <td className="py-3 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
-                        {s.reviewStatus !== "approved" && (
-                          <button
-                            onClick={() => { setEditingScriptId(s.id); setNewScript({ title: s.title, content: s.content || "" }); setShowCreateModal(true); }}
-                            className="px-2 py-0.5 rounded border border-slate-200 text-xs font-semibold text-slate-600"
-                          >
-                            编辑
-                          </button>
-                        )}
+                        <button
+                          onClick={() => setViewingScript(s)}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          查看
+                        </button>
+                        <button
+                          onClick={() => { setEditingScriptId(s.id); setNewScript({ title: s.title, content: s.content || "" }); setShowCreateModal(true); }}
+                          className="px-2 py-0.5 rounded border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                        >
+                          编辑
+                        </button>
                         {s.reviewStatus === "review" && (
                           <button
-                            onClick={() => handleApprove(s.id)}
+                            onClick={() => { setReviewingScript(s); setRejectReason(""); }}
                             className="px-2 py-0.5 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded text-xs font-semibold cursor-pointer border border-blue-100"
                           >
                             审核
                           </button>
                         )}
                         {s.reviewStatus === "approved" && (
-                          <span className="px-2 py-0.5 bg-slate-50 text-slate-500 rounded text-xs font-semibold border border-slate-200" title="当前合同未提供拍摄状态写入">
+                          <span className="px-2 py-0.5 bg-slate-50 text-slate-500 rounded text-xs font-semibold border border-slate-200" title="已通过脚本仅可查看；编辑后重新进入审核">
                             状态只读
                           </span>
                         )}
@@ -278,7 +316,7 @@ export default function ShootingScriptsPage() {
             if (e.target === e.currentTarget) setShowCreateModal(false);
           }}
         >
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-3xl max-h-[85vh] overflow-y-auto p-6">
             <h2 className="text-lg font-bold text-slate-900 mb-4">{editingScriptId ? "编辑拍摄脚本" : "新建拍摄脚本"}</h2>
             <form onSubmit={handleCreateScript} className="space-y-4">
               <div>
@@ -323,9 +361,9 @@ export default function ShootingScriptsPage() {
                   id="script-content"
                   value={newScript.content}
                   onChange={(event) => setNewScript({ ...newScript, content: event.target.value })}
-                  rows={6}
+                  rows={14}
                   placeholder="正文可选；也可上传 PDF、Word、PPT、表格、CSV、TXT 或 Markdown 提取正文。"
-                  className="w-full resize-y rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                  className="w-full min-h-[18rem] resize-y rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                 />
               </div>
 
@@ -345,6 +383,130 @@ export default function ShootingScriptsPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── 查看脚本 Modal ── */}
+      {viewingScript && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setViewingScript(null);
+          }}
+        >
+          <div className="flex max-h-[85vh] w-full max-w-4xl flex-col rounded-xl bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">{viewingScript.title}</h2>
+                <div className="mt-1 flex items-center gap-2 text-xs text-slate-400">
+                  {getStatusBadge(viewingScript.reviewStatus)}
+                  <span>只读查看</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingScript(null)}
+                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                aria-label="关闭"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-4 text-sm leading-7 text-slate-700">
+              {viewingScript.content || "该脚本暂无正文。"}
+            </div>
+            <div className="mt-4 flex justify-end gap-3 border-t border-slate-100 pt-4">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingScriptId(viewingScript.id);
+                  setNewScript({ title: viewingScript.title, content: viewingScript.content || "" });
+                  setViewingScript(null);
+                  setShowCreateModal(true);
+                }}
+                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                编辑
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewingScript(null)}
+                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+              >
+                关闭
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── 审核脚本 Modal ── */}
+      {reviewingScript && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setReviewingScript(null);
+          }}
+        >
+          <div className="flex max-h-[85vh] w-full max-w-3xl flex-col rounded-xl bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">审核脚本 · {reviewingScript.title}</h2>
+                <p className="mt-1 text-xs text-slate-400">通过后进入拍摄脚本已通过列表；驳回会记录理由并通知提交人修改。</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReviewingScript(null)}
+                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                aria-label="关闭"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="max-h-[45vh] overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-4 text-sm leading-7 text-slate-700">
+              {reviewingScript.content || "该脚本暂无正文。"}
+            </div>
+            <div className="mt-4 space-y-2">
+              <label htmlFor="script-reject-reason" className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
+                驳回理由（驳回时必填）
+              </label>
+              <textarea
+                id="script-reject-reason"
+                rows={3}
+                value={rejectReason}
+                onChange={(event) => setRejectReason(event.target.value)}
+                placeholder="如：第三场分镜需要补充产品核心卖点。"
+                className="w-full resize-none rounded-lg border border-red-200 bg-red-50/40 px-3 py-2 text-sm outline-none focus:border-red-500 focus:ring-2 focus:ring-red-500/20"
+              />
+            </div>
+            <div className="mt-4 flex justify-end gap-3 border-t border-slate-100 pt-4">
+              <button
+                type="button"
+                onClick={() => setReviewingScript(null)}
+                className="rounded-lg border border-slate-200 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={reviewBusy}
+                onClick={() => void handleReview("reject")}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+              >
+                <XCircle className="h-4 w-4" />
+                驳回
+              </button>
+              <button
+                type="button"
+                disabled={reviewBusy}
+                onClick={() => void handleReview("approve")}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                通过
+              </button>
+            </div>
           </div>
         </div>
       )}
