@@ -171,7 +171,9 @@ export default function DamPage() {
   const [availableScripts, setAvailableScripts] = useState<{ id: string; title: string }[]>([]);
   const [scriptsError, setScriptsError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
   /** 已创建但未落库的上传任务：凭据过期后按 id 复读状态再决定续传还是收口。 */
   const [resumableUpload, setResumableUpload] = useState<{ taskId: string; file: File } | null>(null);
   const workspaceId = useGeneralStore((state) => state.currentWorkspace?.id || "");
@@ -675,6 +677,61 @@ export default function DamPage() {
   };
 
   /**
+   * 文件夹上传：浏览器只给出每个文件的相对路径，DAM 仍是一文件一 UploadTask。
+   * 目录名进入 folder_name（支持 "父/子" 层级），文件在目录内的相对位置进入
+   * relative_path；逐个直传 + confirm，最后统一刷新一次列表。
+   */
+  const handleUploadFolder = async (fileList: FileList) => {
+    if (!workspaceId) {
+      triggerToast("请先选择 Workspace。");
+      return;
+    }
+    const files = Array.from(fileList);
+    if (files.length === 0) return;
+    const rootName = files[0].webkitRelativePath.split("/")[0] || "素材文件夹";
+    const folderName = currentFolder ? `${currentFolder.id}/${rootName}` : rootName;
+    setUploading(true);
+    setUploadProgress({ done: 0, total: files.length });
+    let succeeded = 0;
+    let failed = 0;
+    try {
+      for (const [index, file] of files.entries()) {
+        try {
+          const policy = await damService.createUploadTask({
+            workspace_id: workspaceId,
+            filename: file.name,
+            file_size: file.size,
+            content_type: file.type,
+            resource_type: "media",
+            folder_name: folderName,
+            relative_path: file.webkitRelativePath.split("/").slice(1).join("/"),
+          });
+          const form = new FormData();
+          Object.entries(policy.fields).forEach(([key, value]) => form.append(key, value));
+          form.append("file", file);
+          const uploadResponse = await fetch(policy.upload_url, { method: "POST", body: form });
+          if (!uploadResponse.ok) throw new Error(`STORAGE_UPLOAD_${uploadResponse.status}`);
+          await damService.confirmUploadTask(workspaceId, policy.task_id);
+          succeeded += 1;
+        } catch (error) {
+          console.error("Failed to upload folder file", file.name, error);
+          failed += 1;
+        }
+        setUploadProgress({ done: index + 1, total: files.length });
+      }
+      await loadMedia();
+      triggerToast(
+        failed === 0
+          ? `已上传文件夹「${rootName}」，共 ${succeeded} 个文件。`
+          : `文件夹「${rootName}」上传完成 ${succeeded} 个，失败 ${failed} 个。`,
+      );
+    } finally {
+      setUploading(false);
+      setUploadProgress(null);
+    }
+  };
+
+  /**
    * 已创建但未落库的上传任务可续传/重试。
    *
    * 复读任务的**真实状态**（`getUploadTask` 单对象读取），不依赖创建时返回的凭据：
@@ -838,6 +895,28 @@ export default function DamPage() {
               if (file) void handleUploadFile(file);
             }}
           />
+          <input
+            ref={folderInputRef}
+            type="file"
+            multiple
+            className="hidden"
+            {...({ webkitdirectory: "true", directory: "true" } as Record<string, string>)}
+            onChange={(event) => {
+              const files = event.target.files;
+              if (files && files.length > 0) void handleUploadFolder(files);
+              event.target.value = "";
+            }}
+          />
+          <button
+            type="button"
+            disabled={uploading}
+            onClick={() => folderInputRef.current?.click()}
+            className="px-4 py-2 border border-blue-200 bg-blue-50 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-60 text-blue-700 text-sm font-medium rounded-lg transition-colors flex items-center gap-2 cursor-pointer"
+            title="选择整个文件夹，保留文件夹名称与内部相对路径"
+          >
+            <FolderOpen className="w-4 h-4" />
+            <span>上传文件夹</span>
+          </button>
           <button
             type="button"
             disabled={uploading}
@@ -845,7 +924,13 @@ export default function DamPage() {
             className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 text-white text-sm font-medium rounded-lg transition-colors flex items-center gap-2 cursor-pointer"
           >
             {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <UploadCloud className="w-4 h-4" />}
-            <span>{uploading ? "上传中..." : "上传素材"}</span>
+            <span>
+              {uploading
+                ? uploadProgress
+                  ? `上传中 ${uploadProgress.done}/${uploadProgress.total}`
+                  : "上传中..."
+                : "上传素材"}
+            </span>
           </button>
         </div>
       </div>

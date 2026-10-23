@@ -201,6 +201,7 @@ export const damService = {
     title?: string;
     note?: string;
     folder_name?: string;
+    relative_path?: string;
     script_ids?: string[];
   }, idempotencyKey = crypto.randomUUID()): Promise<DamUploadTaskPolicy> {
     const { workspace_id, ...body } = metadata;
