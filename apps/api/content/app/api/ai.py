@@ -122,85 +122,12 @@ def _friendly_llm_error(e: Exception, adapter) -> str:
     return _service_friendly_llm_error(e, adapter)
 
 
-def _suggestion_items(value) -> list:
-    if value is None:
-        return []
-    if isinstance(value, list):
-        return value
-    return [value]
-
-
-def _suggestion_text(value) -> str:
-    if value is None:
-        return ""
-    return str(value).strip()
-
-
-def _suggestion_confidence(value) -> float:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return 0.0
-
-
-_KNOWLEDGE_TYPE_ALIASES = {
-    "brand": "brand",
-    "audience": "audience",
-    "target_audience": "audience",
-    "target_audiences": "audience",
-    "scenario": "scenario",
-    "target_scenario": "scenario",
-    "target_scenarios": "scenario",
-    "pain": "pain_point",
-    "pain_point": "pain_point",
-    "selling_point": "selling_point",
-    "selling_points": "selling_point",
-    "objection": "objection",
-    "objections": "objection",
-    "proof": "proof",
-    "proof_note": "proof",
-    "evidence": "proof",
-    "faq": "faq",
-    "faqs": "faq",
-    "general": "general",
-}
-
-
-def _normalise_knowledge_type(value) -> str:
-    key = _suggestion_text(value).lower().replace("-", "_").replace(" ", "_")
-    return _KNOWLEDGE_TYPE_ALIASES.get(key, "general")
-
-
 def _build_suggestions(raw: dict) -> dict[str, list[InferredKnowledgeItem]]:
-    suggestions = {}
-    for raw_category, items in raw.items():
-        category = _normalise_knowledge_type(raw_category)
-        category_items = []
-        for item in _suggestion_items(items):
-            if isinstance(item, dict):
-                title = _suggestion_text(item.get("title") or item.get("name"))
-                content_raw = _suggestion_text(
-                    item.get("content_raw") or item.get("content") or item.get("description") or title
-                )
-                confidence = _suggestion_confidence(item.get("confidence", 0.0))
-            else:
-                title = _suggestion_text(item)
-                content_raw = title
-                confidence = 0.0
-            if not title and content_raw:
-                title = content_raw[:80]
-            if not title and not content_raw:
-                continue
-            category_items.append(
-                InferredKnowledgeItem(
-                    knowledge_type=category,
-                    title=title,
-                    content_raw=content_raw,
-                    confidence=confidence,
-                )
-            )
-        suggestions.setdefault(category, []).extend(category_items)
-    return suggestions
+    # The adapter validates the one provider schema before either consumer runs.
+    return {
+        category: [InferredKnowledgeItem(knowledge_type=category, **item) for item in items]
+        for category, items in raw.items() if category != "description"
+    }
 
 
 @router.post("/infer-offer-knowledge", response_model=InferOfferKnowledgeResponse)
