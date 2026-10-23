@@ -9,9 +9,15 @@
 3. pending → ready 只允许发生一次，select_for_update 保证幂等
 4. 后处理（打标/通知）在事务提交后异步触发，失败不回滚主流程
 """
+import asyncio
 import logging
 import os
 import uuid
+import shutil
+import subprocess
+import tempfile
+from io import BytesIO
+from pathlib import Path
 import hashlib
 from datetime import datetime, timezone, timedelta
 
@@ -19,7 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from config import settings
-from integrations.oss_client import get_oss_presign_post, head_object
+from integrations.oss_client import get_oss_presign_post, head_object, open_file_stream, put_object_bytes
 from integrations.content_gateway import ContentGatewayError, content_gateway
 from models.media_file import MediaFile
 from models.finished_video import FinishedVideo
@@ -416,6 +422,10 @@ async def _finalize_upload_task(
             upload_task_id=task.id,
             custom_tags=[],
         )
+        try:
+            media_file.thumbnail_key = await _store_thumbnail(task)
+        except Exception:
+            logger.exception("thumbnail_generation_failed upload_task_id=%s", task.id)
         db.add(media_file)
         await db.flush()
 
@@ -433,6 +443,52 @@ async def _finalize_upload_task(
         return media_file
 
 
+def _read_object_bytes(storage_key: str) -> bytes:
+    stream = open_file_stream(storage_key)
+    return stream.read()
+
+
+def _jpeg_thumbnail(content: bytes) -> bytes:
+    from PIL import Image
+    image = Image.open(BytesIO(content))
+    image.thumbnail((480, 270))
+    output = BytesIO()
+    image.convert("RGB").save(output, format="JPEG", quality=80)
+    return output.getvalue()
+
+
+def _video_thumbnail(storage_key: str) -> bytes:
+    """Grab a cover frame from a video already stored in the object store."""
+    directory = Path(tempfile.mkdtemp())
+    source = directory / "source"
+    source.write_bytes(_read_object_bytes(storage_key))
+    target = source.with_suffix(".jpg")
+    try:
+        subprocess.run(
+            ["ffmpeg", "-y", "-ss", "1", "-i", str(source), "-frames:v", "1", "-vf", "scale=480:-1", str(target)],
+            check=True,
+            capture_output=True,
+        )
+        return target.read_bytes()
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
+
+
+async def _store_thumbnail(task: UploadTask) -> str:
+    file_type = _determine_file_type(task.original_filename, task.content_type)
+    if file_type == "image":
+        content = await asyncio.to_thread(
+            lambda: _jpeg_thumbnail(_read_object_bytes(task.storage_key))
+        )
+    elif file_type == "video":
+        content = await asyncio.to_thread(_video_thumbnail, task.storage_key)
+    else:
+        return ""
+    key = f"{task.storage_key}.thumb.jpg"
+    await asyncio.to_thread(put_object_bytes, key, content, "image/jpeg")
+    return key
+
+
 async def run_upload_post_process(
     db: AsyncSession,
     media_file: MediaFile | None,
@@ -447,6 +503,13 @@ async def run_upload_post_process(
     """
     if media_file is None or task.resource_type != "media":
         return
+
+    try:
+        if not media_file.thumbnail_key:
+            media_file.thumbnail_key = await _store_thumbnail(task)
+            await db.flush()
+    except Exception as e:
+        logger.exception("thumbnail_generation_failed media_file_id=%s", media_file.id)
 
     try:
         await _apply_tags(db, media_file, task)

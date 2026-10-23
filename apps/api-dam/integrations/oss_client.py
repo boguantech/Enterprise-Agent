@@ -92,6 +92,17 @@ def head_object(storage_key: str) -> dict | None:
         raise _provider_error(exc) from exc
 
 
+def put_object_bytes(storage_key: str, content: bytes, content_type: str) -> dict:
+    if not _enabled():
+        raise RuntimeError("STORAGE_PROVIDER_UNAVAILABLE")
+    try:
+        result = _client().put_object(Bucket=_bucket_name(), Key=storage_key, Body=content, ContentType=content_type)
+    except Exception as exc:
+        raise _provider_error(exc) from exc
+    etag = str(result.get("ETag", "")).strip('"')
+    return {"content_length": len(content), "content_type": content_type, "etag": etag, "checksum": f"etag:{etag}" if etag else ""}
+
+
 def get_preview_url(storage_key: str, expire_seconds: int = 3600, process: str | None = None) -> str | None:
     try:
         if not _enabled():

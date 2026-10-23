@@ -181,6 +181,7 @@ export default function DamPage() {
   const [batchDownloadBusy, setBatchDownloadBusy] = useState(false);
   const [selectedFileIds, setSelectedFileIds] = useState<Set<string>>(new Set());
   const [imagePreviewUrls, setImagePreviewUrls] = useState<Record<string, string>>({});
+  const [zoomImage, setZoomImage] = useState<{ name: string; url: string } | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -205,7 +206,7 @@ export default function DamPage() {
     if (sequence !== loadSequence.current) return;
     setFiles(nextFiles);
     setLoadedWorkspace(workspaceId);
-    const previews = await Promise.all(nextFiles.filter((file) => file.type === "image").map(async (file) => {
+    const previews = await Promise.all(nextFiles.filter((file) => file.type === "image" || file.type === "video").map(async (file) => {
       try {
         return [file.id, await damService.getMediaPreviewUrl(workspaceId, file.id)] as const;
       } catch {
@@ -550,8 +551,23 @@ export default function DamPage() {
       // Every download resolves its endpoint through the shared decision
       // module, so `/dam`, `/dam/videos` and `/dam/audits` agree on one object.
       openDamDownload(await resolveDamDownloadUrl(workspaceId, "media", file.id));
-    } catch {
-      triggerToast("下载地址获取失败，请稍后重试。");
+    } catch (error) {
+      triggerToast(getApiErrorMessage(error, "下载地址获取失败，请稍后重试。"));
+    }
+  };
+
+  const handleZoomImage = async (file: Pick<MediaFile, "id" | "name">) => {
+    const cached = imagePreviewUrls[file.id];
+    if (cached) {
+      setZoomImage({ name: file.name, url: cached });
+      return;
+    }
+    try {
+      const url = await damService.getMediaPreviewUrl(workspaceId, file.id);
+      setImagePreviewUrls((current) => ({ ...current, [file.id]: url }));
+      setZoomImage({ name: file.name, url });
+    } catch (error) {
+      triggerToast(getApiErrorMessage(error, "该图片的预览地址暂不可用，请稍后重试。"));
     }
   };
 
@@ -1031,6 +1047,7 @@ export default function DamPage() {
                     onToggleSelected={() => toggleFileSelected(file.id)}
                     onOpenDetail={() => openMediaDetail(file)}
                     onPreviewVideo={() => void openVideoPreview(file)}
+                    onZoomImage={() => void handleZoomImage(file)}
                     onDownload={() => handleDownload(file)}
                     onDelete={() => void handleDeleteMedia(file)}
                   />
@@ -1062,6 +1079,7 @@ export default function DamPage() {
                 onToggleSelected={() => toggleFileSelected(file.id)}
                 onOpenDetail={() => openMediaDetail(file)}
                 onPreviewVideo={() => void openVideoPreview(file)}
+                onZoomImage={() => void handleZoomImage(file)}
                 onDownload={() => handleDownload(file)}
                 onDelete={() => void handleDeleteMedia(file)}
               />
@@ -1508,6 +1526,37 @@ export default function DamPage() {
           </div>
         </div>
       )}
+
+      {/* ── 图片原图查看器：双击缩略图或点眼睛打开，背景/关闭按钮退出 ── */}
+      {zoomImage && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 p-4"
+          onClick={() => setZoomImage(null)}
+          role="dialog"
+          aria-label="查看原图"
+        >
+          <div className="relative flex h-full w-full items-center justify-center" onClick={(e) => e.stopPropagation()}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- DAM preview URLs are short-lived signed object URLs. */}
+            <img
+              src={zoomImage.url}
+              alt={zoomImage.name}
+              className="max-h-[92vh] max-w-[94vw] object-contain"
+            />
+            <div className="absolute left-1/2 top-4 flex -translate-x-1/2 items-center gap-3 rounded-full bg-black/60 px-4 py-2 text-xs text-white">
+              <span className="max-w-[70vw] truncate" title={zoomImage.name}>{zoomImage.name}</span>
+              <span className="text-slate-300">点击背景关闭</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setZoomImage(null)}
+              className="absolute right-4 top-4 rounded-full bg-black/60 p-2 text-white hover:bg-black/80"
+              aria-label="关闭原图"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1520,6 +1569,7 @@ function FileCard({
   onToggleSelected,
   onOpenDetail,
   onPreviewVideo,
+  onZoomImage,
   onDownload,
   onDelete,
 }: {
@@ -1529,6 +1579,7 @@ function FileCard({
   onToggleSelected: () => void;
   onOpenDetail: () => void;
   onPreviewVideo: () => void;
+  onZoomImage: () => void;
   onDownload: () => void;
   onDelete: () => void;
 }) {
@@ -1538,7 +1589,13 @@ function FileCard({
       <div className="aspect-video bg-slate-100 border-b border-slate-100 flex items-center justify-center relative overflow-hidden shrink-0">
         {previewUrl ? (
           // eslint-disable-next-line @next/next/no-img-element -- DAM preview URLs are short-lived signed object URLs.
-          <img src={previewUrl} alt="" className="h-full w-full object-cover" />
+          <img
+            src={previewUrl}
+            alt=""
+            className="h-full w-full cursor-zoom-in object-cover"
+            title="双击查看原图"
+            onDoubleClick={onZoomImage}
+          />
         ) : file.type === "video" ? (
           <div className="absolute inset-0 bg-black/10 flex items-center justify-center">
             <div className="w-10 h-10 rounded-full bg-white/95 flex items-center justify-center shadow-lg text-slate-800">
@@ -1597,6 +1654,15 @@ function FileCard({
           >
             <Info className="w-4 h-4" />
           </button>
+          {file.type === "image" && (
+            <button
+              onClick={onZoomImage}
+              className="p-1.5 hover:bg-slate-100 rounded text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+              title="查看原图"
+            >
+              <Eye className="w-4 h-4" />
+            </button>
+          )}
           {file.type === "video" && (
             <button
               onClick={onPreviewVideo}

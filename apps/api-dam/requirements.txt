@@ -11,4 +11,5 @@ cryptography==46.0.7
 httpx==0.28.1
 python-multipart==0.0.19
 python-decouple==3.8
+Pillow==11.1.0
 rfc8785>=0.1.4,<1

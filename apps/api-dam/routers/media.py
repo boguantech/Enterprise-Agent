@@ -548,9 +548,16 @@ async def preview_media(
         raise HTTPException(status_code=404, detail="Media file not found")
     if media.availability != "available":
         raise HTTPException(status_code=409, detail="SOURCE_UNAVAILABLE")
-    if media.file_type != "image":
+    if media.file_type not in {"image", "video"}:
         raise HTTPException(status_code=409, detail="PREVIEW_UNAVAILABLE")
-    url = get_preview_url(media.storage_key)
+    # An image always has a usable inline preview: fall back to the original
+    # object when the thumbnail was never generated (legacy imports). A video
+    # without a cover has no preview here; playback uses the video preview
+    # contract instead of the full object.
+    preview_key = media.thumbnail_key or (media.storage_key if media.file_type == "image" else None)
+    if not preview_key:
+        raise HTTPException(status_code=409, detail="PREVIEW_UNAVAILABLE")
+    url = get_preview_url(preview_key)
     if url is None:
         raise HTTPException(status_code=503, detail="PREVIEW_PROVIDER_UNAVAILABLE")
     expires_at = datetime.now(timezone.utc) + timedelta(seconds=3600)
