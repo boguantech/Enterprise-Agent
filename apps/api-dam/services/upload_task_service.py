@@ -16,7 +16,6 @@ import uuid
 import shutil
 import subprocess
 import tempfile
-from io import BytesIO
 from pathlib import Path
 import hashlib
 from datetime import datetime, timezone, timedelta
@@ -448,27 +447,28 @@ def _read_object_bytes(storage_key: str) -> bytes:
     return stream.read()
 
 
-def _jpeg_thumbnail(content: bytes) -> bytes:
-    from PIL import Image
-    image = Image.open(BytesIO(content))
-    image.thumbnail((480, 270))
-    output = BytesIO()
-    image.convert("RGB").save(output, format="JPEG", quality=80)
-    return output.getvalue()
+def _ffmpeg_thumbnail(storage_key: str, *, seek: str | None = None) -> bytes:
+    """Render the first usable frame of an image or video as a JPEG cover.
 
-
-def _video_thumbnail(storage_key: str) -> bytes:
-    """Grab a cover frame from a video already stored in the object store."""
+    ffmpeg already ships in the DAM image, so both media types share one
+    converter instead of adding an image library just for thumbnails.
+    """
     directory = Path(tempfile.mkdtemp())
     source = directory / "source"
     source.write_bytes(_read_object_bytes(storage_key))
-    target = source.with_suffix(".jpg")
+    target = directory / "thumb.jpg"
+    command = ["ffmpeg", "-y"]
+    if seek:
+        command.extend(["-ss", seek])
+    command.extend([
+        "-i", str(source),
+        "-frames:v", "1",
+        "-vf", "scale=480:-2",
+        "-q:v", "3",
+        str(target),
+    ])
     try:
-        subprocess.run(
-            ["ffmpeg", "-y", "-ss", "1", "-i", str(source), "-frames:v", "1", "-vf", "scale=480:-1", str(target)],
-            check=True,
-            capture_output=True,
-        )
+        subprocess.run(command, check=True, capture_output=True)
         return target.read_bytes()
     finally:
         shutil.rmtree(directory, ignore_errors=True)
@@ -477,11 +477,9 @@ def _video_thumbnail(storage_key: str) -> bytes:
 async def _store_thumbnail(task: UploadTask) -> str:
     file_type = _determine_file_type(task.original_filename, task.content_type)
     if file_type == "image":
-        content = await asyncio.to_thread(
-            lambda: _jpeg_thumbnail(_read_object_bytes(task.storage_key))
-        )
+        content = await asyncio.to_thread(_ffmpeg_thumbnail, task.storage_key)
     elif file_type == "video":
-        content = await asyncio.to_thread(_video_thumbnail, task.storage_key)
+        content = await asyncio.to_thread(_ffmpeg_thumbnail, task.storage_key, seek="1")
     else:
         return ""
     key = f"{task.storage_key}.thumb.jpg"
