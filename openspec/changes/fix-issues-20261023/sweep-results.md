@@ -10,3 +10,6 @@
 - New tests cover production AssetService persistence with real temporary storage/SQLite and OpenAI SDK transport using explicit external stub. Separate real candidate HTTP checks exercise login/knowledge edit/11MiB save-download/25MiB+1 rejection/colors/two text extractions/seven-category real provider preview/cleanup; all passed. These are not represented as browser evidence.
 - Frozen OpenAPI failure has only unrelated DAM route drift; no existing test assertion or schema snapshot was changed to hide it.
 - Browser post-change verification is still blocked by disappearance of EgoLite task space7. No alternate browser or replacement task space was created.
+
+## Browser-discovered color layout gap
+At a 1037px viewport with the sidebar open, the brand main pane is298px and its color grid256px; viewport-based md:grid-cols-2 gives122px cards, leaving the HEX input0px wide. Change only that color grid to container-width-driven auto-fit minmax(min(100%,14rem),1fr), preserving ID updates. Verify real input width and second-custom editing before/after refresh; do not widen the browser to mask the defect.

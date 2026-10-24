@@ -530,7 +530,7 @@ export default function BrandKitEditPage({ params }: { params: Promise<{ id: str
                 暂无配置色彩
               </div>
             ) : (
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3">
                 {colors.map((color) => (
                   <div key={color.id} className="flex items-center gap-3 rounded-lg border border-gray-200 bg-slate-50 p-3">
                     <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-white shadow-sm" style={{ backgroundColor: color.hex }}>
