@@ -15,11 +15,11 @@
 
 ## 3. Verification
 - [x] 3.1 Run typecheck and relevant behavioral tests; inspect full diff and record net changes.
-- [ ] 3.2 Validate isolated real container/browser scenarios with EgoLite.
+- [x] 3.2 Validate isolated real container/browser scenarios with EgoLite (isolated fixtures in deployed real containers; not an independent localhost full stack).
 - [x] 3.3 Commit each dependency-ordered slice without unrelated changes.
 
 ## 4. Deployment and report
 - [x] 4.1 Record old containers/images and build candidates using Windows SSH deploy.
 - [x] 4.2 Health-check candidates, switch safely and preserve rollback containers.
-- [ ] 4.3 Complete EgoLite real login/pages and file-size/thumbnail/DB/storage evidence.
-- [ ] 4.4 Produce final report with before/after screenshots under temp/data/issues/reports.
+- [x] 4.3 Complete EgoLite real login/pages and file-size/thumbnail/DB/storage evidence.
+- [x] 4.4 Produce final report with before/after screenshots under temp/data/issues/reports.
