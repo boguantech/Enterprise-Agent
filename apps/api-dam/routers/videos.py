@@ -88,9 +88,9 @@ def _contract_video_response(video: FinishedVideo, names: dict | None = None) ->
         "reviewed_at": video.reviewed_at,
         "created_at": video.created_at,
         "updated_at": video.updated_at,
-        "uploaded_by": getattr(video, "uploaded_by", None),
-        "uploader_name": (names or {}).get(getattr(video, "uploaded_by", None)),
-        "reviewer_name": (names or {}).get(getattr(video, "reviewed_by", None)),
+        "uploaded_by": video.uploaded_by,
+        "uploader_name": (names or {}).get(video.uploaded_by),
+        "reviewer_name": (names or {}).get(video.reviewed_by),
     }
 
 

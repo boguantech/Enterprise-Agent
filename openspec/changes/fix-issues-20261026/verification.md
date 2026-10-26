@@ -10,7 +10,16 @@
 | 09 上传边界 | 388MB TIFF在有效期内被300m网关拒绝，413误提示凭证过期 | 两域请求schema、S3签名及实际HEAD大小均限制500MiB；网关模板520MiB；同任务policy续期仅owner+pending，原错误提示删除 | 既有storage重试用例增加过期续期与超限零请求；既有S3策略用例验证范围；Content adapter18 passed；tsc通过。生产网关未修改，500MiB真实传输/内存验收待候选部署 | 恢复对应网关预算和服务/前端切片；无数据迁移 |
 | 05/08 缩略图 | 缺thumbnail_key、生成图preview指向original；扩展扫描还发现DAM引用thumbnail误读original、短视频固定seek=1 | 复用Pillow/ffmpeg，移除整文件read、seek分支、原图兜底与普通文件hash；四个生图入口同步；两域限定Workspace dry-run/apply工具 | 既有资产用例验证实际2048px→512px独立文件及原图不变；既有DAM短链用例区分original/thumbnail；Content14、DAM23 passed，tsc通过。实际ffmpeg处理0.2秒视频产248B图；500MiB填充TIFF产248B图，tracemalloc峰2,108,778B、流关闭 | 无迁移；回填保留原图。500MiB填充文件为本地传输内存边界样本，不能冒充真实复杂TIFF解码或生产上传 |
 | 01/10 正文 | 审核把Markdown当纯文本、摘要代正文；旧助手混合中文标点强调语法经现有解析器复现 | 单一Markdown组件移至共享目录，四页复用；详情用快照body或同Workspace本地原文；助手统一提示只规范新输出。删除旧组件路径，无重导出与历史文本重写 | 既有Markdown实际渲染8 passed；助手29 passed；DAM15 passed；tsc通过；真实页面验收待部署 | 同步回退详情DTO、共享组件调用与提示，历史消息/正文不改 |
+| 11 文件夹下载 | 一个busy布尔值驱动所有行的打包标签 | 单任务同步锁，状态记录Workspace与文件夹，只有目标行显示进度；跨Workspace不投递旧任务提示。删除全局进度标签 | tsc通过；复用既有下载行为用例随全量回归；真实行状态验收待部署 | 仅页面状态，无数据库变更 |
 
 新测试只覆盖已复现的审核回放/版本碰撞及其事务原子边界，不增加重复Happy Path。新安全字段断言扩展既有投影用例。范围完成后运行全量回归；本地绿灯不等于生产通过。
 
-| 11 文件夹下载 | 一个busy布尔值驱动所有行的打包标签 | 单任务同步锁，状态记录Workspace与文件夹，只有目标行显示进度；跨Workspace不投递旧任务提示。删除全局进度标签 | tsc通过；复用既有下载行为用例随全量回归；真实行状态验收待部署 | 仅页面状态，无数据库变更 |
+## 全量复核
+
+- Content：623 passed、8 skipped；DAM：99 passed、2 skipped。真实PostgreSQL集成跳过项不计为通过。
+- 前端：244 passed、10 failed。独立导出bbfba49运行得到238 passed、17 failed；当前10个失败名称均属于基线既有失败，代码文件未被本批修改。未为全绿删除这些失败或改产品文案。
+- 删除2个失效静态测试：一个要求上传链内联在页面（实际行为已由既有storage harness覆盖）；一个强制显示已被用户裁决删除的技术元数据。成片路由用例以实际video/preview分支取代旧虚构摘要文案断言，保留全部类型/分支断言。没有新增测试文件/函数。
+- 补充发现并先复现：reported.tiff被分类为other，导致上传后不进入缩图；加回TIFF文件类型并扩展既有限额用例。成片上传Session改为React state驱动禁用状态，ref只保留同步锁；删除新引入的渲染时ref读取。
+- OpenAPI由当前本地FastAPI完整导出：248→252 paths，22个JSON Pointer变化；其中既有optimize-prompt/preview/video patch等漂移随实况同步，不新增对应业务实现。对象对齐与真实候选容器比较仍待部署批准。
+- tsc、指定生产转发地址的Next构建、严格OpenSpec、diff检查通过。修改文件lint剩余3个与基线相同的set-state-in-effect错误，无新增lint错误，删除2个无用import。
+- 全量文本日志、基线独立归档和dry-run清单位于temp/data/issues/2026-10-26/review。部署与回滚细节见deployment.md；生产尚未修改。

@@ -13,9 +13,9 @@
 - [x] 2.7 Scope single folder packing state to its target (11).
 
 ## 3. Local verification
-- [ ] 3.1 Run typecheck and relevant backend/frontend behavioral tests.
-- [ ] 3.2 Validate OpenSpec; review complete diff and net changes; commit dependent slices.
-- [ ] 3.3 Prepare concrete deployment/backfill plan and request explicit deployment approval.
+- [x] 3.1 Run typecheck and relevant backend/frontend behavioral tests (baseline failures documented).
+- [x] 3.2 Validate OpenSpec; review complete diff and net changes; commit dependent slices.
+- [x] 3.3 Prepare concrete deployment/backfill plan and request explicit deployment approval.
 
 ## 4. Approved deployment and real acceptance
 - [ ] 4.1 After approval, record prior images/containers and health-check candidates before switch.

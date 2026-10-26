@@ -27,6 +27,7 @@ def _video(**overrides):
         source_script_submission_id=uuid.uuid4(), source_script_snapshot_hash="b" * 64,
         review_task_id=uuid.uuid4(), review_status="approved", availability="available",
         resource_version=2, reviewed_at=None,
+        uploaded_by=uuid.uuid4(), reviewed_by=None,
         created_at=datetime.now(timezone.utc), updated_at=datetime.now(timezone.utc),
     )
     values.update(overrides)
@@ -139,6 +140,9 @@ def test_storage_policy_is_provider_neutral(monkeypatch):
     from schemas.upload_task import UploadTaskCreateRequest
     with pytest.raises(ValueError):
         UploadTaskCreateRequest(filename="oversize.tif", file_size=500 * 1024 * 1024 + 1)
+    from services.upload_task_service import _determine_file_type
+    assert _determine_file_type("reported.tiff", "image/tiff") == "image"
+    assert _determine_file_type("reported.tif", "image/tiff") == "image"
 
 
 def test_security_logging_redacts_object_refs_and_exports_only_allowlisted_fields(caplog):

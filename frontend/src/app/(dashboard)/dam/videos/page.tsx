@@ -157,7 +157,7 @@ export default function FinishedVideosPage() {
   });
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const videoFileInputRef = useRef<HTMLInputElement>(null);
-  const uploadSession = useRef<DamUploadSession | null>(null);
+  const [uploadSession, setUploadSession] = useState<DamUploadSession | null>(null);
   const uploadLock = useRef(false);
   const [uploadBusy, setUploadBusy] = useState(false);
   const [editingVideo, setEditingVideo] = useState<{ id: string; title: string } | null>(null);
@@ -326,14 +326,15 @@ export default function FinishedVideosPage() {
     uploadLock.current = true;
     setUploadBusy(true);
     try {
-      const session = uploadSession.current ??= { workspaceId, key: crypto.randomUUID(), stored: false };
+      const session = uploadSession ?? { workspaceId, key: crypto.randomUUID(), stored: false };
+      setUploadSession(session);
       if (session.workspaceId !== workspaceId) throw new Error("请切回原工作空间后重试，或取消本次上传。");
       await uploadDamFile(session, videoFile, { resource_type: "finished_video", title: newVideo.title, script_ids: [newVideo.associatedScriptId] });
       await loadVideos();
       setShowUploadModal(false);
       setVideoFile(null);
       if (videoFileInputRef.current) videoFileInputRef.current.value = "";
-      uploadSession.current = null;
+      setUploadSession(null);
       triggerToast("成片上传完成，已进入审核。");
     } catch (error) {
       console.error("Failed to upload DAM video", error);
@@ -838,7 +839,7 @@ export default function FinishedVideosPage() {
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
           onClick={(e) => {
-            if (e.target === e.currentTarget && !uploadBusy && !uploadSession.current) setShowUploadModal(false);
+            if (e.target === e.currentTarget && !uploadBusy && !uploadSession) setShowUploadModal(false);
           }}
         >
           <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
@@ -850,7 +851,7 @@ export default function FinishedVideosPage() {
                 </label>
                 <input
                   id="video-title"
-                  disabled={uploadBusy || Boolean(uploadSession.current)}
+                  disabled={uploadBusy || Boolean(uploadSession)}
                   type="text"
                   required
                   value={newVideo.title}
@@ -870,7 +871,7 @@ export default function FinishedVideosPage() {
                 </label>
                 <select
                   id="video-associated-script"
-                  disabled={uploadBusy || Boolean(uploadSession.current)}
+                  disabled={uploadBusy || Boolean(uploadSession)}
                   value={newVideo.associatedScriptId}
                   onChange={(e) => setNewVideo({ ...newVideo, associatedScriptId: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
@@ -885,7 +886,7 @@ export default function FinishedVideosPage() {
               </div>
 
               <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg text-center cursor-pointer hover:bg-slate-100/50 transition-colors" onClick={() => videoFileInputRef.current?.click()}>
-                <input ref={videoFileInputRef} type="file" accept="video/*" disabled={uploadBusy || Boolean(uploadSession.current)} className="sr-only" onChange={(event) => setVideoFile(event.target.files?.[0] || null)} />
+                <input ref={videoFileInputRef} type="file" accept="video/*" disabled={uploadBusy || Boolean(uploadSession)} className="sr-only" onChange={(event) => setVideoFile(event.target.files?.[0] || null)} />
                 <UploadCloud className="w-8 h-8 text-slate-400 mx-auto mb-2" />
                 <span className="text-xs font-semibold text-slate-600">{videoFile?.name || "选择视频文件"}</span>
               </div>
@@ -896,7 +897,7 @@ export default function FinishedVideosPage() {
                   disabled={uploadBusy}
                   onClick={() => {
                     setShowUploadModal(false);
-                    uploadSession.current = null;
+                    setUploadSession(null);
                     setVideoFile(null);
                     setNewVideo({ title: "", associatedScriptId: "无" });
                     if (videoFileInputRef.current) videoFileInputRef.current.value = "";

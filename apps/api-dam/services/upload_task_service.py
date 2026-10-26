@@ -44,7 +44,7 @@ def _determine_file_type(filename: str, mime_type: str) -> str:
     ext = ext.lower().lstrip(".")
     if ext in {"mp4", "mov", "avi", "mkv", "webm"}:
         return "video"
-    if ext in {"jpg", "jpeg", "png", "gif", "webp", "bmp"}:
+    if ext in {"jpg", "jpeg", "png", "gif", "webp", "bmp", "tif", "tiff"}:
         return "image"
     if ext in {"zip", "rar", "7z", "tar", "gz"}:
         return "package"
@@ -190,10 +190,8 @@ async def confirm_upload_task(
     Step 4 (前端主动 confirm): 验证 OSS 对象存在后落库。
     旧: UploadTaskConfirmView.post()
 
-    返回 (detail, media_file_id)
-    - 已 ready: 直接返回 'ok' 和已有 media_file_id
-    - pending + OSS 存在: 落库，返回新 media_file_id
-    - pending + OSS 不存在: 标记 failed，抛出异常
+    返回 (detail, 对应类型的资源ID)。
+    已ready回读资源；pending验证对象后落库；对象缺失抛错并保留可重试任务。
 
     select_for_update 保证幂等，防止确认请求并发导致重复落库。
     """

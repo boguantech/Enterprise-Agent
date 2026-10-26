@@ -6,12 +6,10 @@ import {
   CheckCircle,
   XCircle,
   FileText,
-  User,
   Clock,
   ChevronRight,
   Download,
   Info,
-  Sparkles,
   AlertCircle,
 } from "lucide-react";
 import { damService } from "@/lib/api/dam";
@@ -355,7 +353,7 @@ export default function AuditsPage() {
                           : "素材审批"}
                   </div>
                   <h2 className="text-base font-bold text-slate-800">{selectedAudit.title}</h2>
-                    <div className="mt-2 text-sm text-slate-700"><MarkdownMessage content={selectedAudit.body || "暂无正文。"} /></div>
+                  <div className="mt-2 text-sm text-slate-700"><MarkdownMessage content={selectedAudit.body || "暂无正文。"} /></div>
                   <div className="mt-3 inline-flex rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-700">
                     {selectedAudit.status === "pending_review" ? "等待审核" : selectedAudit.status === "approved" ? "审核通过" : "已驳回"}
                   </div>

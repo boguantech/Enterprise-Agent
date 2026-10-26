@@ -56,7 +56,8 @@ test("DAM audit queue routes finished-video reviews to a real tab and detail bra
   // them into the media branch, so an approver could not see the video task.
   assert.match(auditsPage, /"script"\s*\|\s*"proposal"\s*\|\s*"media"\s*\|\s*"finished_video"/);
   assert.match(auditsPage, /id:\s*"finished_video"/);
-  assert.match(auditsPage, /待审核成片/);
+  assert.match(auditsPage, /damService\.getVideoPreviewUrl\(workspaceId, item\.target_id\)/);
+  assert.match(auditsPage, /<video/);
   assert.match(auditsPage, /成片审批/);
   assert.match(
     auditsPage,
