@@ -245,14 +245,6 @@ async def patch_local_script(
     if body.status is not None:
         raise HTTPException(status_code=422, detail="Script review status is controlled by ReviewTask")
 
-    changed = False
-    if body.title is not None:
-        script.title = body.title
-        changed = True
-    if body.content is not None:
-        script.content = body.content
-        changed = True
-
     task = (
         await db.execute(
             select(ReviewTask)
@@ -263,6 +255,7 @@ async def patch_local_script(
                 ReviewTask.source_domain == "dam",
             )
             .order_by(ReviewTask.updated_at.desc())
+            .with_for_update()
         )
     ).scalars().first()
     if task is None:
@@ -277,7 +270,11 @@ async def patch_local_script(
             created_by=script.created_by,
         )
         db.add(task)
-    if changed:
+    if body.title is not None or body.content is not None:
+        if body.title is not None:
+            script.title = body.title
+        if body.content is not None:
+            script.content = body.content
         script.status = "pending_review"
         task.status = "pending_review"
         task.display_title = script.title

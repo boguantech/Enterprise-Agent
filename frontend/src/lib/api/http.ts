@@ -18,6 +18,10 @@ export function toUserFacingErrorMessage(value: unknown, fallback = "请求失�
   // Exact backend copy, mapped before the generic fallbacks so a Chinese UI
   // never surfaces these English details verbatim.
   const exact: Record<string, string> = {
+    "REVIEW_VERSION_CONFLICT": "审核内容已更新，请刷新后重新确认。",
+    "REVIEW_VERSION_REQUIRED": "缺少当前审核版本，请刷新页面。",
+    "IDEMPOTENCY_PAYLOAD_CONFLICT": "本次操作内容与已有提交不同，请刷新后重新确认。",
+    "IDEMPOTENCY_IN_PROGRESS": "本次操作仍在处理中，请稍后刷新状态。",
     "Incorrect email or password": "邮箱或密码不正确",
     "DAM access is not enabled": "未开通素材资产域访问权限",
     "Content access is not enabled": "未开通内容域访问权限",

@@ -249,7 +249,7 @@ async def test_review_terminal_duplicate_is_idempotent_and_opposite_action_is_re
     duplicate = await execute_review(
         workspace_id=task.workspace_id,
         task_id=task.id,
-        body=ReviewTaskReviewRequest(action="approve"),
+        body=ReviewTaskReviewRequest(action="approve", expected_task_version=2),
         request=request,
         current_user=current_user,
         db=DB(),
@@ -259,7 +259,7 @@ async def test_review_terminal_duplicate_is_idempotent_and_opposite_action_is_re
         await execute_review(
             workspace_id=task.workspace_id,
             task_id=task.id,
-            body=ReviewTaskReviewRequest(action="reject"),
+            body=ReviewTaskReviewRequest(action="reject", expected_task_version=2),
             request=request,
             current_user=current_user,
             db=DB(),

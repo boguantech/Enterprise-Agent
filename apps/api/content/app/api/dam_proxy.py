@@ -10,7 +10,7 @@ from sqlalchemy import or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.dam_contract import DamContractError, get_dam_contract_client
-from app.schemas.dam_integration import DamUploadTaskCreate
+from app.schemas.dam_integration import DamUploadTaskCreate, DamReviewCommand
 from app.api.deps import get_db
 from app.application.account_context_service import enforce_request_workspace_id, require_request_user
 from app.application.dam_identity_service import DamBindingError, dam_binding_resolver
@@ -496,16 +496,14 @@ async def get_review_task(task_id: uuid.UUID, request: Request, db: AsyncSession
 
 
 @router.post("/review-tasks/{task_id}/review")
-async def review_task(task_id: uuid.UUID, body: dict[str, Any], request: Request, db: AsyncSession = Depends(get_db)):
+async def review_task(task_id: uuid.UUID, body: DamReviewCommand, request: Request, db: AsyncSession = Depends(get_db)):
     binding = await _binding(db, request)
-    action = str(body.get("action") or "")
-    if action not in {"approve", "reject"}:
-        raise HTTPException(422, "REQUEST_INVALID")
     try:
         data = await get_dam_contract_client().review_task(
-            binding=binding, task_id=task_id, action=action,
-            reject_reason=str(body.get("reject_reason") or ""),
-            review_comment=str(body.get("review_comment") or ""),
+            binding=binding, task_id=task_id, action=body.action,
+            expected_task_version=body.expected_task_version,
+            reject_reason=body.reject_reason,
+            review_comment=body.review_comment,
             actor_id=binding.dam_actor_id,
         )
         return {"data": data.model_dump(mode="json")}

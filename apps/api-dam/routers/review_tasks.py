@@ -296,16 +296,21 @@ async def execute_review(
 
     审核完成后需通过 content_gateway 回写 Content 域主对象状态。
     """
+    replay = getattr(request.state, "replay_response", None)
+    if replay is not None:
+        return replay
     result = await db.execute(
         select(ReviewTask).where(
             ReviewTask.id == task_id,
             ReviewTask.workspace_id == workspace_id,
-        )
+        ).with_for_update()
     )
     task = result.scalar_one_or_none()
     if task is None:
         raise HTTPException(status_code=404, detail="Review task not found")
 
+    if body.expected_task_version != task.task_version:
+        raise HTTPException(status_code=409, detail="REVIEW_VERSION_CONFLICT")
     requested_status = "approved" if body.action == "approve" else "rejected"
     reviewer_id = body.actor_id or current_user.id
     if reviewer_id is None:
@@ -317,7 +322,9 @@ async def execute_review(
     )
     if task.status != "pending_review":
         if task.status == requested_status:
-            return ok(ReviewTaskResponse.model_validate(task).model_dump())
+            response = contract_ok(_contract_projection(task), correlation_id=task.correlation_id)
+            store_safe_response(request, status_code=200, response=response)
+            return response
         raise HTTPException(status_code=409, detail=f"Task is not pending review (current: {task.status})")
 
     task.status = requested_status
@@ -434,14 +441,14 @@ async def execute_review(
                 },
             )
         )
-    await db.commit()
+    await db.flush()
     await db.refresh(task)
-
     response = contract_ok(
         _contract_projection(task),
         correlation_id=getattr(task, "correlation_id", None),
     )
     store_safe_response(request, status_code=200, response=response)
+    await db.commit()
     return response
 
 

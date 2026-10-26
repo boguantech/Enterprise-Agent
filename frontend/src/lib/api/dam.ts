@@ -94,7 +94,7 @@ export interface DamReviewTask {
     checksum?: string;
     availability?: string;
   }>;
-  task_version?: number;
+  task_version: number;
   resource_version?: number;
   reviewed_at?: string | null;
   created_at: string;
@@ -513,18 +513,18 @@ export const damService = {
   /**
    * 审核通过
    */
-  async approveReviewTask(workspaceId: string, taskId: string, comment?: string): Promise<void> {
-    await damApi.post(`/api/v1/dam-proxy/review-tasks/${taskId}/review`, {
-      action: "approve", review_comment: comment,
+  async approveReviewTask(workspaceId: string, task: Pick<DamReviewTask, "id" | "task_version">, comment = "审核通过"): Promise<void> {
+    await damApi.post(`/api/v1/dam-proxy/review-tasks/${task.id}/review`, {
+      action: "approve", expected_task_version: task.task_version, review_comment: comment,
     }, { params: { workspace_id: workspaceId } });
   },
 
   /**
    * 审核驳回
    */
-  async rejectReviewTask(workspaceId: string, taskId: string, reason: string): Promise<void> {
-    await damApi.post(`/api/v1/dam-proxy/review-tasks/${taskId}/review`, {
-      action: "reject", reject_reason: reason,
+  async rejectReviewTask(workspaceId: string, task: Pick<DamReviewTask, "id" | "task_version">, reason: string): Promise<void> {
+    await damApi.post(`/api/v1/dam-proxy/review-tasks/${task.id}/review`, {
+      action: "reject", expected_task_version: task.task_version, reject_reason: reason,
     }, { params: { workspace_id: workspaceId } });
   },
 

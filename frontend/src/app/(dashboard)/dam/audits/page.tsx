@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   FileCheck,
   CheckCircle,
@@ -36,7 +36,7 @@ interface AuditItem {
   sourceSubmissionId?: string;
   snapshotHash?: string;
   snapshotSchemaVersion?: string;
-  taskVersion?: number;
+  taskVersion: number;
   resourceVersion?: number;
   attachmentRefs?: Array<{ filename?: string; role?: string; size?: number; availability?: string }>;
 }
@@ -51,6 +51,8 @@ export default function AuditsPage() {
   const [rejectReason, setRejectReason] = useState("");
   const [showRejectForm, setShowRejectForm] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const reviewLock = useRef(false);
   const [videoPreview, setVideoPreview] = useState<{ id: string; url: string | null; reason: string | null } | null>(null);
 
   const workspaceId = useGeneralStore((state) => state.currentWorkspace?.id || "");
@@ -168,23 +170,35 @@ export default function AuditsPage() {
   };
 
   const handleApprove = async (id: string) => {
+    if (!selectedAudit || selectedAudit.id !== id) return;
+    if (reviewLock.current) return;
+    reviewLock.current = true;
+    setReviewBusy(true);
     try {
-      await damService.approveReviewTask(workspaceId, id, "审核通过");
-      setAudits((current) => current.map((audit) => audit.id === id ? { ...audit, status: "approved" } : audit));
+      await damService.approveReviewTask(workspaceId, { id, task_version: selectedAudit.taskVersion }, "审核通过");
+      await loadAudits();
       setSelectedAudit(null);
       triggerToast("已通过审核！回执已异步派发至业务模块。");
     } catch (err) {
       console.error("Failed to approve:", err);
-      triggerToast("审核通过失败，请重试");
+      triggerToast(getApiErrorMessage(err, "审核通过失败，请刷新当前状态后重试。"));
+      await loadAudits();
+      setSelectedAudit(null);
+    } finally {
+      reviewLock.current = false;
+      setReviewBusy(false);
     }
   };
 
   const handleRejectSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedAudit) return;
+    if (reviewLock.current) return;
+    reviewLock.current = true;
+    setReviewBusy(true);
 
     try {
-      await damService.rejectReviewTask(workspaceId, selectedAudit.id, rejectReason);
+      await damService.rejectReviewTask(workspaceId, { id: selectedAudit.id, task_version: selectedAudit.taskVersion }, rejectReason);
       setAudits(audits.filter((a) => a.id !== selectedAudit.id));
       setSelectedAudit(null);
       setShowRejectForm(false);
@@ -192,7 +206,12 @@ export default function AuditsPage() {
       triggerToast("审核已被驳回，已通知提交人修改。");
     } catch (err) {
       console.error("Failed to reject:", err);
-      triggerToast("驳回失败，请重试");
+      triggerToast(getApiErrorMessage(err, "驳回失败，请刷新当前状态后重试。"));
+      await loadAudits();
+      setSelectedAudit(null);
+    } finally {
+      reviewLock.current = false;
+      setReviewBusy(false);
     }
   };
 
@@ -412,6 +431,7 @@ export default function AuditsPage() {
                   <div className="flex gap-3">
                     <button
                       onClick={() => setShowRejectForm(true)}
+                      disabled={reviewBusy}
                       className="flex-1 py-2 border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <XCircle className="w-4 h-4" />
@@ -419,6 +439,7 @@ export default function AuditsPage() {
                     </button>
                     <button
                       onClick={() => handleApprove(selectedAudit.id)}
+                      disabled={reviewBusy}
                       className="flex-1 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <CheckCircle className="w-4 h-4" />
@@ -451,6 +472,7 @@ export default function AuditsPage() {
                       </button>
                       <button
                         type="submit"
+                        disabled={reviewBusy}
                         className="px-4 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold"
                       >
                         确认驳回

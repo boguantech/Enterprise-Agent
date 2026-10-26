@@ -155,6 +155,8 @@ export default function FinishedVideosPage() {
   const videoFileInputRef = useRef<HTMLInputElement>(null);
   const [editingVideo, setEditingVideo] = useState<{ id: string; title: string } | null>(null);
   const [editBusy, setEditBusy] = useState(false);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const reviewLock = useRef(false);
 
   // 详情 Drawer 与 Tab 切换管理关联关系
   const [selectedVideoId, setSelectedVideoId] = useState("");
@@ -333,7 +335,22 @@ export default function FinishedVideosPage() {
   };
 
   const handleApprove = async (id: string) => {
-    try { const tasks = await damService.getReviewTasks({ workspace_id: workspaceId, target_type: "finished_video", page: 1, page_size: 100 }); const task = tasks.data.find((item) => item.target_id === id); if (!task) throw new Error("review_task_missing"); await damService.approveReviewTask(workspaceId, task.id); setVideos((current) => current.map((video) => video.id === id ? { ...video, reviewStatus: "approved" } : video)); triggerToast("成片已通过审核。"); } catch { triggerToast("审核未完成，请重试。"); }
+    if (reviewLock.current) return;
+    reviewLock.current = true;
+    setReviewBusy(true);
+    try {
+      const tasks = await damService.getReviewTasks({ workspace_id: workspaceId, target_type: "finished_video", status: "pending_review", page: 1, page_size: 100 });
+      const task = tasks.data.find((item) => item.target_id === id);
+      if (!task) throw new Error("当前没有待审核任务，请刷新列表。");
+      await damService.approveReviewTask(workspaceId, task);
+      triggerToast("成片已通过审核。");
+    } catch (error) {
+      triggerToast(getApiErrorMessage(error, "审核未完成，请刷新当前状态后重试。"));
+    } finally {
+      await loadVideos();
+      reviewLock.current = false;
+      setReviewBusy(false);
+    }
   };
 
   const handleDelete = (id: string) => {
@@ -556,6 +573,7 @@ export default function FinishedVideosPage() {
                         {v.reviewStatus === "review" && (
                           <button
                             onClick={() => handleApprove(v.id)}
+                            disabled={reviewBusy}
                             className="px-2 py-0.5 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded text-xs font-semibold cursor-pointer border border-blue-100"
                           >
                             通过

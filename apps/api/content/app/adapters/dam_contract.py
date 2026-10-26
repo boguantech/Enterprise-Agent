@@ -943,12 +943,13 @@ class DamContractClient:
         *,
         binding: DamActorBinding,
         task_id: uuid.UUID,
+        expected_task_version: int,
         action: str,
         reject_reason: str = "",
         review_comment: str = "",
         actor_id: uuid.UUID | None = None,
     ) -> DamReviewTaskProjection:
-        body: dict[str, Any] = {"action": action, "reject_reason": reject_reason, "review_comment": review_comment}
+        body: dict[str, Any] = {"action": action, "expected_task_version": expected_task_version, "reject_reason": reject_reason, "review_comment": review_comment}
         if actor_id is not None:
             body["actor_id"] = str(actor_id)
         response = await self._request(
@@ -957,7 +958,7 @@ class DamContractClient:
             query=None, body=body,
             response_model=DamSingleResponse[DamReviewTaskProjection],
             workspace_hash=_workspace_hash(binding.dam_workspace_id),
-            idempotency_key=f"dam-review:{task_id}:{action}:{binding.dam_actor_id}",
+            idempotency_key=f"dam-review:{task_id}:{expected_task_version}:{action}:{binding.dam_actor_id}",
         )
         return response.data
 

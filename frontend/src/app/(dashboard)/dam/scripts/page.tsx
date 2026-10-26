@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Search, Plus, Trash2, CheckCircle2, AlertCircle, Eye, X, XCircle } from "lucide-react";
 import { damService, type DamScript } from "@/lib/api/dam";
 import { offersApi } from "@/lib/api/offers";
@@ -41,6 +41,7 @@ export default function ShootingScriptsPage() {
   const [reviewingScript, setReviewingScript] = useState<ScriptItem | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [reviewBusy, setReviewBusy] = useState(false);
+  const reviewLock = useRef(false);
 
   const [toast, setToast] = useState<string | null>(null);
 
@@ -100,24 +101,28 @@ export default function ShootingScriptsPage() {
 
   const handleReview = async (action: "approve" | "reject") => {
     if (!reviewingScript) return;
+    if (reviewLock.current) return;
     if (action === "reject" && !rejectReason.trim()) {
       triggerToast("请填写驳回理由。");
       return;
     }
+    reviewLock.current = true;
     setReviewBusy(true);
     try {
       const tasks = await damService.getReviewTasks({ workspace_id: workspaceId, target_type: "script", page: 1, page_size: 100 });
       const task = tasks.data.find((item) => item.target_id === reviewingScript.id && item.status === "pending_review");
       if (!task) throw new Error("review_task_missing");
-      if (action === "approve") await damService.approveReviewTask(workspaceId, task.id, "审核通过");
-      else await damService.rejectReviewTask(workspaceId, task.id, rejectReason.trim());
+      if (action === "approve") await damService.approveReviewTask(workspaceId, task, "审核通过");
+      else await damService.rejectReviewTask(workspaceId, task, rejectReason.trim());
       setReviewingScript(null);
       setRejectReason("");
       await reloadScripts();
       triggerToast(action === "approve" ? "脚本已通过审核。" : "脚本已驳回。");
-    } catch {
-      triggerToast("审核未完成，请重试。");
+    } catch (error) {
+      triggerToast(getApiErrorMessage(error, "审核未完成，请刷新当前状态后重试。"));
+      await reloadScripts();
     } finally {
+      reviewLock.current = false;
       setReviewBusy(false);
     }
   };

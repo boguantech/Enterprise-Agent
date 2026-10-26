@@ -185,6 +185,32 @@ def _binding(workspace_id: UUID) -> DamActorBinding:
     )
 
 
+@pytest.mark.asyncio
+async def test_review_command_identity_is_stable_per_cycle_and_changes_after_resubmit():
+    binding = _binding(uuid4())
+    task_id = uuid4()
+    captured = []
+
+    def stub_handler(request):
+        captured.append((request.headers['Idempotency-Key'], json.loads(request.content)))
+        return httpx.Response(200, json={'data': {
+            'review_task_id': str(task_id), 'workspace_id': str(binding.dam_workspace_id),
+            'target_id': str(uuid4()), 'target_type': 'script', 'source_domain': 'dam',
+            'status': 'approved', 'task_version': 2,
+            'created_at': '2026-10-26T00:00:00Z', 'updated_at': '2026-10-26T00:00:00Z',
+        }, 'meta': _meta()})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(stub_handler)) as http:
+        client = DamContractClient(base_url='https://stub.invalid',
+            signer=DamHmacSigner(current_key_id='stub-key', current_secret='stub-secret'), http_client=http)
+        for version in (1, 1, 3):
+            await client.review_task(binding=binding, task_id=task_id,
+                expected_task_version=version, action='approve', actor_id=binding.dam_actor_id)
+    assert captured[0] == captured[1]
+    assert captured[0][0] != captured[2][0]
+    assert captured[2][1]['expected_task_version'] == 3
+
+
 def _security_records(caplog):
     return [record for record in caplog.records if record.getMessage() == "dam_security_event"]
 

@@ -221,6 +221,13 @@ class DamReviewer(DamContractModel):
     reviewer_id: uuid.UUID
 
 
+class DamReviewCommand(DamContractModel):
+    action: Literal["approve", "reject"]
+    expected_task_version: int = Field(ge=1)
+    reject_reason: str = Field(default="", max_length=1000)
+    review_comment: str = Field(default="", max_length=1000)
+
+
 class DamReviewTaskProjection(DamContractModel):
     review_task_id: uuid.UUID
     workspace_id: uuid.UUID
