@@ -23,7 +23,7 @@ from datetime import datetime, timezone, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from config import settings
+from config import settings, MAX_UPLOAD_BYTES
 from integrations.oss_client import get_oss_presign_post, head_object, open_file_stream, put_object_bytes
 from integrations.content_gateway import ContentGatewayError, content_gateway
 from models.media_file import MediaFile
@@ -253,6 +253,8 @@ async def _finalize_upload_task(
 
     storage_key = task.storage_key
     actual_size = meta["content_length"]
+    if actual_size > MAX_UPLOAD_BYTES:
+        raise ValueError("upload_file_too_large")
     mime_type = meta.get("content_type", "") or task.content_type
 
     # 根据 resource_type 分流

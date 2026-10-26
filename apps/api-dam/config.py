@@ -16,6 +16,9 @@ def normalize_async_database_url(value: str) -> str:
     return raw
 
 
+MAX_UPLOAD_BYTES = 500 * 1024 * 1024
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=str(BASE_DIR / ".env"), env_file_encoding="utf-8-sig", extra="ignore")
 

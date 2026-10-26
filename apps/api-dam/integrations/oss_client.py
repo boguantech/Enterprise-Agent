@@ -9,7 +9,7 @@ import boto3
 from botocore.client import Config as BotoConfig
 from botocore.exceptions import ClientError
 
-from config import settings
+from config import settings, MAX_UPLOAD_BYTES
 from integrations.contract import redact_log_value
 
 logger = logging.getLogger(__name__)
@@ -61,13 +61,13 @@ def _client(public: bool = False):
     )
 
 
-def get_oss_presign_post(storage_key: str, expire_seconds: int = 300, max_size_mb: int = 500) -> dict:
+def get_oss_presign_post(storage_key: str, expire_seconds: int = 300) -> dict:
     try:
         # The browser must receive a host-reachable URL; server-side HEAD/read
         # operations use the internal Compose endpoint separately.
         result = _client(public=True).generate_presigned_post(
             Bucket=_bucket_name(), Key=storage_key,
-            Conditions=[["content-length-range", 0, max_size_mb * 1024 * 1024], ["eq", "$key", storage_key]],
+            Conditions=[["content-length-range", 0, MAX_UPLOAD_BYTES], ["eq", "$key", storage_key]],
             ExpiresIn=expire_seconds,
         )
         return {"upload_url": result["url"], "fields": result["fields"]}

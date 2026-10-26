@@ -417,7 +417,7 @@ class DamUploadTaskCreate(DamContractModel):
     model_config = ConfigDict(extra="forbid", strict=False)
 
     filename: str = Field(min_length=1, max_length=255)
-    file_size: int = Field(default=0, ge=0)
+    file_size: int = Field(default=0, ge=0, le=500 * 1024 * 1024)
     content_type: str = Field(default="", max_length=100)
     resource_type: Literal["media", "script", "scheme", "finished_video"] = "media"
     review_task_id: uuid.UUID | None = None

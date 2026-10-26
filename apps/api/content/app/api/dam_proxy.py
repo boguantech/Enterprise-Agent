@@ -61,6 +61,20 @@ async def create_upload_task(
         raise _contract_http_error(exc) from exc
 
 
+@router.post("/upload-tasks/{task_id}/policy")
+async def renew_upload_policy(task_id: uuid.UUID, request: Request,
+    db: AsyncSession = Depends(get_db), idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
+    binding = await _binding(db, request)
+    if not idempotency_key or len(idempotency_key) > 160:
+        raise HTTPException(400, "IDEMPOTENCY_KEY_REQUIRED")
+    try:
+        data = await get_dam_contract_client().renew_upload_policy(
+            binding=binding, task_id=task_id, idempotency_key=idempotency_key)
+        return {"data": data.model_dump(mode="json")}
+    except DamContractError as exc:
+        raise _contract_http_error(exc) from exc
+
+
 @router.post("/upload-tasks/{task_id}/confirm")
 async def confirm_upload_task(
     task_id: uuid.UUID,

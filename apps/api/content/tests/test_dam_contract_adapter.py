@@ -561,6 +561,8 @@ async def test_upload_policy_confirm_client_uses_signed_proxy_contract() -> None
         calls.append((request.method, request.url.path, request.headers.get("idempotency-key")))
         if request.method == "POST" and request.url.path.endswith("/upload-tasks"):
             return httpx.Response(201, json={"data": created, "meta": _meta()})
+        if request.method == "POST" and request.url.path.endswith(f"/upload-tasks/{task_id}/policy"):
+            return httpx.Response(200, json={"data": created, "meta": _meta()})
         if request.method == "GET" and request.url.path.endswith(f"/upload-tasks/{task_id}"):
             return httpx.Response(200, json={"data": detail, "meta": _meta()})
         if request.method == "POST" and request.url.path.endswith(f"/upload-tasks/{task_id}/confirm"):
@@ -592,6 +594,7 @@ async def test_upload_policy_confirm_client_uses_signed_proxy_contract() -> None
             idempotency_key=f"upload:{task_id}",
         )
         uploaded = await client.get_upload_task(binding=binding, task_id=task_id)
+        renewed = await client.renew_upload_policy(binding=binding, task_id=task_id, idempotency_key="stub-renew")
         confirmed = await client.confirm_upload_task(
             binding=binding,
             task_id=task_id,
@@ -599,6 +602,7 @@ async def test_upload_policy_confirm_client_uses_signed_proxy_contract() -> None
         )
 
     assert policy.task_id == task_id
+    assert renewed.task_id == task_id
     assert policy.upload_url == "https://storage.example.test/bucket"
     assert policy.fields["key"] == "dam/asset.bin"
     assert uploaded.media_file_id == resource_id
@@ -606,12 +610,15 @@ async def test_upload_policy_confirm_client_uses_signed_proxy_contract() -> None
     assert calls == [
         ("POST", f"/api/v1/dam/{workspace_id}/upload-tasks", f"upload:{task_id}"),
         ("GET", f"/api/v1/dam/{workspace_id}/upload-tasks/{task_id}", None),
+        ("POST", f"/api/v1/dam/{workspace_id}/upload-tasks/{task_id}/policy", "stub-renew"),
         (
             "POST",
             f"/api/v1/dam/{workspace_id}/upload-tasks/{task_id}/confirm",
             f"upload-confirm:{task_id}",
         ),
     ]
+    with pytest.raises(ValueError):
+        DamUploadTaskCreate(filename="oversize.tif", file_size=500 * 1024 * 1024 + 1)
 
 
 @pytest.mark.asyncio

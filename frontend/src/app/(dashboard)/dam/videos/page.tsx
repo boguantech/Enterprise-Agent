@@ -861,7 +861,7 @@ export default function FinishedVideosPage() {
               </div>
 
               <p className="text-xs text-slate-500">
-                上传人由当前登录身份决定，上传时由服务端绑定，不在页面端填写。
+                上传人由当前登录身份绑定；单个文件最多 500 MiB。
               </p>
 
               <div>

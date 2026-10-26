@@ -5,10 +5,12 @@
 """
 import logging
 import uuid
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 
 from database import get_db
 from dependencies.auth import CurrentUser
@@ -23,6 +25,9 @@ from schemas.upload_task import (
     UploadTaskResponse,
 )
 from services import upload_task_service as svc
+from config import settings
+from models.upload_task import UploadTask
+from integrations.oss_client import get_oss_presign_post
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/upload-tasks", tags=["upload-tasks"])
@@ -116,7 +121,6 @@ async def confirm_upload_task(
     replay = getattr(request.state, "replay_response", None)
     if replay is not None:
         return replay
-    from models.upload_task import UploadTask
     existing = await db.get(UploadTask, task_id)
     if existing is None or existing.workspace_id != workspace_id:
         raise HTTPException(status_code=404, detail="Upload task not found")
@@ -140,6 +144,8 @@ async def confirm_upload_task(
             raise HTTPException(status_code=409, detail="SOURCE_SCRIPT_NOT_FOUND")
         if msg == "source_script_invalid":
             raise HTTPException(status_code=409, detail="SOURCE_SCRIPT_INVALID")
+        if msg == "upload_file_too_large":
+            raise HTTPException(status_code=413, detail="文件超过单文件 500 MiB 上限。")
         raise HTTPException(status_code=500, detail="Internal server error")
 
     response = contract_ok(UploadTaskConfirmResponse(
@@ -149,7 +155,6 @@ async def confirm_upload_task(
     await db.commit()
 
     # The completed resource and its replay receipt are durable before post-processing.
-    from sqlalchemy import select
     task_result = await db.execute(select(UploadTask).where(UploadTask.id == task_id))
     task = task_result.scalar_one_or_none()
     if task and task.resource_type == "media" and resource_id:
@@ -159,4 +164,28 @@ async def confirm_upload_task(
         if mf:
             await svc.run_upload_post_process(db, mf, task)
 
+    return response
+
+
+@router.post("/{task_id}/policy", response_model=dict,
+    dependencies=[Depends(require_content_hmac_actor("dam_editor"))])
+async def renew_upload_policy(request: Request, workspace_id: uuid.UUID, task_id: uuid.UUID,
+    db: Annotated[AsyncSession, Depends(get_db)]):
+    replay = getattr(request.state, "replay_response", None)
+    if replay is not None:
+        return replay
+    task = (await db.execute(select(UploadTask).where(
+        UploadTask.id == task_id, UploadTask.workspace_id == workspace_id,
+        UploadTask.uploaded_by == request.state.actor_id,
+    ).with_for_update())).scalar_one_or_none()
+    if task is None:
+        raise HTTPException(404, "Upload task not found")
+    if task.status != "pending":
+        raise HTTPException(409, "UPLOAD_TASK_NOT_PENDING")
+    policy = get_oss_presign_post(task.storage_key, expire_seconds=settings.MEDIA_UPLOAD_EXPIRE_SECONDS)
+    task.expire_at = datetime.now(timezone.utc) + timedelta(seconds=settings.MEDIA_UPLOAD_EXPIRE_SECONDS)
+    response = contract_ok(UploadTaskCreateResponse(task_id=task.id, status=task.status,
+        storage_key=task.storage_key, expire_at=task.expire_at, **policy).model_dump())
+    store_safe_response(request, status_code=200, response=response)
+    await db.commit()
     return response

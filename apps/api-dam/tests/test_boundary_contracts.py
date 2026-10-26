@@ -123,6 +123,7 @@ def test_storage_policy_is_provider_neutral(monkeypatch):
     class Client:
         def generate_presigned_post(self, **kwargs):
             assert kwargs["Bucket"] == "bucket"
+            assert ["content-length-range", 0, 500 * 1024 * 1024] in kwargs["Conditions"]
             return {"url": "http://localhost:9000/bucket", "fields": {"key": kwargs["Key"], "x-amz-algorithm": "AWS4-HMAC-SHA256"}}
 
     monkeypatch.setattr(settings, "STORAGE_BACKEND", "s3")
@@ -135,6 +136,9 @@ def test_storage_policy_is_provider_neutral(monkeypatch):
     policy = oss_client.get_oss_presign_post("media/object")
     assert policy["upload_url"] == "http://localhost:9000/bucket"
     assert "fields" in policy and "policy" not in policy
+    from schemas.upload_task import UploadTaskCreateRequest
+    with pytest.raises(ValueError):
+        UploadTaskCreateRequest(filename="oversize.tif", file_size=500 * 1024 * 1024 + 1)
 
 
 def test_security_logging_redacts_object_refs_and_exports_only_allowlisted_fields(caplog):

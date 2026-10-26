@@ -8,6 +8,7 @@
 import uuid
 from datetime import datetime
 from pydantic import BaseModel, Field, field_validator, model_validator
+from config import MAX_UPLOAD_BYTES
 
 
 # ── 路径校验纯函数（移植自旧 files/serializers.py）────────────────────────────
@@ -59,7 +60,7 @@ def normalize_relative_upload_path(value: str) -> str:
 class UploadTaskCreateRequest(BaseModel):
     """POST /api/v1/dam/upload-tasks 请求体。"""
     filename: str = Field(max_length=255)
-    file_size: int = Field(default=0, ge=0)
+    file_size: int = Field(default=0, ge=0, le=MAX_UPLOAD_BYTES)
     content_type: str = Field(default="", max_length=100)
     resource_type: str = Field(default="media", pattern="^(media|script|scheme|finished_video)$")  # 资源类型
     review_task_id: uuid.UUID | None = None

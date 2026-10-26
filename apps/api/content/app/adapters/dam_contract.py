@@ -1494,6 +1494,15 @@ class DamContractClient:
         )
         return response.data
 
+    async def renew_upload_policy(self, *, binding: DamActorBinding, task_id: uuid.UUID,
+        idempotency_key: str) -> DamUploadTaskCreateProjection:
+        response = await self._request(operation="upload.policy", method="POST",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/upload-tasks/{task_id}/policy",
+            query={"actor_id": str(binding.dam_actor_id)}, body={},
+            response_model=DamSingleResponse[DamUploadTaskCreateProjection],
+            workspace_hash=_workspace_hash(binding.dam_workspace_id), idempotency_key=idempotency_key)
+        return response.data
+
 
 _dam_client_factory: Callable[[], DamContractClient] = DamContractClient.from_settings
 

@@ -145,6 +145,8 @@ export interface DamUploadSession {
   stored: boolean;
 }
 
+export const DAM_UPLOAD_MAX_BYTES = 500 * 1024 * 1024;
+
 /**
  * 上传任务的单对象投影（`GET upload-tasks/{id}` → `DamUploadTaskDetailProjection`）。
  *
@@ -244,6 +246,13 @@ export const damService = {
   async getUploadTask(workspaceId: string, taskId: string): Promise<DamUploadTaskDetail> {
     const response = await damApi.get(`/api/v1/dam-proxy/upload-tasks/${taskId}`, { params: { workspace_id: workspaceId } });
     return response.data.data as DamUploadTaskDetail;
+  },
+
+  async renewUploadPolicy(workspaceId: string, taskId: string): Promise<DamUploadTaskPolicy> {
+    const response = await damApi.post(`/api/v1/dam-proxy/upload-tasks/${taskId}/policy`, {}, {
+      params: { workspace_id: workspaceId }, headers: { "Idempotency-Key": crypto.randomUUID() },
+    });
+    return response.data.data;
   },
 
   // ========== Scripts (C-03/C-04 接口) ==========
@@ -625,10 +634,14 @@ export async function uploadDamFile(
   file: File,
   metadata: Pick<Parameters<typeof damService.createUploadTask>[0], "resource_type" | "title" | "script_ids" | "folder_name" | "relative_path">,
 ) {
+  if (file.size > DAM_UPLOAD_MAX_BYTES) throw new Error("文件超过单文件 500 MiB 上限。");
   if (session.policy) {
     const task = await damService.getUploadTask(session.workspaceId, session.policy.task_id);
     if (task.status === "ready") return;
     if (task.status !== "pending") throw new Error(`上传任务状态为 ${task.status}，请重新选择文件。`);
+    if (!session.stored && session.policy.expire_at && Date.parse(session.policy.expire_at) <= Date.now()) {
+      session.policy = await damService.renewUploadPolicy(session.workspaceId, session.policy.task_id);
+    }
   } else {
     session.policy = await damService.createUploadTask({
       ...metadata, workspace_id: session.workspaceId, filename: file.name,
@@ -640,7 +653,18 @@ export async function uploadDamFile(
     Object.entries(session.policy.fields).forEach(([key, value]) => form.append(key, value));
     form.append("file", file);
     const response = await fetch(session.policy.upload_url, { method: "POST", body: form });
-    if (!response.ok) throw new Error(`对象上传失败（${response.status}），请重试当前任务。`);
+    if (!response.ok) {
+      if (response.status === 413) throw new Error("文件超过上传通道限制（413），请联系管理员核对 500 MiB 文件与 520 MiB 请求上限。");
+      if (response.status === 403) {
+        const detail = await response.text();
+        if (/ExpiredToken|RequestExpired|Policy (?:has )?expired/i.test(detail)) {
+          session.policy.expire_at = new Date(0).toISOString();
+          throw new Error("上传授权已过期，请重试当前任务以刷新授权。");
+        }
+        throw new Error("对象存储拒绝上传（403），请检查上传权限。");
+      }
+      throw new Error(`对象上传失败（${response.status}），请重试当前任务。`);
+    }
     session.stored = true;
   }
   await damService.confirmUploadTask(session.workspaceId, session.policy.task_id);

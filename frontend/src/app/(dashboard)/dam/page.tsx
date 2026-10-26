@@ -682,7 +682,7 @@ export default function DamPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">素材中台</h1>
           <p className="text-sm text-slate-500 mt-1 font-medium">
-            上传并归档原始拍摄的照片和视频，按文件夹整理，并可关联到脚本。
+            上传并归档原始拍摄的照片和视频，按文件夹整理，并可关联到脚本。单个文件最多 500 MiB。
           </p>
         </div>
 
