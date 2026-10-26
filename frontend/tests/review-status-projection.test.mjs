@@ -40,8 +40,8 @@ test('delivered content awaiting an approval remains under review', () => {
 
 test('DAM pending query excludes approved history before page totals are computed', async () => {
   const tasks = [
-    { id: 'stub-pending', status: 'pending_review', target_type: 'script' },
-    { id: 'stub-approved', status: 'approved', target_type: 'script' },
+    { review_task_id: 'stub-pending', status: 'pending_review', target_type: 'script' },
+    { review_task_id: 'stub-approved', status: 'approved', target_type: 'script' },
   ];
   const damApi = axios.create({ adapter: async (config) => {
     const query = new URL(damApi.getUri(config), 'https://stub.invalid').searchParams;
