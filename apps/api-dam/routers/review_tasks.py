@@ -24,7 +24,7 @@ from dependencies.permissions import can_review, get_dam_role
 from dependencies.service_auth import verify_content_hmac, require_content_hmac_actor, require_content_hmac_actor_body, authorize_signed_actor, store_safe_response
 from integrations.oss_client import get_download_url
 from integrations.content_gateway import content_gateway
-from models.review_task import ReviewTask
+from models.review_task import DamProposal, ReviewTask
 from models.integration_outbox import IntegrationOutbox
 from models.script import Script
 from models.finished_video import FinishedVideo
@@ -258,7 +258,14 @@ async def get_review_task(
     if task is None:
         raise HTTPException(status_code=404, detail="Review task not found")
     names = await actor_display_names(db, [task.created_by, task.origin_actor_id, task.reviewer_id])
-    return contract_ok(_contract_projection(task, names), correlation_id=getattr(request, "state", None) and getattr(request.state, "correlation_id", None))
+    projection = _contract_projection(task, names)
+    if task.source_domain == "dam" and task.target_type in {"script", "proposal"}:
+        model = Script if task.target_type == "script" else DamProposal
+        source = (await db.execute(select(model).where(model.id == task.target_id, model.workspace_id == workspace_id))).scalar_one_or_none()
+        if source is None:
+            raise HTTPException(status_code=404, detail="Review source not found")
+        projection["body"] = source.content if task.target_type == "script" else source.summary
+    return contract_ok(projection, correlation_id=getattr(request, "state", None) and getattr(request.state, "correlation_id", None))
 
 
 def emits_content_review_callback(task: object) -> bool:

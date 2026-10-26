@@ -1,5 +1,7 @@
 "use client";
 
+import { MarkdownMessage } from "@/components/markdown-message";
+
 import { useState, useEffect, useRef } from "react";
 import { Search, Plus, Trash2, CheckCircle2, AlertCircle, Eye, X, XCircle } from "lucide-react";
 import { damService, type DamScript } from "@/lib/api/dam";
@@ -421,8 +423,8 @@ export default function ShootingScriptsPage() {
               </button>
             </div>
             {viewingScript.reviewStatus === "rejected" && <div className="mb-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"><span className="font-semibold">驳回理由：</span>{viewingScript.rejectReason || "未返回"}</div>}
-            <div className="overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-4 text-sm leading-7 text-slate-700">
-              {viewingScript.content || "该脚本暂无正文。"}
+            <div className="overflow-y-auto break-words rounded-lg bg-slate-50 p-4 text-sm leading-7 text-slate-700">
+              <MarkdownMessage content={viewingScript.content || "该脚本暂无正文。"} />
             </div>
             <div className="mt-4 flex justify-end gap-3 border-t border-slate-100 pt-4">
               <button
@@ -472,8 +474,8 @@ export default function ShootingScriptsPage() {
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="max-h-[45vh] overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-4 text-sm leading-7 text-slate-700">
-              {reviewingScript.content || "该脚本暂无正文。"}
+            <div className="max-h-[45vh] overflow-y-auto break-words rounded-lg bg-slate-50 p-4 text-sm leading-7 text-slate-700">
+              <MarkdownMessage content={reviewingScript.content || "该脚本暂无正文。"} />
             </div>
             <div className="mt-4 space-y-2">
               <label htmlFor="script-reject-reason" className="block text-xs font-semibold uppercase tracking-wider text-slate-500">

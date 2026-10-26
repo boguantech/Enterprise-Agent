@@ -252,6 +252,7 @@ class DamReviewTaskProjection(DamContractModel):
     display_title: str | None = Field(default=None, max_length=255)
     display_summary: str | None = Field(default=None, max_length=2000)
     snapshot_json: dict[str, Any] | None = None
+    body: str | None = None
     attachment_refs: list[dict[str, Any]] = Field(default_factory=list)
     resource_version: int = Field(default=1, ge=1)
     review_comment: str | None = Field(default=None, max_length=1000)

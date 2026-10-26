@@ -14,7 +14,7 @@ import {
 import { authApi } from "@/lib/api/auth";
 import { useGeneralStore } from "@/lib/store";
 import { getApiErrorMessage, toUserFacingErrorMessage } from "@/lib/api/http";
-import { MarkdownMessage } from "../_components/markdown-message";
+import { MarkdownMessage } from "@/components/markdown-message";
 import { appendThinkingText, StreamThinkingPanel } from "../_components/stream-thinking-panel";
 
 type MemoryFilter = AssistantMemoryStatus | "all";

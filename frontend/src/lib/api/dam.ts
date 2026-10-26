@@ -89,6 +89,7 @@ export interface DamReviewTask {
   snapshot_hash?: string;
   snapshot_schema_version?: string | null;
   snapshot_json?: Record<string, unknown>;
+  body?: string | null;
   attachment_refs?: Array<{
     ref_type?: string;
     ref_id?: string;

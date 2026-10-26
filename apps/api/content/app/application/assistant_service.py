@@ -320,7 +320,11 @@ class AssistantService:
                 active_only=True,
                 status="accepted",
             )
-        system_prompt = get_assistant_role(thread.role_id).body + render_memories_block(applicable_memories)
+        system_prompt = (
+            get_assistant_role(thread.role_id).body
+            + render_memories_block(applicable_memories)
+            + "\n\n输出规范：使用规范 Markdown；强调标记只包文字，标点置于标记外，标记与相邻正文之间留空白；代码示例保留原样。"
+        )
         messages = [{"role": "system", "content": system_prompt}, *[
             {"role": item.role if item.role in {"user", "assistant", "tool"} else "user", "content": item.content}
             for item in history

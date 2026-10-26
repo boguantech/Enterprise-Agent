@@ -32,7 +32,7 @@ import { knowledgeTypeLabel, KNOWLEDGE_TYPE_LABELS } from "@/lib/content-labels"
 import { appendThinkingText, StreamThinkingPanel } from "../_components/stream-thinking-panel";
 import { useFileBatch } from "@/components/file-batch";
 import { KnowledgeEditor } from "../_components/knowledge-editor";
-import { MarkdownMessage } from "../_components/markdown-message";
+import { MarkdownMessage } from "@/components/markdown-message";
 import { DocumentResults, FileExtractDropzone } from "../_components/file-extract-dropzone";
 
 const typeOptions: Array<{ value: KnowledgeType | "all"; label: string }> = [

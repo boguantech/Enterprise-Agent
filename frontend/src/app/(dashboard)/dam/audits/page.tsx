@@ -18,13 +18,14 @@ import { damService } from "@/lib/api/dam";
 import { getApiErrorMessage } from "@/lib/api/http";
 import { openDamDownload, resolveDamDownloadUrl } from "@/lib/dam-download";
 import { useGeneralStore } from "@/lib/store";
+import { MarkdownMessage } from "@/components/markdown-message";
 
 interface AuditItem {
   id: string;
   title: string;
   submittedAt: string;
   type: "script" | "proposal" | "media" | "finished_video";
-  summary: string;
+  body: string;
   details: {
     fileName?: string;
     fileSize?: string | number;
@@ -76,7 +77,7 @@ export default function AuditsPage() {
         title: task.title || task.display_title || `${task.target_type} - ${task.target_id}`,
         submittedAt: new Date(task.created_at).toLocaleString("zh-CN"),
         type: task.target_type as AuditItem["type"],
-        summary: task.summary || task.display_summary || `待审核的 ${task.target_type}`,
+        body: task.summary || task.display_summary || "",
         details: {
           fileName: task.attachment_refs?.[0]?.filename,
           fileSize: task.attachment_refs?.[0]?.size,
@@ -129,7 +130,7 @@ export default function AuditsPage() {
         ...current,
         status: detail.status,
         title: detail.display_title || current.title,
-        summary: detail.display_summary || current.summary,
+        body: typeof detail.snapshot_json?.body === "string" ? detail.snapshot_json.body : detail.body ?? detail.display_summary ?? "",
         taskVersion: detail.task_version || current.taskVersion,
         submittedByName: detail.submitted_by_name,
         reviewerName: detail.reviewer_name,
@@ -354,7 +355,7 @@ export default function AuditsPage() {
                           : "素材审批"}
                   </div>
                   <h2 className="text-base font-bold text-slate-800">{selectedAudit.title}</h2>
-                  <p className="text-xs text-slate-400 mt-2">{selectedAudit.summary}</p>
+                    <div className="mt-2 text-sm text-slate-700"><MarkdownMessage content={selectedAudit.body || "暂无正文。"} /></div>
                   <div className="mt-3 inline-flex rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-700">
                     {selectedAudit.status === "pending_review" ? "等待审核" : selectedAudit.status === "approved" ? "审核通过" : "已驳回"}
                   </div>
