@@ -32,19 +32,20 @@ interface AuditItem {
   target_id: string;
   target_type: string;
   status: "pending_review" | "approved" | "rejected";
-  sourceDomain?: string;
-  sourceSubmissionId?: string;
-  snapshotHash?: string;
-  snapshotSchemaVersion?: string;
   taskVersion: number;
-  resourceVersion?: number;
+  submittedByName?: string | null;
+  reviewerName?: string | null;
+  reviewedAt?: string | null;
+  rejectReason?: string | null;
+  sourceScriptId?: string | null;
   attachmentRefs?: Array<{ filename?: string; role?: string; size?: number; availability?: string }>;
 }
 
 export default function AuditsPage() {
   const [activeTab, setActiveTab] = useState<"script" | "proposal" | "media" | "finished_video">("script");
-  const [statusFilter, setStatusFilter] = useState<"pending_review" | "approved">("pending_review");
+  const [statusFilter, setStatusFilter] = useState<"pending_review" | "approved" | "rejected">("pending_review");
   const [audits, setAudits] = useState<AuditItem[]>([]);
+  const [scripts, setScripts] = useState<Array<{ id: string; title: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedAudit, setSelectedAudit] = useState<AuditItem | null>(null);
@@ -62,12 +63,13 @@ export default function AuditsPage() {
     try {
       setLoading(true);
       setError(null);
-      const response = await damService.getReviewTasks({
+      const [response, scriptResponse] = await Promise.all([damService.getReviewTasks({
         workspace_id: workspaceId,
         status: statusFilter,
         page: 1,
         page_size: 100,
-      });
+      }), damService.getApprovedScripts(workspaceId)]);
+      setScripts(scriptResponse.data.map(script => ({ id: script.publishing_job_id || script.id || "", title: script.title })));
 
       const transformed: AuditItem[] = response.data.map((task) => ({
         id: task.id,
@@ -82,12 +84,12 @@ export default function AuditsPage() {
         target_id: task.target_id,
         target_type: task.target_type,
         status: task.status,
-        sourceDomain: task.source_domain,
-        sourceSubmissionId: task.source_submission_id || undefined,
-        snapshotHash: task.snapshot_hash,
-        snapshotSchemaVersion: task.snapshot_schema_version || undefined,
         taskVersion: task.task_version,
-        resourceVersion: task.resource_version,
+        submittedByName: task.submitted_by_name,
+        reviewerName: task.reviewer_name,
+        reviewedAt: task.reviewed_at,
+        rejectReason: task.reject_reason,
+        sourceScriptId: task.source_script_submission_id,
         attachmentRefs: task.attachment_refs,
       }));
 
@@ -128,12 +130,12 @@ export default function AuditsPage() {
         status: detail.status,
         title: detail.display_title || current.title,
         summary: detail.display_summary || current.summary,
-        sourceDomain: detail.source_domain || current.sourceDomain,
-        sourceSubmissionId: detail.source_submission_id || current.sourceSubmissionId,
-        snapshotHash: detail.snapshot_hash || current.snapshotHash,
-        snapshotSchemaVersion: detail.snapshot_schema_version || current.snapshotSchemaVersion,
         taskVersion: detail.task_version || current.taskVersion,
-        resourceVersion: detail.resource_version || current.resourceVersion,
+        submittedByName: detail.submitted_by_name,
+        reviewerName: detail.reviewer_name,
+        reviewedAt: detail.reviewed_at,
+        rejectReason: detail.reject_reason,
+        sourceScriptId: detail.source_script_submission_id,
         attachmentRefs: detail.attachment_refs || current.attachmentRefs,
         details: {
           ...current.details,
@@ -248,6 +250,7 @@ export default function AuditsPage() {
         {([
           ["pending_review", "待审核"],
           ["approved", "已通过"],
+          ["rejected", "已驳回"],
         ] as const).map(([status, label]) => (
           <button
             key={status}
@@ -360,13 +363,13 @@ export default function AuditsPage() {
                 {/* Details rendering based on type */}
                 <div className="text-xs space-y-4">
                   <div className="grid grid-cols-2 gap-3 rounded-lg border border-blue-100 bg-blue-50/50 p-3">
-                    <div><span className="text-slate-400 block">来源域</span><span className="font-semibold text-slate-700">{selectedAudit.sourceDomain || "未返回"}</span></div>
-                    <div><span className="text-slate-400 block">任务版本</span><span className="font-semibold text-slate-700">v{selectedAudit.taskVersion || 1}</span></div>
-                    <div className="col-span-2"><span className="text-slate-400 block">来源提交</span><span className="font-mono text-[10px] text-slate-700 break-all">{selectedAudit.sourceSubmissionId || selectedAudit.target_id}</span></div>
-                    <div className="col-span-2"><span className="text-slate-400 block">快照哈希</span><span className="font-mono text-[10px] text-slate-700 break-all">{selectedAudit.snapshotHash || "未返回"}</span></div>
-                    <div><span className="text-slate-400 block">快照版本</span><span className="font-semibold text-slate-700">{selectedAudit.snapshotSchemaVersion || "未返回"}</span></div>
-                    <div><span className="text-slate-400 block">资源版本</span><span className="font-semibold text-slate-700">v{selectedAudit.resourceVersion || 1}</span></div>
+                    <div><span className="text-slate-400 block">提交人</span><span className="font-semibold text-slate-700">{selectedAudit.submittedByName || "未返回"}</span></div>
+                    <div><span className="text-slate-400 block">提交时间</span><span className="font-semibold text-slate-700">{selectedAudit.submittedAt}</span></div>
+                    {selectedAudit.type === "finished_video" && <div className="col-span-2"><span className="text-slate-400 block">关联脚本</span><span className="font-semibold text-slate-700">{scripts.find(script => script.id === selectedAudit.sourceScriptId)?.title || "未返回"}</span></div>}
+                    <div><span className="text-slate-400 block">审核人</span><span className="font-semibold text-slate-700">{selectedAudit.reviewerName || "未返回"}</span></div>
+                    <div><span className="text-slate-400 block">审核时间</span><span className="font-semibold text-slate-700">{selectedAudit.reviewedAt ? new Date(selectedAudit.reviewedAt).toLocaleString("zh-CN") : "未审核"}</span></div>
                   </div>
+                  {selectedAudit.status === "rejected" && <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-800"><span className="font-semibold">驳回理由：</span>{selectedAudit.rejectReason || "未返回"}</div>}
                   {selectedAudit.type === "proposal" && (
                     <div className="space-y-3">
                       <h4 className="font-bold text-slate-700">策划方案详情</h4>

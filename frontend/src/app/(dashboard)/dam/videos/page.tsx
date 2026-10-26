@@ -41,6 +41,8 @@ interface VideoItem {
   mimeType?: string;
   originalFilename?: string;
   reviewedAt?: string | null;
+  uploaderName: string;
+  reviewerName: string;
 }
 
 /** 成片抽屉的单对象读取状态：详情数据不来自列表行内快照。 */
@@ -89,6 +91,8 @@ function mapVideoItem(
     mimeType: video.mime_type,
     originalFilename: video.original_filename,
     reviewedAt: video.reviewed_at ?? null,
+    uploaderName: video.uploader_name || "未返回",
+    reviewerName: video.reviewer_name || "未返回",
   };
 }
 
@@ -522,6 +526,7 @@ export default function FinishedVideosPage() {
                         {v.availability === "available" ? "可用" : v.availability === "deleted" ? "已删除" : "暂不可用"}
                       </div>
                     </td>
+                    <td className="py-3 px-4 text-xs text-slate-500">{v.uploaderName}</td>
                     <td className="py-3 px-4 text-xs text-slate-500">
                       {v.associatedScriptTitle !== "无" ? (
                         <span className="flex items-center gap-1">
@@ -676,6 +681,8 @@ export default function FinishedVideosPage() {
                       <span className="text-slate-400">提审日期</span>
                       <p className="font-semibold text-slate-800 mt-0.5">{selectedVideo.createdAt}</p>
                     </div>
+                    <div><span className="text-slate-400">上传人</span><p className="mt-0.5 font-semibold text-slate-800">{selectedVideo.uploaderName}</p></div>
+                    <div><span className="text-slate-400">审核人</span><p className="mt-0.5 font-semibold text-slate-800">{selectedVideo.reviewerName}</p></div>
                     <div>
                       <span className="text-slate-400">审核状态</span>
                       <div className="mt-0.5">{getStatusBadge(selectedVideo.reviewStatus)}</div>

@@ -5,7 +5,7 @@
 
 ## 2. Implementation
 - [x] 2.1 Fix cycle-scoped review command identity, stale version validation and response replay (02/13).
-- [ ] 2.2 Wire current rejection reason and safe review/uploader business fields; align video columns (04/07/12).
+- [x] 2.2 Wire current rejection reason and safe review/uploader business fields; align video columns (04/07/12).
 - [ ] 2.3 Preserve upload task identity and prevent repeated video submission; require source script (06/03).
 - [ ] 2.4 Enforce 500MiB file/520MiB request budgets and classify upload errors and credential recovery (09).
 - [ ] 2.5 Reuse bounded-memory thumbnail generation and provide scoped dry-run/apply repair (05/08).

@@ -10,6 +10,8 @@ export interface DamScript {
   created_by: string;
   created_at: string;
   updated_at: string;
+  reject_reason?: string;
+  review_comment?: string;
   metadata?: {
     shooting_date?: string;
     review_status?: "review" | "approved" | "rejected";
@@ -76,6 +78,9 @@ export interface DamReviewTask {
   target_id: string;
   status: "pending_review" | "approved" | "rejected";
   reviewer_id?: string;
+  submitted_by_name?: string | null;
+  reviewer_name?: string | null;
+  source_script_submission_id?: string | null;
   review_comment?: string;
   reject_reason?: string;
   workspace_id: string;
@@ -117,6 +122,9 @@ export interface DamVideo {
   resource_version: number;
   workspace_id: string;
   reviewed_at?: string | null;
+  uploaded_by?: string | null;
+  uploader_name?: string | null;
+  reviewer_name?: string | null;
   created_at: string;
   updated_at: string;
 }

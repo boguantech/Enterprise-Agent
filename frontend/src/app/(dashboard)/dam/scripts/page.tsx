@@ -12,6 +12,7 @@ interface ScriptItem {
   title: string;
   content: string;
   reviewStatus: "review" | "approved" | "rejected";
+  rejectReason: string;
 }
 
 // Single source of truth for projecting a DAM script onto the UI row.
@@ -22,6 +23,7 @@ const mapScript = (script: DamScript): ScriptItem => ({
   title: script.title,
   content: script.content || "",
   reviewStatus: script.status === "approved" ? "approved" : script.status === "rejected" ? "rejected" : "review",
+  rejectReason: script.reject_reason || "",
 });
 
 export default function ShootingScriptsPage() {
@@ -418,6 +420,7 @@ export default function ShootingScriptsPage() {
                 <X className="h-5 w-5" />
               </button>
             </div>
+            {viewingScript.reviewStatus === "rejected" && <div className="mb-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"><span className="font-semibold">驳回理由：</span>{viewingScript.rejectReason || "未返回"}</div>}
             <div className="overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-4 text-sm leading-7 text-slate-700">
               {viewingScript.content || "该脚本暂无正文。"}
             </div>

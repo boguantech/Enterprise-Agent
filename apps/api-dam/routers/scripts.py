@@ -201,7 +201,10 @@ async def get_local_script(
     visibility_condition = _build_script_visibility_conditions(current_user, dam_role)
     if visibility_condition is not None and script.status != "approved" and script.created_by != current_user.id:
         raise HTTPException(status_code=404, detail="Script not found")
-
+    script._review_task = (await db.execute(select(ReviewTask).where(
+        ReviewTask.workspace_id == workspace_id, ReviewTask.target_type == "script",
+        ReviewTask.target_id == script.id,
+    ).order_by(ReviewTask.updated_at.desc()))).scalars().first()
     return ok(_serialize_local_script(script))
 
 

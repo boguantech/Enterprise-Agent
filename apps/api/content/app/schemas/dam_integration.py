@@ -257,6 +257,9 @@ class DamReviewTaskProjection(DamContractModel):
     review_comment: str | None = Field(default=None, max_length=1000)
     reject_reason: str | None = Field(default=None, max_length=1000)
     reviewer: DamReviewer | None = None
+    submitted_by_name: str | None = None
+    reviewer_name: str | None = None
+    source_script_submission_id: uuid.UUID | None = None
     reviewed_at: datetime | None = None
 
     @model_validator(mode="after")
@@ -337,6 +340,9 @@ class DamFinishedVideoProjection(DamContractModel):
     availability: Literal["available", "unavailable", "deleted"]
     resource_version: int = Field(ge=1)
     reviewed_at: datetime | None = None
+    uploaded_by: uuid.UUID | None = None
+    uploader_name: str | None = None
+    reviewer_name: str | None = None
     created_at: datetime
     updated_at: datetime
 

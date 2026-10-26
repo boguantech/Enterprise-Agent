@@ -186,6 +186,7 @@ async def test_request_body_guard_does_not_require_external_runtime_service():
 def test_review_projection_contains_only_persisted_audit_facts_and_redacts_sensitive_values():
     task = SimpleNamespace(
         id=uuid.uuid4(), workspace_id=uuid.uuid4(), source_submission_id=uuid.uuid4(),
+        target_id=uuid.uuid4(), created_by=None, origin_actor_id=None,
         target_type="script", source_domain="content", display_title="Script",
         display_summary="Summary", status="approved", snapshot_schema_version="content-submission.v1",
         snapshot_hash="a" * 64, snapshot_json={"content_type": "script"}, attachment_refs=[],
@@ -193,9 +194,12 @@ def test_review_projection_contains_only_persisted_audit_facts_and_redacts_sensi
         reviewer_id=uuid.uuid4(), reviewed_at=datetime.now(timezone.utc),
         created_at=datetime.now(timezone.utc), updated_at=datetime.now(timezone.utc),
     )
-    projection = _contract_projection(task)
+    projection = _contract_projection(task, {task.reviewer_id: "审核员"})
     assert projection["status"] == "approved"
     assert projection["snapshot_hash"] == "a" * 64
+    assert projection["reviewer_name"] == "审核员"
+    assert projection["submitted_by_name"] is None
+    assert "email" not in projection
     assert "storage_key" not in projection
     assert "signature" not in str(projection).lower()
     assert "secret" not in str(projection).lower()

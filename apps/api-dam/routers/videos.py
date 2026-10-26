@@ -27,6 +27,7 @@ from models.finished_video import FinishedVideo
 from models.review_task import ReviewTask
 from models.integration_outbox import IntegrationOutbox
 from models.user import WorkspaceMember
+from services.business_projection import actor_display_names
 from schemas.common import ok, paginated
 from integrations.contract import contract_ok, contract_page
 from schemas.video import (
@@ -60,7 +61,7 @@ def _to_response(video: FinishedVideo) -> dict:
     return data
 
 
-def _contract_video_response(video: FinishedVideo) -> dict:
+def _contract_video_response(video: FinishedVideo, names: dict | None = None) -> dict:
     if (
         not video.source_script_submission_id
         or len(video.source_script_snapshot_hash or "") != 64
@@ -87,6 +88,9 @@ def _contract_video_response(video: FinishedVideo) -> dict:
         "reviewed_at": video.reviewed_at,
         "created_at": video.created_at,
         "updated_at": video.updated_at,
+        "uploaded_by": getattr(video, "uploaded_by", None),
+        "uploader_name": (names or {}).get(getattr(video, "uploaded_by", None)),
+        "reviewer_name": (names or {}).get(getattr(video, "reviewed_by", None)),
     }
 
 
@@ -152,7 +156,8 @@ async def list_videos(
         .limit(page_size)
     )
     items = result.scalars().all()
-    return contract_page([_contract_video_response(v) for v in items], total, page, page_size)
+    names = await actor_display_names(db, [actor for v in items for actor in (v.uploaded_by, v.reviewed_by)])
+    return contract_page([_contract_video_response(v, names) for v in items], total, page, page_size)
 
 
 @router.get(
@@ -192,7 +197,8 @@ async def get_video(
 
     if video.availability != "available":
         raise HTTPException(status_code=404, detail="Finished video not found")
-    return contract_ok(_contract_video_response(video))
+    names = await actor_display_names(db, [video.uploaded_by, video.reviewed_by])
+    return contract_ok(_contract_video_response(video, names))
 
 
 @router.get(
