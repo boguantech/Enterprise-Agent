@@ -510,29 +510,21 @@ export const damService = {
   }): Promise<PaginatedResponse<DamReviewTask>> {
     const { workspace_id, status, ...query } = params;
     const response = await damApi.get(`/api/v1/dam-proxy/review-tasks`, { params: { ...query, workspace_id, review_status: status } });
-    const payload = response.data as { data?: Array<DamReviewTask & { review_task_id?: string }>; items?: Array<DamReviewTask & { review_task_id?: string }>; total?: number; page?: number; page_size?: number };
-    const data = (payload.data || payload.items || []).map((task) => ({
+    const payload = response.data as { data: Array<DamReviewTask & { review_task_id: string }>; total: number; page?: number; page_size?: number };
+    const data = payload.data.map((task) => ({
       ...task,
-      id: task.id || task.review_task_id || "",
-      target_id: task.target_id || task.source_submission_id || "",
-      target_type: task.target_type || "script",
+      id: task.review_task_id,
     }));
-    return { data, total: payload.total || 0, page: payload.page, page_size: payload.page_size };
+    return { data, total: payload.total, page: payload.page, page_size: payload.page_size };
   },
 
   async getReviewTaskDetail(workspaceId: string, taskId: string): Promise<DamReviewTask> {
     const response = await damApi.get(`/api/v1/dam-proxy/review-tasks/${taskId}`, { params: { workspace_id: workspaceId } });
-    const payload = response.data as { data?: DamReviewTask & { review_task_id?: string } };
-    const task = (payload.data || {}) as DamReviewTask & { review_task_id?: string };
+    const payload = response.data as { data: DamReviewTask & { review_task_id: string } };
+    const task = payload.data;
     return {
       ...task,
-      id: task.id || task.review_task_id || taskId,
-      target_id: task.target_id || task.source_submission_id || "",
-      target_type: task.target_type || "script",
-      workspace_id: task.workspace_id || workspaceId,
-      status: task.status || "pending_review",
-      created_at: task.created_at || new Date(0).toISOString(),
-      updated_at: task.updated_at || task.created_at || new Date(0).toISOString(),
+      id: task.review_task_id,
     };
   },
 

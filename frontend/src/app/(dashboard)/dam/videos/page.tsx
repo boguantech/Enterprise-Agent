@@ -29,7 +29,7 @@ import { useGeneralStore } from "@/lib/store";
 interface VideoItem {
   id: string;
   title: string;
-  associatedScriptTitle: string; // 允许为 "无"
+  associatedScriptTitle: string;
   associatedScriptId: string;
   reviewStatus: "approved" | "review" | "rejected";
   availability: "available" | "unavailable" | "deleted";
@@ -80,7 +80,7 @@ function mapVideoItem(
   return {
     id: video.id,
     title: video.title || video.original_filename,
-    associatedScriptTitle: scripts.find((script) => script.id === video.source_script_submission_id)?.title || "无",
+    associatedScriptTitle: scripts.find((script) => script.id === video.source_script_submission_id)?.title || "未返回",
     associatedScriptId: video.source_script_submission_id,
     reviewStatus: video.review_status === "approved" ? "approved" : video.review_status === "rejected" ? "rejected" : "review",
     availability: video.availability,
@@ -535,14 +535,10 @@ export default function FinishedVideosPage() {
                     </td>
                     <td className="py-3 px-4 text-xs text-slate-500">{v.uploaderName}</td>
                     <td className="py-3 px-4 text-xs text-slate-500">
-                      {v.associatedScriptTitle !== "无" ? (
-                        <span className="flex items-center gap-1">
-                          <LinkIcon className="w-3.5 h-3.5 text-blue-500" />
-                          {v.associatedScriptTitle}
-                        </span>
-                      ) : (
-                        <span className="text-slate-400">无</span>
-                      )}
+                      <span className="flex items-center gap-1">
+                        <LinkIcon className="w-3.5 h-3.5 text-blue-500" />
+                        {v.associatedScriptTitle}
+                      </span>
                     </td>
                     <td className="py-3 px-4">{getStatusBadge(v.reviewStatus)}</td>
                     <td className="py-3 px-4 text-xs font-medium text-slate-500">{v.fileSize}</td>
