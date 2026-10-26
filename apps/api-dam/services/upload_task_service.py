@@ -149,7 +149,7 @@ async def create_upload_task(
         task.resource_type, workspace_name, workspace_id, user_name, user_id, data.filename
     )
     task.storage_key = storage_key
-    await db.commit()
+    await db.flush()
     await db.refresh(task)
 
     policy = get_oss_presign_post(storage_key, expire_seconds=expire_seconds)
@@ -207,24 +207,13 @@ async def confirm_upload_task(
         if task is None:
             raise ValueError("task_not_found")
 
-        if task.status == "ready":
-            return "ok", task.media_file_id
-
-        if task.status != "pending":
+        if task.status not in {"pending", "ready"}:
             raise ValueError(f"task_status_conflict:{task.status}")
-
-        meta = head_object(task.storage_key)
-        if meta is None:
-            task.status = "failed"
-            task.error_message = "OSS 对象不存在，确认失败"
-            await db.flush()
-            raise ValueError("oss_object_missing")
-
-        media_file = await _finalize_upload_task(
-            db, task, meta=meta, completion_note="前端主动确认"
-        )
-
-    await db.commit()  # 提交事务
+        if task.status == "pending":
+            meta = head_object(task.storage_key)
+            if meta is None:
+                raise ValueError("oss_object_missing")
+            await _finalize_upload_task(db, task, meta=meta, completion_note="前端主动确认")
 
     # 返回对应的资源 ID
     if task.resource_type == "script":
@@ -240,7 +229,7 @@ async def confirm_upload_task(
         )
         return "ok", video_result.scalar_one_or_none()
     else:
-        return "ok", media_file.id if media_file else None
+        return "ok", task.media_file_id
 
 
 async def _finalize_upload_task(
@@ -421,10 +410,6 @@ async def _finalize_upload_task(
             upload_task_id=task.id,
             custom_tags=[],
         )
-        try:
-            media_file.thumbnail_key = await _store_thumbnail(task)
-        except Exception:
-            logger.exception("thumbnail_generation_failed upload_task_id=%s", task.id)
         db.add(media_file)
         await db.flush()
 

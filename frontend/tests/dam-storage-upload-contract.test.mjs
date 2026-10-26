@@ -4,60 +4,60 @@ import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
 
-const page = readFileSync(new URL('../src/app/(dashboard)/dam/page.tsx', import.meta.url), 'utf8');
-const ast = ts.createSourceFile('page.tsx', page, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-const uploadFunction = ast.statements.find((statement) =>
-  ts.isFunctionDeclaration(statement) && statement.name?.text === 'runUploadTask');
-assert.ok(uploadFunction, 'Exercise the actual media upload function');
-const script = ts.transpileModule(uploadFunction.getText(ast), {
-  compilerOptions: { target: ts.ScriptTarget.ES2022 },
+const source = readFileSync(new URL('../src/lib/api/dam.ts', import.meta.url), 'utf8');
+const script = ts.transpileModule(source, {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
 }).outputText;
 
-function createHarness(status = 204) {
+function createHarness(status = 204, loseConfirmResponse = false) {
   const calls = [];
-  const toasts = [];
-  // Explicit stub fields: no real credentials, policy, signature, or object URL.
   const policy = { task_id: 'stub-task', upload_url: 'https://storage.invalid/stub', fields: { key: 'stub-object', policy: 'stub-policy' } };
   const file = new Blob(['stub-image'], { type: 'image/png' });
+  const session = { workspaceId: 'stub-workspace', key: 'stub-submission', stored: false };
+  const exports = {};
   const context = vm.createContext({
-    FormData,
-    console: { error() {} },
-    damService: { async confirmUploadTask(workspaceId, taskId) { calls.push(['confirm', workspaceId, taskId]); } },
+    exports, FormData, Date,
+    require: () => ({ damApi: {
+      async post(path, body, options) {
+        calls.push([path.endsWith('/confirm') ? 'confirm' : 'create', options.headers['Idempotency-Key']]);
+        if (!path.endsWith('/confirm')) return { data: { data: policy } };
+        if (loseConfirmResponse) { loseConfirmResponse = false; throw new Error('stub confirmation response lost'); }
+        return { data: { data: {} } };
+      },
+      async get() { calls.push(['read']); return { data: { data: { status: 'pending' } } }; },
+    } }),
     async fetch(url, options) {
       assert.equal(url, policy.upload_url);
       assert.equal(options.method, 'POST');
       const form = options.body;
-      const unsignedFields = [...form.keys()].filter((key) => key !== 'file' && !(key in policy.fields));
-      calls.push(['post', unsignedFields]);
-      // S3 POST rejects form fields absent from the signed policy contract.
-      if (unsignedFields.length) return { ok: false, status: 403 };
+      assert.deepEqual([...form.keys()], [...Object.keys(policy.fields), 'file']);
       for (const [key, value] of Object.entries(policy.fields)) assert.equal(form.get(key), value);
       assert.equal(await form.get('file').text(), 'stub-image');
-      return { ok: status >= 200 && status < 300, status };
+      calls.push(['store']);
+      const code = status; status = 204;
+      return { ok: code < 300, status: code };
     },
   });
   vm.runInContext(script, context);
-  return {
-    calls, toasts,
-    run: () => context.runUploadTask('stub-workspace', policy, file,
-      (busy) => calls.push(['busy', busy]), (message) => toasts.push(message),
-      async () => calls.push(['reload'])),
-  };
+  return { calls, session, run: () => exports.uploadDamFile(session, file, { resource_type: 'media' }) };
 }
 
-test('media upload sends only signed fields and file; 204 confirms then rereads', async () => {
-  const harness = createHarness();
-  assert.equal(await harness.run(), true);
-  assert.deepEqual(harness.calls, [
-    ['post', []], ['confirm', 'stub-workspace', 'stub-task'], ['reload'], ['busy', false],
+test('lost confirmation response resumes the same task without storing the object twice', async () => {
+  const h = createHarness(204, true);
+  await assert.rejects(h.run(), /response lost/);
+  await h.run();
+  assert.deepEqual(h.calls, [
+    ['create', 'stub-submission'], ['store'], ['confirm', 'dam-upload-confirm:stub-task'],
+    ['read'], ['confirm', 'dam-upload-confirm:stub-task'],
   ]);
-  assert.deepEqual(harness.toasts, ['素材上传完成，已写入素材库。']);
 });
 
-test('storage rejection never confirms or reports a successful upload', async () => {
-  const harness = createHarness(403);
-  assert.equal(await harness.run(), false);
-  assert.deepEqual(harness.calls, [['post', []], ['busy', false]]);
-  assert.equal(harness.toasts.length, 1);
-  assert.match(harness.toasts[0], /素材上传未完成/);
+test('storage rejection never confirms; retry keeps the task and sends only signed fields', async () => {
+  const h = createHarness(403);
+  await assert.rejects(h.run(), /403/);
+  assert.equal(h.session.stored, false);
+  await h.run();
+  assert.deepEqual(h.calls, [
+    ['create', 'stub-submission'], ['store'], ['read'], ['store'], ['confirm', 'dam-upload-confirm:stub-task'],
+  ]);
 });

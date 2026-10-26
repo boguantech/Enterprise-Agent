@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { getApiErrorMessage } from "@/lib/api/http";
 import { formatBytes } from "@/lib/format-bytes";
-import { damService, type DamMedia, type DamMediaAiTags, type DamTagDimension, type DamUploadTaskPolicy } from "@/lib/api/dam";
+import { damService, uploadDamFile, type DamMedia, type DamMediaAiTags, type DamTagDimension, type DamUploadSession } from "@/lib/api/dam";
 import {
   DAM_FOLDER_DOWNLOAD_FAILED_MESSAGE,
   downloadDamFolder,
@@ -142,7 +142,7 @@ export default function DamPage() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
-  const uploadTasks = useRef(new Map<File, { key: string; workspaceId: string; folder: string; relative: string; policy?: DamUploadTaskPolicy; stored: boolean }>());
+  const uploadTasks = useRef(new Map<File, DamUploadSession & { folder: string; relative: string }>());
   const workspaceId = useGeneralStore((state) => state.currentWorkspace?.id || "");
 
   // 下载状态：文件夹归档为异步任务（创建 + 轮询），批量下载为串行逐文件。
@@ -590,26 +590,7 @@ export default function DamPage() {
     if (!workspaceId) throw new Error("请先选择工作空间。");
     const entry = uploadTasks.current.get(file)!;
     if (entry.workspaceId !== workspaceId) throw new Error("请切回原工作空间后重试该文件。");
-    if (entry.policy) {
-      const task = await damService.getUploadTask(workspaceId, entry.policy.task_id);
-      if (task.status === "ready") return;
-      if (task.status !== "pending") throw new Error(`上传任务状态为 ${task.status}，请重新选择文件。`);
-    } else {
-      entry.policy = await damService.createUploadTask({
-        workspace_id: workspaceId, filename: file.name, file_size: file.size,
-        content_type: file.type, resource_type: "media", folder_name: entry.folder,
-        relative_path: entry.relative,
-      }, entry.key);
-    }
-    if (!entry.stored) {
-      const form = new FormData();
-      Object.entries(entry.policy.fields).forEach(([key, value]) => form.append(key, value));
-      form.append("file", file);
-      const response = await fetch(entry.policy.upload_url, { method: "POST", body: form });
-      if (!response.ok) throw new Error(`对象上传失败（${response.status}）；凭据过期时请移除记录后重新选择文件。`);
-      entry.stored = true;
-    }
-    await damService.confirmUploadTask(workspaceId, entry.policy.task_id);
+    await uploadDamFile(entry, file, { resource_type: "media", folder_name: entry.folder, relative_path: entry.relative });
   });
   const uploading = uploads.busy;
   const handleUploadFiles = async (files: File[]) => {

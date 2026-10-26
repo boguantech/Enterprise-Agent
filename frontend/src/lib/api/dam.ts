@@ -138,6 +138,13 @@ export interface DamUploadTaskPolicy {
   fields: Record<string, string>;
 }
 
+export interface DamUploadSession {
+  key: string;
+  workspaceId: string;
+  policy?: DamUploadTaskPolicy;
+  stored: boolean;
+}
+
 /**
  * 上传任务的单对象投影（`GET upload-tasks/{id}` → `DamUploadTaskDetailProjection`）。
  *
@@ -611,3 +618,30 @@ export const damService = {
     });
   },
 };
+
+/** One task owns create/store/confirm, including retries after a lost response. */
+export async function uploadDamFile(
+  session: DamUploadSession,
+  file: File,
+  metadata: Pick<Parameters<typeof damService.createUploadTask>[0], "resource_type" | "title" | "script_ids" | "folder_name" | "relative_path">,
+) {
+  if (session.policy) {
+    const task = await damService.getUploadTask(session.workspaceId, session.policy.task_id);
+    if (task.status === "ready") return;
+    if (task.status !== "pending") throw new Error(`上传任务状态为 ${task.status}，请重新选择文件。`);
+  } else {
+    session.policy = await damService.createUploadTask({
+      ...metadata, workspace_id: session.workspaceId, filename: file.name,
+      file_size: file.size, content_type: file.type,
+    }, session.key);
+  }
+  if (!session.stored) {
+    const form = new FormData();
+    Object.entries(session.policy.fields).forEach(([key, value]) => form.append(key, value));
+    form.append("file", file);
+    const response = await fetch(session.policy.upload_url, { method: "POST", body: form });
+    if (!response.ok) throw new Error(`对象上传失败（${response.status}），请重试当前任务。`);
+    session.stored = true;
+  }
+  await damService.confirmUploadTask(session.workspaceId, session.policy.task_id);
+}

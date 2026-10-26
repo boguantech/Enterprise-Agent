@@ -46,6 +46,9 @@ async def create_upload_task(
     旧: POST /api/files/upload-tasks/
     新: POST /api/v1/dam/upload-tasks
     """
+    replay = getattr(request.state, "replay_response", None)
+    if replay is not None:
+        return replay
     upload_user_id = body.actor_id or current_user.id
     if upload_user_id != current_user.id:
         raise HTTPException(status_code=403, detail="ACTOR_BINDING_MISMATCH")
@@ -66,6 +69,7 @@ async def create_upload_task(
         ).model_dump()
     )
     store_safe_response(request, status_code=201, response=response)
+    await db.commit()
     return response
 
 
@@ -109,6 +113,9 @@ async def confirm_upload_task(
     旧: POST /api/files/upload-tasks/{pk}/confirm/
     新: POST /api/v1/dam/upload-tasks/{id}/confirm
     """
+    replay = getattr(request.state, "replay_response", None)
+    if replay is not None:
+        return replay
     from models.upload_task import UploadTask
     existing = await db.get(UploadTask, task_id)
     if existing is None or existing.workspace_id != workspace_id:
@@ -135,7 +142,13 @@ async def confirm_upload_task(
             raise HTTPException(status_code=409, detail="SOURCE_SCRIPT_INVALID")
         raise HTTPException(status_code=500, detail="Internal server error")
 
-    # 触发后处理（标签/通知），仅 media 类型需要
+    response = contract_ok(UploadTaskConfirmResponse(
+        detail=detail, resource_type=existing.resource_type, resource_id=resource_id,
+    ).model_dump())
+    store_safe_response(request, status_code=200, response=response)
+    await db.commit()
+
+    # The completed resource and its replay receipt are durable before post-processing.
     from sqlalchemy import select
     task_result = await db.execute(select(UploadTask).where(UploadTask.id == task_id))
     task = task_result.scalar_one_or_none()
@@ -146,10 +159,4 @@ async def confirm_upload_task(
         if mf:
             await svc.run_upload_post_process(db, mf, task)
 
-    return contract_ok(
-        UploadTaskConfirmResponse(
-            detail=detail,
-            resource_type=task.resource_type if task else "media",
-            resource_id=resource_id,
-        ).model_dump()
-    )
+    return response

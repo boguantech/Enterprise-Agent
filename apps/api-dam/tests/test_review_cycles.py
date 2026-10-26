@@ -11,6 +11,8 @@ from starlette.requests import Request
 from routers import review_tasks as route
 from schemas.review_task import ReviewTaskReviewRequest
 from models.review_task import ReviewTask
+from routers import upload_tasks as uploads
+from schemas.upload_task import UploadTaskCreateRequest
 
 
 @pytest.mark.asyncio
@@ -22,6 +24,12 @@ async def test_saved_response_replays_without_reading_or_mutating_new_cycle():
     response = await route.execute_review(uuid4(), uuid4(),
         ReviewTaskReviewRequest(action='approve', expected_task_version=1),
         request, SimpleNamespace(id=uuid4()), db)
+    assert response == saved
+    db.execute.assert_not_awaited()
+    response = await uploads.create_upload_task(uuid4(), UploadTaskCreateRequest(filename='stub.png'),
+        request, SimpleNamespace(id=uuid4()), db)
+    assert response == saved
+    response = await uploads.confirm_upload_task(request, uuid4(), uuid4(), db)
     assert response == saved
     db.execute.assert_not_awaited()
 
