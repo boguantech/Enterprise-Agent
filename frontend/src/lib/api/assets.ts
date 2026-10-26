@@ -5,7 +5,7 @@ import { normalizePage, type ApiRecord, type PaginatedResponse } from "./types";
 export type AssetScopeType = "workspace" | "offer" | "brandkit" | string;
 export type AssetType = "image" | "video" | "document" | "audio" | string;
 export type AssetAvailability = "available" | "unavailable" | "deleted";
-export type AssetPreviewAvailability = "available" | "fallback" | "unavailable";
+export type AssetPreviewAvailability = "available" | "unavailable";
 
 export interface AssetResponse {
   id: string;
@@ -122,7 +122,7 @@ interface SourceMediaPage {
 export const assetFileUrl = (assetId: string) => `/api/v1/assets/${assetId}/file`;
 export const assetThumbnailUrl = (assetId: string) => `/api/v1/assets/${assetId}/thumbnail`;
 export const assetHasUsableFile = (asset: AssetResponse) => asset.availability === "available";
-export const assetHasUsablePreview = (asset: AssetResponse) => asset.preview_availability !== "unavailable";
+export const assetHasUsablePreview = (asset: AssetResponse) => asset.preview_availability === "available" || (asset.source_domain === "dam" && asset.availability === "available");
 
 export const ASSET_UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
 

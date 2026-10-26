@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import asyncio
 import io
-import hashlib
 import logging
 import re
 import uuid
@@ -43,6 +42,7 @@ from app.adapters.image.gpt_image import GPTImageProvider
 from app.adapters.storage import LocalStorageAdapter
 from app.config import settings
 from app.application import style_extractor
+from app.application.asset_service import AssetService
 from app.application.image_template import (
     Template,
     get_template,
@@ -127,24 +127,29 @@ async def _persist_generated_asset(
     offer_id: uuid.UUID | None,
     job_id: uuid.UUID,
     storage_uri: str,
-    image_bytes: bytes,
+    storage: LocalStorageAdapter,
 ) -> str | None:
     """Register a completed generated image in the existing Asset store."""
     if offer_id is None:
         return None
+    asset_id = uuid.uuid4()
+    preview_uri = await AssetService(db, storage)._generate_image_thumbnail(
+        Asset(id=asset_id, scope_id=offer_id), storage.get_absolute_path(storage_uri))
+    if not preview_uri:
+        raise RuntimeError("生成图片的缩略图制作失败")
     asset = await AssetRepository(db).create(
+        id=asset_id,
         scope_type="offer",
         scope_id=offer_id,
         asset_type="image",
         file_name=f"generated-{job_id}.png",
         mime_type="image/png",
         storage_uri=storage_uri,
-        preview_uri=storage_uri,
+        preview_uri=preview_uri,
         metadata_json={"source": "image_generation", "image_job_id": str(job_id)},
         parse_status="done",
         status="ready",
         language="zh-CN",
-        file_hash=hashlib.sha256(image_bytes).hexdigest(),
     )
     return str(asset.id)
 
@@ -800,7 +805,7 @@ async def create_poster_job(
             offer_id=offer_uuid,
             job_id=job.id,
             storage_uri=storage_uri,
-            image_bytes=final_image_bytes,
+            storage=storage,
         )
 
         job.image_url = public_url
@@ -1167,7 +1172,7 @@ async def create_brief_job(
             offer_id=offer_uuid,
             job_id=job.id,
             storage_uri=storage_uri,
-            image_bytes=final_image_bytes,
+            storage=storage,
         )
 
         job.image_url = public_url
@@ -1912,7 +1917,7 @@ async def create_refine_job(
             offer_id=parent.offer_id,
             job_id=job.id,
             storage_uri=storage_uri,
-            image_bytes=final_image_bytes,
+            storage=storage,
         )
 
         job.image_url = public_url
@@ -2644,7 +2649,7 @@ async def create_article_cover_job(
             offer_id=creation.offer_id,
             job_id=job.id,
             storage_uri=storage_uri,
-            image_bytes=final_image_bytes,
+            storage=storage,
         )
 
         job.image_url = public_url

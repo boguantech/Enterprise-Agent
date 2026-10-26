@@ -45,7 +45,7 @@ def _image_asset(*, storage_uri: str, preview_uri: str | None) -> Asset:
     ("original_exists", "preview_exists", "expected_availability", "expected_preview", "served"),
     [
         (True, True, "available", "available", "preview"),
-        (True, False, "available", "fallback", "original"),
+        (True, False, "available", "unavailable", None),
         (False, True, "unavailable", "available", "preview"),
         (False, False, "unavailable", "unavailable", None),
     ],
@@ -86,6 +86,23 @@ async def test_asset_projection_and_thumbnail_cover_all_file_states(
         response = await assets_api.get_thumbnail(asset.id, request, SimpleNamespace())
         expected_path = preview_uri if served == "preview" else original_uri
         assert Path(response.path) == Path(storage.get_absolute_path(expected_path))
+    if original_exists and preview_exists:
+        from PIL import Image
+        generated_uri = 'generated.png'
+        generated_path = Path(storage.get_absolute_path(generated_uri))
+        with Image.new('RGB', (2048, 1024), 'navy') as generated:
+            generated.save(generated_path)
+        original_size = generated_path.stat().st_size
+        persisted = AsyncMock(return_value=asset)
+        monkeypatch.setattr(image_service.AssetRepository, 'create', persisted)
+        await image_service._persist_generated_asset(SimpleNamespace(), offer_id=asset.scope_id,
+            job_id=uuid.uuid4(), storage_uri=generated_uri, storage=storage)
+        values = persisted.call_args.kwargs
+        assert values['preview_uri'] != generated_uri
+        assert 'file_hash' not in values
+        with Image.open(storage.get_absolute_path(values['preview_uri'])) as preview:
+            assert max(preview.size) == 512
+        assert generated_path.stat().st_size == original_size
 
 
 @pytest.mark.asyncio

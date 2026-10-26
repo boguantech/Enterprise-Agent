@@ -1046,12 +1046,13 @@ class DamContractClient:
         *,
         binding: DamActorBinding,
         media_id: uuid.UUID,
+        audience: str = "browser",
     ) -> DamShortLivedAccess:
         response = await self._request(
             operation="D-05.preview",
             method="GET",
             path=f"/api/v1/dam/{binding.dam_workspace_id}/media/{media_id}/preview",
-            query={"actor_id": str(binding.dam_actor_id)},
+            query={"actor_id": str(binding.dam_actor_id), "audience": audience},
             body=None,
             response_model=DamSingleResponse[DamShortLivedAccess],
             workspace_hash=_workspace_hash(binding.dam_workspace_id),

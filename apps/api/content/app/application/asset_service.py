@@ -8,6 +8,7 @@ import os
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Literal
 from tempfile import TemporaryDirectory
 
 from sqlalchemy import delete, select
@@ -128,22 +129,17 @@ class AssetService:
                 if source_availability in {"available", "unavailable", "deleted"}
                 else "unavailable"
             )
-            preview_availability = (
-                "fallback"
-                if asset.asset_type == "image" and availability == "available"
-                else "unavailable"
-            )
+            # DAM references do not persist local previews; their cover is read through the DAM contract.
+            preview_availability = "unavailable"
         elif asset.asset_type == "copy":
             availability = "available"
             preview_availability = "unavailable"
         else:
             original_available = self._stored_file_exists(asset.storage_uri)
-            preview_available = self._stored_file_exists(asset.preview_uri)
+            preview_available = asset.preview_uri != asset.storage_uri and self._stored_file_exists(asset.preview_uri)
             availability = "available" if original_available else "unavailable"
             if preview_available:
                 preview_availability = "available"
-            elif asset.asset_type == "image" and original_available:
-                preview_availability = "fallback"
             else:
                 preview_availability = "unavailable"
 
@@ -283,6 +279,7 @@ class AssetService:
         asset: Asset,
         *,
         local_user_id: uuid.UUID,
+        representation: Literal["original", "thumbnail"],
     ):
         require_real_mode_configuration()
         if asset.source_domain != "dam" or not asset.source_resource_id:
@@ -295,7 +292,9 @@ class AssetService:
             local_user_id=local_user_id,
             local_workspace_id=asset.scope_id,
         )
-        access = await get_dam_contract_client().get_media_download(
+        client = get_dam_contract_client()
+        operation = client.get_media_download if representation == "original" else client.get_media_preview
+        access = await operation(
             binding=binding,
             media_id=uuid.UUID(asset.source_resource_id),
             audience="service",
@@ -604,7 +603,7 @@ class AssetService:
                     )
                 dam_source_dir = TemporaryDirectory(prefix="dam_source_")
                 access = await self.get_dam_media_access(
-                    asset, local_user_id=local_user_id
+                    asset, local_user_id=local_user_id, representation="original"
                 )
                 file_path = str(
                     Path(dam_source_dir.name)

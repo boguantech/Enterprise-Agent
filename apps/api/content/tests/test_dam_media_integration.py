@@ -244,7 +244,8 @@ async def test_reference_rejects_cross_workspace_and_unavailable(media_db, monke
 
 
 @pytest.mark.asyncio
-async def test_short_access_is_validated_and_never_persisted(media_db, monkeypatch):
+@pytest.mark.parametrize('representation', ['original', 'thumbnail'])
+async def test_short_access_is_validated_and_never_persisted(media_db, monkeypatch, representation):
     _enable_real(monkeypatch)
     async with media_db() as session:
         workspace, user = await _seed_binding(session)
@@ -258,26 +259,24 @@ async def test_short_access_is_validated_and_never_persisted(media_db, monkeypat
             mime_type="image/png",
         )
 
-        class StubClient:
-            async def get_media(self, **_kwargs):
-                return projection
-
-            async def get_media_download(self, **_kwargs):
-                return access
-
-        monkeypatch.setattr(
-            "app.application.asset_service.get_dam_contract_client",
-            lambda: StubClient(),
-        )
+        from unittest.mock import AsyncMock, ANY
+        from types import SimpleNamespace
+        client = SimpleNamespace(get_media=AsyncMock(return_value=projection),
+            get_media_download=AsyncMock(return_value=access), get_media_preview=AsyncMock(return_value=access))
+        monkeypatch.setattr("app.application.asset_service.get_dam_contract_client", lambda: client)
         service = AssetService(session, storage=None)
         asset = await service.reference_dam_media(
             local_user_id=user.id,
             local_workspace_id=workspace.id,
             media_id=projection.id,
         )
-        returned = await service.get_dam_media_access(asset, local_user_id=user.id)
+        returned = await service.get_dam_media_access(asset, local_user_id=user.id, representation=representation)
         assert returned.url == access.url
         assert "signed" not in str(asset.metadata_json)
+        chosen = client.get_media_download if representation == 'original' else client.get_media_preview
+        chosen.assert_awaited_once_with(binding=ANY, media_id=projection.id, audience='service')
+        other = client.get_media_preview if representation == 'original' else client.get_media_download
+        other.assert_not_awaited()
 
 
 @pytest.mark.asyncio

@@ -22,6 +22,8 @@
 
 缩略图工具限定Workspace、默认dry-run、输出精确ID/原因和计数；apply只补缺失或原图充预览，不改原图和业务内容。Content资产按原存储治理，DAM按现有对象适配器治理，无全库自动清洗。
 
+预览接口删除历史原图兜底：缺少派生图明确不可用，由限定清单补齐；本地preview_availability仅available/unavailable。DAM软引用不在Content保存预览，前端通过现有source_domain判定远端读取，缩略图合同按service audience签名，文件读取/解析仍走original。删除生图持久化中原有普通文件hash计算及已无消费者的image_bytes参数；四个生产调用同步替换。
+
 # Minimal design gate
 
 结构性：以轮次、实体ID、任务和预览事实修复共同根因。负担：用户不新增必填配置，现有脚本必填规则只纠正文案。可确定性：版本、身份、字节、失败类型由系统读取。复杂度：无新依赖/表/服务/调度框架；只扩展当前DTO和调用。泛用性：不绑定具体脚本、文件名或模型回答；历史记录按显式范围而非特例修补。

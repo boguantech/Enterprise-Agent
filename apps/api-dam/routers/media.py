@@ -541,6 +541,7 @@ async def preview_media(
     workspace_id: uuid.UUID,
     media_id: uuid.UUID,
     db: Annotated[AsyncSession, Depends(get_db)],
+    audience: str = Query("browser", pattern="^(browser|service)$"),
 ):
     """图片素材的短时内联预览。视频没有现成封面，不在这里签发整段视频。"""
     result = await db.execute(
@@ -556,14 +557,10 @@ async def preview_media(
         raise HTTPException(status_code=409, detail="SOURCE_UNAVAILABLE")
     if media.file_type not in {"image", "video"}:
         raise HTTPException(status_code=409, detail="PREVIEW_UNAVAILABLE")
-    # An image always has a usable inline preview: fall back to the original
-    # object when the thumbnail was never generated (legacy imports). A video
-    # without a cover has no preview here; playback uses the video preview
-    # contract instead of the full object.
-    preview_key = media.thumbnail_key or (media.storage_key if media.file_type == "image" else None)
+    preview_key = media.thumbnail_key
     if not preview_key:
         raise HTTPException(status_code=409, detail="PREVIEW_UNAVAILABLE")
-    url = get_preview_url(preview_key)
+    url = get_preview_url(preview_key, public=audience == "browser")
     if url is None:
         raise HTTPException(status_code=503, detail="PREVIEW_PROVIDER_UNAVAILABLE")
     expires_at = datetime.now(timezone.utc) + timedelta(seconds=3600)
@@ -573,7 +570,7 @@ async def preview_media(
         "url": url,
         "expires_at": expires_at,
         "content_disposition": "inline",
-        "mime_type": media.mime_type or "application/octet-stream",
+        "mime_type": "image/jpeg",
     })
 
 
