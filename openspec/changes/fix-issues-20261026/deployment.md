@@ -26,11 +26,13 @@ DAM worker镜像与命令保留。该批未修改其循环或消息合同；不�
 
 ## 构建、切换与回滚
 
+下列编号步骤保留准备阶段决策；实际执行结果见文末。最终Frontend已包含195060c确认恢复及412324c事实投影收口，镜像后缀为issues-20261026-final。
+
 1. 三个本地增量构建上下文已准备在temp/data/issues/2026-10-26/review/candidates，manifest标记运行代码版本c4078cb及精确文件清单，尚未上传。后端从各自当前API镜像继承，只覆盖该批修改/新增的应用文件；无pip安装、数据库迁移或新配置项。Frontend从当前线上镜像继承，保留Linux node_modules，覆盖本地已通过生产构建的.next运行产物与next.config.ts；排除cache，不复制Windows node_modules。候选容器必须验证跨平台构建产物可用，失败即停止切换。
 2. 记录旧容器与镜像、systemd单元和qian站点Nginx配置备份。配置/凭据备份保存在服务器仅所有者可读目录。普通文件按内容/对象比较，不生成hash。
 3. 用旧容器的配置创建API/Frontend候选，临时只监听127.0.0.1:18001/18112/18101。健康检查、应用模块导入、ffmpeg/Pillow实际生成缩图、Content OpenAPI对象对齐通过后才切正式服务。候选worker不与旧worker并行消费真实任务。
-4. 协调短切换窗口：先停止旧Frontend接收不兼容的旧审核命令，再停止相关systemd服务；旧容器保留为*-previous-20261026。按原命令/端口启动新DAM、Content、Frontend与Content worker，重建对应systemd单元并daemon-reload。验证/health、/login、worker readiness，失败立即恢复旧容器和原单元。
-5. 只改/etc/nginx/conf.d/qian.cooingcode.space.conf的/unified-platform对象上传location：300m→520m。保留其他路由30m和其他站点配置；nginx -t通过后reload。仓库edge模板对应预算已改。失败恢复该文件备份并reload。
+4. 协调短切换窗口：先停止旧Frontend接收不兼容的旧审核命令，再停止相关systemd服务；旧容器保留为*-previous-20261026。按原命令/端口启动新DAM、Content worker（等新heartbeat）、Content API、Frontend，重建对应systemd单元并daemon-reload。Content real-mode启动要求独立worker的fresh readiness，必须保持此顺序。验证/health、/login、worker readiness，失败立即恢复旧容器和原单元。
+5. 只改/etc/nginx/conf.d/reset-unified.conf的qian站点/unified-platform对象上传location：300m→520m。保留其他路由30m和其他站点配置；nginx -t通过后reload。仓库edge模板对应预算已改。失败恢复该文件备份并reload。实际文件名经nginx -T确认，替代原计划误记的qian.cooingcode.space.conf。
 6. 最后以真实Cookie会话执行下表。任何失败记录实际状态，不回退到模拟成功。回滚应用时同步回退两域审核合同与前端，避免新旧版本命令混用。
 
 ## 回填范围与回滚
@@ -62,3 +64,15 @@ Content: python -m app.scripts.repair_asset_thumbnails --workspace-id ef8919c1-a
 | 回归入口 | 登录、素材、脚本、审核、知识库、发布、AI助手逐页打开与截图；缺数据/缺角色明确记未验证 |
 
 只清理本阶段显式创建的测试资源；不自动合并或归档change。全部生产验收完成后，才生成带前后图的最终周报。
+
+## 实际执行结果
+
+- 四个正式服务均已切换、systemd active：Content API/worker使用localhost/reset-unified-content:issues-20261026；DAM API使用localhost/reset-unified-dam:issues-20261026；Frontend使用localhost/reset-unified-frontend:issues-20261026-final。Content健康数据库connected、DAM健康ok、站点/login 200。DAM worker及其他容器未替换。
+- 启动前发现Content恢复任务仍补算普通文件hash，删除被替代链路后重新跑Content全量623/8skip并重新打包。候选OpenAPI对象252路径与本地完全相等；ffmpeg/Pillow真实产图通过。
+- 首次四服务切换Content因worker freshness不满足而失败，立即恢复原四服务。纠正启动顺序为DAM→新worker且fresh heartbeat→Content API→Frontend后完成；未绕过readiness。
+- 原四个容器保留为*-previous-20261026，原inspect/systemd/Nginx及指针备份位于/var/lib/reset-unified/deployments/issues-20261026（受限权限）。Frontend验收追加修复的两个恢复点为*-previous-20261026-confirm和*-previous-20261026-final。完整合同回滚使用原四服务；仅最终前端修复可恢复final检查点。
+- Nginx实际文件/etc/nginx/conf.d/reset-unified.conf，qian对象上传location 520m已生效，其他路由30m不变。nginx -t通过；另一个站点boguaninfo.com的既有重复server_name warning未扩入本批。
+- 执行前dry-run ID集合仍为精确DAM3/Content35；apply全部更新，剩余0；38条派生预览存在、最长边480/512、原文件大小不变。回填之外只创建本批隔离验收资源，清理通过；保留原始资产、审计事实及派生文件保留合同。
+- 真实验收暴露大文件确认已ready但响应超15s。共享上传器仅对Axios无响应错误自动GET原任务；pending仍失败、明确403不掩盖。195060c完成既有函数RED/GREEN后候选部署；真实丢失200确认响应时一次create/store/confirm+一次GET自动完成。
+- 最终投影删除前端补造审核事实兼容分支；已有非空脚本ID但标题未返回时如实显示“未返回”。线上列表/详情正常，成片8列8格。既有测试fixture按真实review_task_id改写，保留断言；最终244通过/10基线失败、tsc和生产构建通过。
+- 浏览器逐项结果及材料：docs/playbook/browser-click-acceptance.md、temp/data/issues/reports/2026-10-26-weekly.md。未推送、合并或归档change。

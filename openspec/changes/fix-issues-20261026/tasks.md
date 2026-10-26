@@ -18,7 +18,7 @@
 - [x] 3.3 Prepare concrete deployment/backfill plan and request explicit deployment approval.
 
 ## 4. Approved deployment and real acceptance
-- [ ] 4.1 After approval, record prior images/containers and health-check candidates before switch.
-- [ ] 4.2 Apply scoped preview repair and verify database/object bytes and dimensions.
-- [ ] 4.3 Run EgoLite real page/click acceptance and maintain browser acceptance table.
-- [ ] 4.4 Write final report with before/after evidence under temp/data/issues/reports.
+- [x] 4.1 After approval, record prior images/containers and health-check candidates before switch.
+- [x] 4.2 Apply scoped preview repair and verify database/object bytes and dimensions.
+- [x] 4.3 Run EgoLite real page/click acceptance and maintain browser acceptance table.
+- [x] 4.4 Write final report with before/after evidence under temp/data/issues/reports.

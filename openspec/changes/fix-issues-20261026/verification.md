@@ -1,6 +1,6 @@
 # 实施切面证据
 
-环境在复核阶段已预检一次，后续不重复预检。生产取证与用户裁决位于temp/data/issues/2026-10-26/review。生产部署未批准。
+环境在复核阶段已预检一次，后续不重复预检。生产取证与用户裁决位于temp/data/issues/2026-10-26/review。下表为实施阶段记录；用户后续已批准部署，最终结果见文末。
 
 | 切面 | 复现/根因 | 行为与删除项 | 定向验证 | 回滚 |
 | --- | --- | --- | --- | --- |
@@ -29,9 +29,24 @@
 ## 部署授权后的补漏
 
 候选启动前沿生成资产生命周期继续复核，发现main._startup_recovery仍扫描file_hash缺失资产并整文件读取补算。该链会重新引入本批已移除的普通文件哈希，现删除整个旧补算段及其无用依赖，保留账号/任务/解析恢复。Content全量复跑623 passed、8 skipped，py_compile通过；不新增测试文件/函数。部署包重新生成后才启动候选。
-# 最终投影收口
+## 最终投影收口
 
 - 实测旧成片有 source_script_submission_id，但当前已通过脚本列表不返回该记录；旧界面错误显示“无”。最小修复保留关联 ID，只将未知标题显示为“未返回”，删除无脚本展示分支。无需扩大查询权限或补造标题。
 - 同类检查发现前端审核 DTO 对严格 Content 投影仍补造类型、状态、时间与对象 ID。删除此旧兼容链路，直接使用现有必填合同；不改变后端投影和权限。
 - 回滚：恢复前端镜像；验收：未知关联标题如实展示、真实审核列表/详情读取成功、既有定向测试及类型检查通过。
+
+## 已批准部署与终验
+
+- 四服务已切换：Content API/worker issues-20261026，DAM API issues-20261026，Frontend issues-20261026-final；systemd均active，Content健康数据库connected，DAM健康ok，公网/login 200，nginx -t通过。旧容器/单元保留；首次Content因独立worker心跳未刷新而启动失败，已自动回滚，再按DAM→worker新心跳→Content→Frontend顺序成功。
+- 限定回填DAM3/Content35全部更新；38条原图大小未变、派生预览存在、DAM最长边≤480/Content≤512，剩余0。未扩Workspace范围。小PNG预览可比原图字节大，不能宣称逐文件都更小。
+- EgoLite真实Cookie：脚本完整Markdown尾标、方案正文标题/强调/列表/表格；同task三轮审批v1→2、v3→4、v5→6，同轮回放不变、旧版本409；当前驳回理由和真实人员显示；成片8列表头/8格。
+- 真实400MiB/500MiB TIFF的DB/HEAD字节均精确一致，超500MiB零任务；真实PNG任务注入ExpiredToken后同任务续期并完成。样本是133/166页1024px TIFF，分别>99.6%有效编码数据；不代表单帧500MiB解码压力。API主进程VmHWM保持103824KiB，cgroup峰值670420992B包含页缓存/子进程，不能当Python堆峰值。
+- 大文件实测暴露确认响应超过15s而事实已ready：195060c在共享上传器仅针对Axios无响应网络错误自动回读原任务；ready完成、pending仍抛错、明确403不回读。复用既有2函数，RED后GREEN。最终线上一次create/store/confirm，加一次GET，真实确认响应丢失后自动完成，无手动重试。
+- 真实新生图job 7c71f1bc完成：原图1640577B/1254²，独立预览22446B/512²，file_hash为空；商品素材页实际读取thumbnail，浏览器原图下载200且1640577B。
+- 文件夹A运行时仅A显示进度，B禁用但普通文案；失败注入后返回原空间两按钮均释放，另一空间无打包进度。真实worker ZIP为340505B，浏览器fetch下载200，含2文件共340277B。SDK下载事件未捕获文件，后以同一真实任务URL经浏览器fetch取回，未伪造下载事件通过。
+- 助手仅新会话真实输出：3列表/3strong/中文引号，旧会话未改；登录、知识库、发布页只读回归截图完成，未对外发布。
+- 本轮自建4素材、1成片、1脚本、1图片任务/商品/生成资产、1助手会话均通过已有API清理；Content和脚本复读404，DAM列表无acceptance项。审批回执/删除记录/任务与派生缩图按审计合同保留，不宣称物理全清。
+- 最终Frontend244 passed/10个基线失败；tsc/生产构建通过。后端最后全量Content623/8skip、DAM99/2skip；严格OpenSpec、diff检查结果随最终文档提交记录。无新增测试文件/函数；审核fixture改为实际review_task_id，原断言保持。
+
+证据：temp/data/issues/2026-10-26/acceptance/*.json、review/{deployment-final.txt,preview-verification.json,generated-preview-readback.json,review-final-readback.json,frontend-final-full-tests.txt}。浏览器逐项表见docs/playbook/browser-click-acceptance.md；周报见temp/data/issues/reports/2026-10-26-weekly.md。
 
