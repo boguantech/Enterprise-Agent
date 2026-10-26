@@ -1,4 +1,5 @@
 import { damApi } from "@/lib/request/dam";
+import { isAxiosError } from "axios";
 
 export interface DamScript {
   id?: string;
@@ -668,5 +669,11 @@ export async function uploadDamFile(
     }
     session.stored = true;
   }
-  await damService.confirmUploadTask(session.workspaceId, session.policy.task_id);
+  try {
+    await damService.confirmUploadTask(session.workspaceId, session.policy.task_id);
+  } catch (error) {
+    if (!isAxiosError(error) || error.response || !["ECONNABORTED", "ETIMEDOUT", "ERR_NETWORK"].includes(error.code ?? "")) throw error;
+    const task = await damService.getUploadTask(session.workspaceId, session.policy.task_id);
+    if (task.status !== "ready") throw error;
+  }
 }
