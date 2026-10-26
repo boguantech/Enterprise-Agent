@@ -10,7 +10,7 @@
 - [x] 2.4 Enforce 500MiB file/520MiB request budgets and classify upload errors and credential recovery (09).
 - [x] 2.5 Reuse bounded-memory thumbnail generation and provide scoped dry-run/apply repair (05/08).
 - [x] 2.6 Reuse review Markdown and normalize only new assistant-output instructions (01/10).
-- [ ] 2.7 Scope single folder packing state to its target (11).
+- [x] 2.7 Scope single folder packing state to its target (11).
 
 ## 3. Local verification
 - [ ] 3.1 Run typecheck and relevant backend/frontend behavioral tests.

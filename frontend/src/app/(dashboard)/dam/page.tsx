@@ -146,7 +146,8 @@ export default function DamPage() {
   const workspaceId = useGeneralStore((state) => state.currentWorkspace?.id || "");
 
   // 下载状态：文件夹归档为异步任务（创建 + 轮询），批量下载为串行逐文件。
-  const [folderDownloadBusy, setFolderDownloadBusy] = useState(false);
+  const [folderDownloadTarget, setFolderDownloadTarget] = useState<{ workspaceId: string; folderName: string } | null>(null);
+  const folderDownloadLock = useRef(false);
   const [batchDownloadBusy, setBatchDownloadBusy] = useState(false);
   const [selectedFileIds, setSelectedFileIds] = useState<Set<string>>(new Set());
   const [imagePreviewUrls, setImagePreviewUrls] = useState<Record<string, string>>({});
@@ -520,19 +521,21 @@ export default function DamPage() {
       triggerToast("请先选择 Workspace。");
       return;
     }
-    if (folderDownloadBusy) return;
-    setFolderDownloadBusy(true);
+    if (folderDownloadLock.current) return;
+    folderDownloadLock.current = true;
+    setFolderDownloadTarget({ workspaceId, folderName });
     triggerToast(`已创建「${folderName}」的打包任务，正在等待打包完成...`);
     try {
       const url = await downloadDamFolder(workspaceId, folderName, (status) => {
-        if (status === "running") triggerToast(`正在打包「${folderName}」...`);
+        if (status === "running" && useGeneralStore.getState().currentWorkspace?.id === workspaceId) triggerToast(`正在打包「${folderName}」...`);
       });
       openDamDownload(url);
-      triggerToast(`「${folderName}」打包完成，已开始下载。`);
+      if (useGeneralStore.getState().currentWorkspace?.id === workspaceId) triggerToast(`「${folderName}」打包完成，已开始下载。`);
     } catch (error) {
-      triggerToast(getApiErrorMessage(error, DAM_FOLDER_DOWNLOAD_FAILED_MESSAGE));
+      if (useGeneralStore.getState().currentWorkspace?.id === workspaceId) triggerToast(getApiErrorMessage(error, DAM_FOLDER_DOWNLOAD_FAILED_MESSAGE));
     } finally {
-      setFolderDownloadBusy(false);
+      setFolderDownloadTarget(null);
+      folderDownloadLock.current = false;
     }
   };
 
@@ -867,7 +870,7 @@ export default function DamPage() {
               </div>
               <button
                 type="button"
-                disabled={folderDownloadBusy}
+                disabled={folderDownloadTarget !== null}
                 onClick={(event) => {
                   event.stopPropagation();
                   void handleFolderDownload(fold.id);
@@ -875,8 +878,8 @@ export default function DamPage() {
                 className="shrink-0 flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
                 title={`打包下载文件夹 ${fold.name}`}
               >
-                {folderDownloadBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
-                <span>{folderDownloadBusy ? "打包中..." : "下载整个文件夹"}</span>
+                {folderDownloadTarget?.workspaceId === workspaceId && folderDownloadTarget.folderName === fold.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                <span>{folderDownloadTarget?.workspaceId === workspaceId && folderDownloadTarget.folderName === fold.id ? "打包中..." : "下载整个文件夹"}</span>
               </button>
             </div>
           ))}
