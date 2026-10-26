@@ -18,8 +18,10 @@
 
 - Content：623 passed、8 skipped；DAM：99 passed、2 skipped。真实PostgreSQL集成跳过项不计为通过。
 - 前端：244 passed、10 failed。独立导出bbfba49运行得到238 passed、17 failed；当前10个失败名称均属于基线既有失败，代码文件未被本批修改。未为全绿删除这些失败或改产品文案。
-- 删除2个失效静态测试：一个要求上传链内联在页面（实际行为已由既有storage harness覆盖）；一个强制显示已被用户裁决删除的技术元数据。成片路由用例以实际video/preview分支取代旧虚构摘要文案断言，保留全部类型/分支断言。没有新增测试文件/函数。
+- 删除2个失效静态测试：一个要求上传链内联在页面（实际行为已由既有storage harness覆盖）；一个强制显示已被用户裁决删除的技术元数据。成片路由用例以实际video/preview分支取代旧虚构摘要文案断言，保留全部类型/分支断言。本轮全量复核没有再新增测试文件/函数。
 - 补充发现并先复现：reported.tiff被分类为other，导致上传后不进入缩图；加回TIFF文件类型并扩展既有限额用例。成片上传Session改为React state驱动禁用状态，ref只保留同步锁；删除新引入的渲染时ref读取。
 - OpenAPI由当前本地FastAPI完整导出：248→252 paths，22个JSON Pointer变化；其中既有optimize-prompt/preview/video patch等漂移随实况同步，不新增对应业务实现。对象对齐与真实候选容器比较仍待部署批准。
 - tsc、指定生产转发地址的Next构建、严格OpenSpec、diff检查通过。修改文件lint剩余3个与基线相同的set-state-in-effect错误，无新增lint错误，删除2个无用import。
 - 全量文本日志、基线独立归档和dry-run清单位于temp/data/issues/2026-10-26/review。部署与回滚细节见deployment.md；生产尚未修改。
+- 相对bbfba49的净变更已逐文件审阅：运行代码33个文件+590/-271（包含两个显式范围回填CLI与一次0行组件移动）；测试9个文件+204/-83。测试净增包含复现失败后已提交的3个审核事务用例，其余复用现有函数；不存在覆盖率目标。
+- 三个增量上下文已打包在review/candidates，manifest记录运行代码版本c4078cb和精确文件清单，继承线上Linux依赖；routes-manifest所有五条代理均指向127.0.0.1:8001。候选尚未上传、构建或启动。

@@ -26,7 +26,7 @@ DAM worker镜像与命令保留。该批未修改其循环或消息合同；不�
 
 ## 构建、切换与回滚
 
-1. 在本地准备三个增量构建上下文。后端从各自当前API镜像继承，只覆盖该批修改/新增的应用文件；无pip安装、数据库迁移或新配置项。Frontend从当前线上镜像继承，保留Linux node_modules，覆盖本地已通过生产构建的.next运行产物与next.config.ts；排除cache，不复制Windows node_modules。候选容器必须验证跨平台构建产物可用，失败即停止切换。
+1. 三个本地增量构建上下文已准备在temp/data/issues/2026-10-26/review/candidates，manifest标记运行代码版本c4078cb及精确文件清单，尚未上传。后端从各自当前API镜像继承，只覆盖该批修改/新增的应用文件；无pip安装、数据库迁移或新配置项。Frontend从当前线上镜像继承，保留Linux node_modules，覆盖本地已通过生产构建的.next运行产物与next.config.ts；排除cache，不复制Windows node_modules。候选容器必须验证跨平台构建产物可用，失败即停止切换。
 2. 记录旧容器与镜像、systemd单元和qian站点Nginx配置备份。配置/凭据备份保存在服务器仅所有者可读目录。普通文件按内容/对象比较，不生成hash。
 3. 用旧容器的配置创建API/Frontend候选，临时只监听127.0.0.1:18001/18112/18101。健康检查、应用模块导入、ffmpeg/Pillow实际生成缩图、Content OpenAPI对象对齐通过后才切正式服务。候选worker不与旧worker并行消费真实任务。
 4. 协调短切换窗口：先停止旧Frontend接收不兼容的旧审核命令，再停止相关systemd服务；旧容器保留为*-previous-20261026。按原命令/端口启动新DAM、Content、Frontend与Content worker，重建对应systemd单元并daemon-reload。验证/health、/login、worker readiness，失败立即恢复旧容器和原单元。
