@@ -356,6 +356,7 @@ export default function ShootingScriptsPage() {
                         const file = event.target.files?.[0];
                         event.target.value = "";
                         if (!file) return;
+                        if (newScript.content.trim() && !window.confirm("当前脚本正文已有内容，确认用文件提取结果替换吗？")) return;
                         setExtracting(true);
                         void offersApi.extractText({ file }).then((result) => {
                           setNewScript((current) => ({ ...current, content: result.text }));
