@@ -162,3 +162,26 @@ test("DAM audit download resolves through the signed proxy instead of a dead toa
   assert.match(auditsPage, /import \{ openDamDownload, resolveDamDownloadUrl \} from "@\/lib\/dam-download"/);
   assert.match(auditsPage, /resolveDamDownloadUrl\(workspaceId, item\.target_type, item\.target_id\)/);
 });
+
+test("20261027 script extraction asks before replacing existing content", () => {
+  assert.match(scriptsPage, /当前脚本正文已有内容，确认用文件提取结果替换吗/);
+  assert.match(scriptsPage, /window\.confirm/);
+});
+
+test("20261027 document cards expose an honest download-only preview state", () => {
+  assert.match(damPage, /文档暂不支持在线预览，请下载查看/);
+  assert.match(damPage, /file\.type === "document"/);
+});
+
+test("20261027 DAM projection preserves relative paths for nested navigation", () => {
+  assert.match(damApi, /relative_path: string/);
+  assert.match(damPage, /media\.relative_path/);
+  assert.match(damPage, /relativeDirectory/);
+});
+
+test("20261027 DAM preview loads lazily and separates original representation", () => {
+  assert.doesNotMatch(damPage, /Promise\.all\(nextFiles\.filter\(\(file\) => file\.type === "image"/);
+  assert.match(damPage, /requestMediaPreview/);
+  assert.match(damPage, /getMediaPreviewUrl\(workspaceId, file\.id, "original"\)/);
+  assert.match(damApi, /representation: "thumbnail" \| "original"/);
+});

@@ -16208,6 +16208,17 @@
               "format": "uuid",
               "title": "Media Id"
             }
+          },
+          {
+            "name": "representation",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(thumbnail|original)$",
+              "default": "thumbnail",
+              "title": "Representation"
+            }
           }
         ],
         "responses": {
@@ -22404,6 +22415,12 @@
             "type": "string",
             "maxLength": 255,
             "title": "Folder Name",
+            "default": ""
+          },
+          "relative_path": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Relative Path",
             "default": ""
           },
           "file_type": {

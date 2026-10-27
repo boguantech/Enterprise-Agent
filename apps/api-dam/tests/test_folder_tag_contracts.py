@@ -7,7 +7,7 @@ import pytest
 from fastapi import HTTPException
 
 from config import settings
-from routers.folders import _user_can_access_task, get_folder_download_link, list_folders
+from routers.folders import _folder_prefixes, _user_can_access_task, get_folder_download_link, list_folders
 from routers.media import batch_download_link
 from routers.tag_dimensions import _serialize
 from schemas.media import MediaBatchDownloadRequest
@@ -39,7 +39,7 @@ async def test_folder_list_aggregates_workspace_rows_and_paginates():
 
     class Result:
         def all(self):
-            return [("z-folder", 20), ("a-folder", 5), ("z-folder", 10)]
+            return [("z-folder", "file.jpg", 20), ("a-folder", "file.jpg", 5), ("z-folder", "file-2.jpg", 10)]
 
     class DB:
         async def execute(self, _statement):
@@ -48,6 +48,10 @@ async def test_folder_list_aggregates_workspace_rows_and_paginates():
     response = await list_folders(workspace_id, DB(), prefix="", page=2, page_size=1)
     assert response["total"] == 2
     assert response["data"] == [{"name": "z-folder", "total_files": 2, "total_size": 30}]
+
+
+def test_folder_prefixes_project_nested_relative_paths():
+    assert _folder_prefixes("root", "nested/deeper/file.jpg") == ["root", "root/nested", "root/nested/deeper"]
 
 
 @pytest.mark.asyncio

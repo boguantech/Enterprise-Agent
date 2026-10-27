@@ -106,6 +106,8 @@ function aiTagStatusLabel(status: string): string {
  * 避免"列表一份、详情另一份"导致两个面互相矛盾。
  */
 function mapMediaFile(media: DamMedia): MediaFile {
+  const relativePath = (media.relative_path || "").replaceAll("\\", "/");
+  const relativeDirectory = relativePath.includes("/") ? relativePath.slice(0, relativePath.lastIndexOf("/")) : "";
   return {
     id: media.id,
     name: media.original_filename || media.title,
@@ -118,7 +120,7 @@ function mapMediaFile(media: DamMedia): MediaFile {
       dimension_id: tag.dimension_id,
       source: tag.source,
     })),
-    parentFolderId: media.folder_name || undefined,
+    parentFolderId: [media.folder_name, relativeDirectory].filter(Boolean).join("/") || undefined,
     scriptIds: media.script_submission_ids,
     availability: media.availability,
     resourceVersion: media.resource_version,
@@ -151,6 +153,7 @@ export default function DamPage() {
   const [batchDownloadBusy, setBatchDownloadBusy] = useState(false);
   const [selectedFileIds, setSelectedFileIds] = useState<Set<string>>(new Set());
   const [imagePreviewUrls, setImagePreviewUrls] = useState<Record<string, string>>({});
+  const previewRequests = useRef(new Set<string>());
   const [zoomImage, setZoomImage] = useState<{ name: string; url: string } | null>(null);
 
   const [loading, setLoading] = useState(true);
@@ -164,6 +167,7 @@ export default function DamPage() {
       setLoadedWorkspace("");
       setFiles(emptyFiles);
       setFolders([]);
+      setImagePreviewUrls({});
       return;
     }
     const sequence = ++loadSequence.current;
@@ -176,15 +180,6 @@ export default function DamPage() {
     if (sequence !== loadSequence.current) return;
     setFiles(nextFiles);
     setLoadedWorkspace(workspaceId);
-    const previews = await Promise.all(nextFiles.filter((file) => file.type === "image" || file.type === "video").map(async (file) => {
-      try {
-        return [file.id, await damService.getMediaPreviewUrl(workspaceId, file.id)] as const;
-      } catch {
-        return null;
-      }
-    }));
-    if (sequence !== loadSequence.current) return;
-    setImagePreviewUrls(Object.fromEntries(previews.filter((item) => item !== null)));
     setFolders(folderResponse.data.map((folder) => ({
       id: folder.name,
       name: folder.name.split("/").at(-1) || folder.name,
@@ -497,15 +492,23 @@ export default function DamPage() {
     }
   };
 
-  const handleZoomImage = async (file: Pick<MediaFile, "id" | "name">) => {
-    const cached = imagePreviewUrls[file.id];
-    if (cached) {
-      setZoomImage({ name: file.name, url: cached });
-      return;
-    }
+  const requestMediaPreview = useCallback(async (file: Pick<MediaFile, "id" | "type" | "availability">) => {
+    if (!workspaceId || (file.type !== "image" && file.type !== "video") || file.availability !== "available") return;
+    if (imagePreviewUrls[file.id] || previewRequests.current.has(file.id)) return;
+    previewRequests.current.add(file.id);
     try {
-      const url = await damService.getMediaPreviewUrl(workspaceId, file.id);
+      const url = await damService.getMediaPreviewUrl(workspaceId, file.id, "thumbnail");
       setImagePreviewUrls((current) => ({ ...current, [file.id]: url }));
+    } catch {
+      // The card keeps its honest placeholder; opening the item can retry later.
+    } finally {
+      previewRequests.current.delete(file.id);
+    }
+  }, [imagePreviewUrls, workspaceId]);
+
+  const handleZoomImage = async (file: Pick<MediaFile, "id" | "name">) => {
+    try {
+      const url = await damService.getMediaPreviewUrl(workspaceId, file.id, "original");
       setZoomImage({ name: file.name, url });
     } catch (error) {
       triggerToast(getApiErrorMessage(error, "该图片的预览地址暂不可用，请稍后重试。"));
@@ -898,6 +901,8 @@ export default function DamPage() {
                     onToggleSelected={() => toggleFileSelected(file.id)}
                     onOpenDetail={() => openMediaDetail(file)}
                     onPreviewVideo={() => void openVideoPreview(file)}
+                    onDocumentPreview={() => triggerToast("文档暂不支持在线预览，请下载查看。")}
+                    onRequestPreview={() => void requestMediaPreview(file)}
                     onZoomImage={() => void handleZoomImage(file)}
                     onDownload={() => handleDownload(file)}
                     onDelete={() => void handleDeleteMedia(file)}
@@ -930,6 +935,8 @@ export default function DamPage() {
                 onToggleSelected={() => toggleFileSelected(file.id)}
                 onOpenDetail={() => openMediaDetail(file)}
                 onPreviewVideo={() => void openVideoPreview(file)}
+                onDocumentPreview={() => triggerToast("文档暂不支持在线预览，请下载查看。")}
+                onRequestPreview={() => void requestMediaPreview(file)}
                 onZoomImage={() => void handleZoomImage(file)}
                 onDownload={() => handleDownload(file)}
                 onDelete={() => void handleDeleteMedia(file)}
@@ -1420,6 +1427,8 @@ function FileCard({
   onToggleSelected,
   onOpenDetail,
   onPreviewVideo,
+  onDocumentPreview,
+  onRequestPreview,
   onZoomImage,
   onDownload,
   onDelete,
@@ -1430,10 +1439,16 @@ function FileCard({
   onToggleSelected: () => void;
   onOpenDetail: () => void;
   onPreviewVideo: () => void;
+  onDocumentPreview: () => void;
+  onRequestPreview: () => void;
   onZoomImage: () => void;
   onDownload: () => void;
   onDelete: () => void;
 }) {
+  useEffect(() => {
+    if (!previewUrl && (file.type === "image" || file.type === "video")) onRequestPreview();
+  }, [file.id, file.type, onRequestPreview, previewUrl]);
+
   return (
     <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm flex flex-col group select-none">
       {/* File Thumbnail */}
@@ -1524,6 +1539,15 @@ function FileCard({
                   ? "在线预览视频"
                   : MEDIA_PREVIEW_AVAILABILITY_REASON[file.availability]
               }
+            >
+              <Eye className="w-4 h-4" />
+            </button>
+          )}
+          {file.type === "document" && (
+            <button
+              onClick={onDocumentPreview}
+              className="p-1.5 hover:bg-slate-100 rounded text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+              title="文档暂不支持在线预览，请下载查看"
             >
               <Eye className="w-4 h-4" />
             </button>

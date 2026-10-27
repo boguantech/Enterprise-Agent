@@ -28,6 +28,7 @@ export interface DamMedia {
   title: string;
   original_filename: string;
   folder_name: string;
+  relative_path: string;
   file_type: string;
   file_size: number;
   mime_type: string;
@@ -465,8 +466,8 @@ export const damService = {
     return response.data.data.script_submission_ids;
   },
 
-  async getMediaPreviewUrl(workspaceId: string, mediaId: string): Promise<string> {
-    const response = await damApi.get(`/api/v1/dam-proxy/media/${mediaId}/preview`, { params: { workspace_id: workspaceId } });
+  async getMediaPreviewUrl(workspaceId: string, mediaId: string, representation: "thumbnail" | "original" = "thumbnail"): Promise<string> {
+    const response = await damApi.get(`/api/v1/dam-proxy/media/${mediaId}/preview`, { params: { workspace_id: workspaceId, representation } });
     return response.data.data.url;
   },
 

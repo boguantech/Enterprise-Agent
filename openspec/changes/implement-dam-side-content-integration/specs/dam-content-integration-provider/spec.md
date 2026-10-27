@@ -88,7 +88,7 @@ For a DAM-local Script, `approved`, `rejected` and `archived` SHALL be written o
 - **THEN** the Script and current ReviewTask return to `pending_review`, and the editor cannot directly set an approval terminal status
 
 ### Requirement: DAM media remains the binary and source-metadata authority
-DAM SHALL reuse `MediaFile`, `MediaTag`, existing media routes and one provider-neutral object-storage adapter for D-03 through D-05, SHALL expose stable version/availability/tag projections, and SHALL return only short-lived access URLs without exposing durable storage keys. Local verification SHALL use a real MinIO S3-compatible service; production SHALL select the provider by configuration without changing domain or router code. Provider-specific callbacks, signing extensions and media-processing features SHALL remain inside the adapter and SHALL NOT become domain fields or fake success paths.
+DAM SHALL reuse `MediaFile`, `MediaTag`, existing media routes and one provider-neutral object-storage adapter for D-03 through D-05, SHALL expose stable version/availability/tag projections including `folder_name` and `relative_path`, and SHALL return only short-lived access URLs without exposing durable storage keys. D-05 SHALL distinguish a derived thumbnail representation from an explicitly requested original representation. Local verification SHALL use a real MinIO S3-compatible service; production SHALL select the provider by configuration without changing domain or router code. Provider-specific callbacks, signing extensions and media-processing features SHALL remain inside the adapter and SHALL NOT become domain fields or fake success paths.
 
 #### Scenario: Content reads available media
 - **WHEN** an authorized Content service lists, reads or resolves a same-Workspace available MediaFile
@@ -97,6 +97,10 @@ DAM SHALL reuse `MediaFile`, `MediaTag`, existing media routes and one provider-
 #### Scenario: Media source changes
 - **WHEN** MediaFile availability, deletion or source tags change
 - **THEN** DAM writes a C-02 lifecycle event to the transport outbox and supports reconciliation by `updated_after` plus stable pagination
+
+#### Scenario: Nested media paths remain navigable
+- **WHEN** a media file has a folder root and a nested `relative_path`
+- **THEN** D-03 exposes both values, folder summaries project every real prefix, and D-05 thumbnail/original selection remains explicit
 
 ### Requirement: DAM stores one explicit source relation
 DAM SHALL represent MediaFile and FinishedVideo script associations through one explicit Workspace-scoped relation model with `source_domain=dam|content`, source ID and observed snapshot/version. DAM-local Script sources SHALL reuse local DAM validation; Content sources SHALL be validated through C-03/C-04 before persistence.

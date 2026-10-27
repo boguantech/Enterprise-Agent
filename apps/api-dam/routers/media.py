@@ -131,6 +131,7 @@ def _contract_media_response(media: MediaFile, script_ids: list[uuid.UUID]) -> d
         "title": media.title,
         "original_filename": media.original_filename or media.title,
         "folder_name": media.folder_name,
+        "relative_path": media.relative_path,
         "file_type": file_type,
         "mime_type": media.mime_type or "application/octet-stream",
         "file_size": int(media.file_size or 0),
@@ -542,8 +543,9 @@ async def preview_media(
     media_id: uuid.UUID,
     db: Annotated[AsyncSession, Depends(get_db)],
     audience: str = Query("browser", pattern="^(browser|service)$"),
+    representation: str = Query("thumbnail", pattern="^(thumbnail|original)$"),
 ):
-    """图片素材的短时内联预览。视频没有现成封面，不在这里签发整段视频。"""
+    """短时内联预览；列表取派生缩略图，打开查看时可取原图。"""
     result = await db.execute(
         select(MediaFile).where(
             MediaFile.id == media_id,
@@ -557,7 +559,7 @@ async def preview_media(
         raise HTTPException(status_code=409, detail="SOURCE_UNAVAILABLE")
     if media.file_type not in {"image", "video"}:
         raise HTTPException(status_code=409, detail="PREVIEW_UNAVAILABLE")
-    preview_key = media.thumbnail_key
+    preview_key = media.thumbnail_key if representation == "thumbnail" else media.storage_key
     if not preview_key:
         raise HTTPException(status_code=409, detail="PREVIEW_UNAVAILABLE")
     url = get_preview_url(preview_key, public=audience == "browser")
@@ -570,7 +572,7 @@ async def preview_media(
         "url": url,
         "expires_at": expires_at,
         "content_disposition": "inline",
-        "mime_type": "image/jpeg",
+        "mime_type": "image/jpeg" if representation == "thumbnail" else (media.mime_type or "application/octet-stream"),
     })
 
 

@@ -311,6 +311,7 @@ class DamMediaProjection(DamContractModel):
     title: str = Field(min_length=1, max_length=512)
     original_filename: str = Field(min_length=1, max_length=512)
     folder_name: str = Field(default="", max_length=255)
+    relative_path: str = Field(default="", max_length=500)
     file_type: Literal["image", "video", "document"]
     mime_type: str = Field(min_length=1, max_length=128)
     file_size: int = Field(ge=0)

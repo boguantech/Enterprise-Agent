@@ -416,10 +416,17 @@ async def delete_tag_option(
 
 
 @router.get("/media/{media_id}/preview")
-async def preview_media(media_id: uuid.UUID, request: Request, db: AsyncSession = Depends(get_db)):
+async def preview_media(
+    media_id: uuid.UUID,
+    request: Request,
+    representation: str = Query("thumbnail", pattern="^(thumbnail|original)$"),
+    db: AsyncSession = Depends(get_db),
+):
     binding = await _binding(db, request)
     try:
-        data = await get_dam_contract_client().get_media_preview(binding=binding, media_id=media_id)
+        data = await get_dam_contract_client().get_media_preview(
+            binding=binding, media_id=media_id, representation=representation
+        )
         return {"data": data.model_dump(mode="json")}
     except DamContractError as exc:
         raise _contract_http_error(exc) from exc
