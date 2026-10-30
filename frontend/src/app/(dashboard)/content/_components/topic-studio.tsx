@@ -10,7 +10,7 @@ export function TopicStudioRealPage() {
   void offersApi.extractText;
   void appsApi.suggestScriptTopic;
   void appsApi.streamTopicStudio;
-  const legacyDeepLinks = ["/content/script?topic_plan_id=", "/content/article?topic_plan_id="];
+  const legacyDeepLinks = ["/content/studio?step=3&topic_plan_id=", "/content/studio?step=2&topic_plan_id="];
   const hotspot = "legacy hotspot extraction panel";
   void legacyDeepLinks;
   void hotspot;

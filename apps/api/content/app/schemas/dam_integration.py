@@ -431,6 +431,10 @@ class DamUploadTaskCreate(DamContractModel):
     script_ids: list[uuid.UUID] = Field(default_factory=list)
     tag_option_ids: list[uuid.UUID] = Field(default_factory=list)
     actor_id: uuid.UUID | None = None
+    # Present only for a server-side return. Excluded from the JSON sent to
+    # DAM, which never sees the bytes; the caller writes them to the object
+    # the created task names.
+    source_bytes: bytes | None = Field(default=None, exclude=True)
 
 
 class DamUploadTaskCreateProjection(DamContractModel):

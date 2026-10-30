@@ -68,7 +68,10 @@ def test_provider_task_reference_stays_server_side_and_dto_is_redacted() -> None
 
 def test_all_image_flows_reuse_generated_asset_persistence() -> None:
     source = inspect.getsource(image_service)
-    assert source.count("await _persist_generated_asset(") == 4
+    # Every completion goes through the one registration, which both stores
+    # the Asset and opens the Creation the review center reads.
+    assert source.count("await _register_generated_image(") == 4
+    assert source.count("await _persist_generated_asset(") == 1
     assert "generated_asset_id" in source
 
 

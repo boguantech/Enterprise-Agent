@@ -14,6 +14,8 @@ import {
   RefreshCw,
   Send,
   Settings,
+  Library,
+  BookOpen,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -770,6 +772,20 @@ export default function ContentPublishPage() {
       await mutateJobs();
     } catch (err) {
       setError(getApiErrorMessage(err, "发布任务提交失败"));
+    } finally {
+      setWorking(null);
+    }
+  };
+
+  const returnContent = async (target: "asset_library" | "knowledge") => {
+    if (!selectedJob || !workspaceId) return;
+    setWorking(`return:${target}`);
+    setError(null);
+    try {
+      await publishApi.returnContent(selectedJob.id, target);
+      setMessage(target === "knowledge" ? "已写入知识库，并同步到素材中台" : "已发送到素材中台");
+    } catch (err) {
+      setError(getApiErrorMessage(err, "回投失败"));
     } finally {
       setWorking(null);
     }
@@ -1577,6 +1593,24 @@ export default function ContentPublishPage() {
               </div>
 
               <div className="mt-5 flex flex-col gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  onClick={() => void returnContent("asset_library")}
+                  disabled={working !== null}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+                >
+                  {working === "return:asset_library" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Library className="h-4 w-4" />}
+                  送素材中台
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void returnContent("knowledge")}
+                  disabled={working !== null}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+                >
+                  {working === "return:knowledge" ? <Loader2 className="h-4 w-4 animate-spin" /> : <BookOpen className="h-4 w-4" />}
+                  送知识库
+                </button>
                 <button
                   type="button"
                   onClick={() => setSelectedJob(null)}

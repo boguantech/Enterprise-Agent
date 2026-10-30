@@ -25,7 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from config import settings, MAX_UPLOAD_BYTES
-from integrations.oss_client import get_oss_presign_post, head_object, open_file_stream, put_object_bytes
+from integrations.oss_client import get_oss_presign_post, head_object, open_file_stream
 from integrations.content_gateway import ContentGatewayError, content_gateway
 from models.media_file import MediaFile
 from models.finished_video import FinishedVideo

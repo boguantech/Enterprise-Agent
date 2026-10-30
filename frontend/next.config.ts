@@ -35,6 +35,13 @@ const nextConfig: NextConfig = {
     // ExperimentalConfig, not on the top-level NextConfig.)
     proxyTimeout: 300_000,
   },
+  async redirects() {
+    return [
+      { source: "/content/topic", destination: "/content/studio?step=0", permanent: false },
+      { source: "/content/article", destination: "/content/studio?step=1", permanent: false },
+      { source: "/content/script", destination: "/content/studio?step=2", permanent: false },
+    ];
+  },
   async rewrites() {
     const contentApi = (
       process.env.CONTENT_API_INTERNAL_URL ||

@@ -1,13 +1,17 @@
 import uuid
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import noload
 
 from app.adapters.dam_contract import (
+    DamContractError,
     DamHmacSigner,
     DamInboundReceiptService,
+    get_dam_contract_client,
     require_real_mode_configuration,
 )
 from app.api.deps import PaginationDep
@@ -20,10 +24,12 @@ from app.application.safe_projection import (
     safe_business_error,
 )
 from app.application.channel_secrets import channel_endpoint_configured
+from app.application.knowledge_service import KnowledgeService
 from app.application.publishing_service import PublishingService
 from app.application.dam_identity_service import dam_binding_resolver
 from app.config import settings
 from app.database import get_db
+from app.domain.enums import KnowledgeSourceType, KnowledgeType, ScopeType
 from app.exceptions import AppError
 from app.schemas.common import PaginatedResponse
 from app.schemas.publish import (
@@ -50,16 +56,19 @@ from app.schemas.publish import (
     _public_remote_refs as _public_remote_refs,
 )
 from app.models.asset import Asset
+from app.models.creation import Creation
 from app.models.publishing_job import PublishingJob
 from app.models.workspace import Workspace
 from app.security_roles import is_super_admin
 from app.schemas.dam_integration import (
     DamFinishedVideoProjection,
     DamListResponse,
-    DamSingleResponse,
     DamResponseMeta,
     DamScriptSubmissionProjection,
+    DamSingleResponse,
+    DamUploadTaskCreate,
 )
+from app.schemas.knowledge import KnowledgeItemCreate
 
 
 def _is_script_content_type(value: object) -> bool:
@@ -163,6 +172,130 @@ async def _ensure_job_access(
     if not user.workspace_id or job.workspace_id != user.workspace_id:
         raise HTTPException(status_code=403, detail="Resource not accessible for this account")
     return job
+
+
+def _read_stored_file(storage_uri: str) -> bytes:
+    from app.adapters.storage import LocalStorageAdapter
+
+    path = Path(LocalStorageAdapter().get_absolute_path(storage_uri))
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        raise HTTPException(status_code=409, detail="FINISHED_CONTENT_FILE_MISSING")
+
+
+def _content_bytes(creation: Creation, asset: Asset | None) -> tuple[bytes, str, str]:
+    """Bytes, filename and mime type for a finished creation.
+
+    An image creation points at the Asset written when its job completed, so
+    the projection carries the image itself. Everything else goes as text.
+    """
+    if creation.content_type == "image":
+        if asset is None or not asset.storage_uri:
+            raise HTTPException(status_code=409, detail="FINISHED_CONTENT_FILE_MISSING")
+        return _read_stored_file(asset.storage_uri), asset.file_name or f"{creation.id}.png", asset.mime_type or "image/png"
+    return (creation.content or "").encode("utf-8"), f"{creation.title or creation.id}.txt", "text/plain; charset=utf-8"
+
+
+async def _project_to_asset_library(
+    db: AsyncSession,
+    request: Request,
+    *,
+    workspace_id: uuid.UUID,
+    creation: Creation,
+    actor_id: uuid.UUID,
+) -> uuid.UUID:
+    """Land finished content in DAM through the existing upload task.
+
+    The bytes come from the server-side resource, but the task is still
+    confirmed by ``confirm_upload_task``, so capacity, idempotency and the
+    single landing path stay exactly as they are for a browser upload.
+    """
+    asset = None
+    if creation.content_type == "image":
+        asset_id = (creation.structured_content or {}).get("asset_id")
+        if asset_id:
+            asset = await db.get(Asset, uuid.UUID(str(asset_id)))
+    payload, filename, mime = _content_bytes(creation, asset)
+
+    binding = await dam_binding_resolver.resolve(
+        db, local_user_id=actor_id, local_workspace_id=workspace_id)
+    client = get_dam_contract_client()
+    key = f"return:{creation.id}:{uuid.uuid4()}"
+    try:
+        created = await client.create_upload_task(
+            binding=binding,
+            request=DamUploadTaskCreate(
+                filename=filename[:255],
+                file_size=len(payload),
+                content_type=mime[:100],
+                resource_type="media",
+                title=(creation.title or "")[:255],
+                source_bytes=payload,
+            ),
+            idempotency_key=key,
+        )
+        confirmed = await client.confirm_upload_task(
+            binding=binding, task_id=created.task_id, idempotency_key=f"{key}:confirm")
+    except DamContractError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    if confirmed.resource_id is None:
+        raise HTTPException(status_code=502, detail="ASSET_LIBRARY_PROJECTION_EMPTY")
+    return confirmed.resource_id
+
+
+class ContentReturnRequest(BaseModel):
+    publishing_job_id: uuid.UUID
+
+
+@router.post("/jobs/{job_id}/return")
+async def return_finished_content(
+    job_id: uuid.UUID,
+    body: ContentReturnRequest,
+    request: Request,
+    target: str = Query(..., pattern="^(asset_library|knowledge)$"),
+    db: AsyncSession = Depends(get_db),
+):
+    """Send finished content back out of the publishing center.
+
+    ``asset_library`` projects once into DAM and writes no knowledge item.
+    ``knowledge`` writes one knowledge item and projects the same copy into
+    DAM inside the transaction; either failure leaves neither behind.
+    """
+    if body.publishing_job_id != job_id:
+        raise HTTPException(status_code=400, detail="JOB_ID_MISMATCH")
+    job = await _ensure_job_access(PublishingService(db), db, request, job_id)
+    if job.approval_status != "confirmed":
+        raise HTTPException(status_code=409, detail="CONTENT_NOT_FINISHED")
+    creation = await db.get(Creation, job.creation_id)
+    if creation is None:
+        raise HTTPException(status_code=404, detail="Creation not found")
+    actor = await get_request_user(db, request)
+
+    knowledge_item_id = None
+    if target == "knowledge":
+        # Written before the projection and committed only after it, so a
+        # projection failure rolls the knowledge item back with it.
+        item = await KnowledgeService(db).create(KnowledgeItemCreate(
+            scope_type=ScopeType.OFFER if creation.offer_id else ScopeType.MERCHANT,
+            scope_id=creation.offer_id or creation.workspace_id,
+            knowledge_type=KnowledgeType.GENERAL,
+            title=(creation.title or "发布内容")[:512],
+            content_raw=creation.content,
+            source_type=KnowledgeSourceType.IMPORTED,
+            source_ref=f"publishing_job:{job.id}",
+        ))
+        knowledge_item_id = str(item.id)
+
+    try:
+        resource_id = await _project_to_asset_library(
+            db, request, workspace_id=job.workspace_id, creation=creation, actor_id=actor.id)
+    except HTTPException:
+        await db.rollback()
+        raise
+
+    await db.commit()
+    return {"asset_library_resource_id": str(resource_id), "knowledge_item_id": knowledge_item_id}
 
 
 @router.get("/feishu-config", response_model=WorkspaceFeishuConfigResponse)

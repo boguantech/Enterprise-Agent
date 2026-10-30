@@ -497,4 +497,13 @@ export const publishApi = {
   getExecutorJob: (taskRunId: string) =>
     contentApi.get<PublishingExecutorJob>(`/api/v1/publishing-executors/jobs/${taskRunId}`).then(unwrapData),
   deleteJob: (id: string) => contentApi.delete<void>(`/api/v1/publish/jobs/${id}`).then(unwrapData),
+
+  returnContent: (jobId: string, target: "asset_library" | "knowledge") =>
+    contentApi
+      .post<{ asset_library_resource_id: string; knowledge_item_id: string | null }>(
+        `/api/v1/publish/jobs/${jobId}/return`,
+        { publishing_job_id: jobId },
+        { params: { target } },
+      )
+      .then(unwrapData),
 };

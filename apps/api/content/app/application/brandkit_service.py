@@ -36,7 +36,11 @@ class BrandKitService:
         payload = data.model_dump()
         if not payload.get("name"):
             payload["name"] = await self._derive_name(data.scope_type.value, data.scope_id)
-        return await self.repo.create(**payload)
+        try:
+            return await self.repo.create(**payload)
+        except IntegrityError:
+            await self.session.rollback()
+            raise ConflictError("This workspace already has a brand kit. Only one company-level brand kit is allowed per workspace")
 
     async def _derive_name(self, scope_type: str, scope_id: uuid.UUID) -> str | None:
         if scope_type == "workspace":

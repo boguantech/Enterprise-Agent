@@ -1726,7 +1726,7 @@ function BrandKitTab({ offer }: { offer: OfferResponse }) {
           当前商品暂无可读取的品牌名称、语气、颜色、字体或 Logo 资产。请在品牌套件中心维护后再回到这里查看。
         </p>
         <Link
-          href="/content/brands"
+          href="/content/offers"
           className="inline-flex h-10 items-center justify-center rounded-lg bg-blue-600 px-4 text-sm font-medium text-white hover:bg-blue-700"
         >
           前往品牌套件
@@ -1751,7 +1751,7 @@ function BrandKitTab({ offer }: { offer: OfferResponse }) {
               {kit.description || kit.brand_voice || "该品牌套件暂未填写描述或品牌语气。"}
             </p>
           </div>
-          <Link href="/content/brands" className="text-sm font-medium text-blue-600 hover:underline">
+          <Link href="/content/offers" className="text-sm font-medium text-blue-600 hover:underline">
             前往品牌套件
           </Link>
         </div>
@@ -1919,7 +1919,7 @@ function StrategyLinksPanel({
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <h2 className="font-semibold text-slate-900">策略素材与选题</h2>
         <div className="flex flex-wrap gap-2">
-          <Link href={`/content/topic?offer_id=${unit.offer_id}&strategy_unit_id=${unit.id}`} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50">
+          <Link href={`/content/studio?step=1&offer_id=${unit.offer_id}&strategy_unit_id=${unit.id}`} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50">
             <Sparkles className="h-4 w-4" />
             去选题工坊
           </Link>

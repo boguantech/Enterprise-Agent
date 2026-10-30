@@ -27,9 +27,7 @@ const requiredApiFiles = [
 
 const jsonApiFiles = requiredApiFiles.filter((file) => file !== "types.ts");
 const pageFiles = [
-  "frontend/src/app/(dashboard)/content/topic/page.tsx",
-  "frontend/src/app/(dashboard)/content/script/page.tsx",
-  "frontend/src/app/(dashboard)/content/article/page.tsx",
+  "frontend/src/app/(dashboard)/content/studio/page.tsx",
   "frontend/src/app/(dashboard)/content/image/page.tsx",
 ];
 

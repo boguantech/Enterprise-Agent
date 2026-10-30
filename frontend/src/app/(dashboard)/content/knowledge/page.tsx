@@ -5,6 +5,7 @@ import useSWR from "swr";
 import {
   BookOpen,
   FileText,
+  FolderOpen,
   Globe,
   Loader2,
   MessageCircle,
@@ -14,6 +15,7 @@ import {
   Send,
   Sparkles,
   Trash2,
+  X,
 } from "lucide-react";
 import { appsApi, type KBQAAskResponse as KnowledgeAskResponse } from "@/lib/api/apps";
 import { Pager } from "@/components/ui/pager";
@@ -28,6 +30,8 @@ import {
   type ScopeType,
 } from "@/lib/api/knowledge";
 import { offersApi } from "@/lib/api/offers";
+import { damService, type DamMedia } from "@/lib/api/dam";
+import { resolveDamDownloadUrl } from "@/lib/dam-download";
 import { knowledgeTypeLabel, KNOWLEDGE_TYPE_LABELS } from "@/lib/content-labels";
 import { appendThinkingText, StreamThinkingPanel } from "../_components/stream-thinking-panel";
 import { useFileBatch } from "@/components/file-batch";
@@ -159,6 +163,12 @@ export default function KnowledgePage() {
   const [knowledgeType, setKnowledgeType] = useState<KnowledgeType>("general");
   const [url, setUrl] = useState("");
   const [batchText, setBatchText] = useState("");
+  const [damOpen, setDamOpen] = useState(false);
+  const [damItems, setDamItems] = useState<DamMedia[]>([]);
+  const [damLoading, setDamLoading] = useState(false);
+  const [damQuery, setDamQuery] = useState("");
+  const [damSelected, setDamSelected] = useState<Set<string>>(new Set());
+  const [damError, setDamError] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [qaQuestion, setQaQuestion] = useState("");
@@ -386,6 +396,65 @@ export default function KnowledgePage() {
     if (rows.length === 0) return;
     await upsertItems(rows, "批量导入完成");
     setBatchText("");
+  };
+
+  const damFiltered = useMemo(() => {
+    const keyword = damQuery.trim().toLowerCase();
+    if (!keyword) return damItems;
+    return damItems.filter((media) =>
+      `${media.title} ${media.original_filename}`.toLowerCase().includes(keyword),
+    );
+  }, [damItems, damQuery]);
+
+  const openDamPicker = async () => {
+    setDamOpen(true);
+    if (!workspaceId) {
+      setDamError("当前登录态缺少企业信息，无法读取素材中台。");
+      return;
+    }
+    if (damItems.length > 0) return;
+    setDamLoading(true);
+    setDamError(null);
+    try {
+      const page = await damService.getMediaList({ workspace_id: workspaceId, page: 1, page_size: 100 });
+      setDamItems(page.data);
+    } catch (err) {
+      setDamError(getApiErrorMessage(err, "素材中台读取失败"));
+    } finally {
+      setDamLoading(false);
+    }
+  };
+
+  const importFromDam = async () => {
+    const picked = damItems.filter((item) => damSelected.has(item.id));
+    if (picked.length === 0) return;
+    const rows: KnowledgeItemCreate[] = [];
+    for (const media of picked) {
+      const tags = [...media.custom_tags, ...media.tags.map((tag) => tag.value)];
+      let body = `素材类型：${media.file_type}；标签：${tags.join("、") || "无"}`;
+      if (media.file_type === "document" && workspaceId) {
+        try {
+          const assetUrl = await resolveDamDownloadUrl(workspaceId, "media", media.id);
+          const extracted = await offersApi.extractText({ url: assetUrl });
+          if (extracted.text?.trim()) body = extracted.text.trim();
+        } catch {
+          // A document that cannot be parsed still imports with its metadata.
+        }
+      }
+      rows.push({
+        scope_type: scopeType,
+        scope_id: scopeId as string,
+        knowledge_type: "general",
+        title: media.original_filename || media.title,
+        content_raw: body,
+        source_type: "imported",
+        source_ref: `dam:${media.id}`,
+        language: "zh-CN",
+      });
+    }
+    await upsertItems(rows, "从素材中台导入完成");
+    setDamSelected(new Set());
+    setDamOpen(false);
   };
 
   const inferForOffer = async () => {
@@ -636,6 +705,15 @@ export default function KnowledgePage() {
               />
               <DocumentResults {...documents} />
               {documents.items.some((item) => item.status === "success") && <button type="button" disabled={documents.busy || working !== null} onClick={importDocuments} className="rounded-lg bg-blue-600 px-3 py-2 text-sm text-white disabled:opacity-50">确认导入已提取资料</button>}
+              <button
+                type="button"
+                onClick={() => void openDamPicker()}
+                disabled={working !== null || !workspaceId}
+                className="mt-3 inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+              >
+                <FolderOpen className="h-4 w-4" />
+                从素材中台导入
+              </button>
             </div>
 
             <form onSubmit={batchImport} className="border-t border-slate-100 pt-4">
@@ -767,6 +845,62 @@ export default function KnowledgePage() {
         <div className="fixed bottom-5 right-5 rounded-lg bg-slate-900 text-white px-4 py-2 text-sm shadow-lg flex items-center gap-2">
           <Loader2 className="w-4 h-4 animate-spin" />
           正在处理...
+        </div>
+      )}
+
+      {damOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <div className="flex max-h-[80vh] w-full max-w-xl flex-col rounded-xl bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+              <h2 className="text-base font-semibold text-slate-900">从素材中台导入</h2>
+              <button type="button" onClick={() => setDamOpen(false)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100" aria-label="关闭">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="px-5 py-3">
+              <input
+                value={damQuery}
+                onChange={(event) => setDamQuery(event.target.value)}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                placeholder="按名称筛选"
+              />
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-5">
+              {damError && <div className="mb-3 rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-600">{damError}</div>}
+              {damLoading ? (
+                <div className="py-8 text-center text-sm text-slate-400">正在读取素材中台</div>
+              ) : damFiltered.length === 0 ? (
+                <div className="py-8 text-center text-sm text-slate-400">素材中台还没有可用素材</div>
+              ) : (
+                damFiltered.map((media) => (
+                  <label key={media.id} className="flex cursor-pointer items-center gap-3 border-b border-slate-100 py-2.5 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={damSelected.has(media.id)}
+                      onChange={() => setDamSelected((current) => {
+                        const next = new Set(current);
+                        if (next.has(media.id)) next.delete(media.id); else next.add(media.id);
+                        return next;
+                      })}
+                    />
+                    <span className="min-w-0 flex-1 truncate text-slate-700">{media.title || media.original_filename}</span>
+                    <span className="shrink-0 text-xs text-slate-400">{media.file_type}</span>
+                  </label>
+                ))
+              )}
+            </div>
+            <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4">
+              <button type="button" onClick={() => setDamOpen(false)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600">取消</button>
+              <button
+                type="button"
+                onClick={() => void importFromDam()}
+                disabled={damSelected.size === 0 || working !== null}
+                className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+              >
+                导入所选
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -1461,6 +1461,7 @@ class DamContractClient:
         self, *, binding: DamActorBinding, request: DamUploadTaskCreate, idempotency_key: str
     ) -> DamUploadTaskCreateProjection:
         request = request.model_copy(update={"actor_id": binding.dam_actor_id})
+        source_bytes = request.source_bytes
         response = await self._request(
             operation="upload.create", method="POST",
             path=f"/api/v1/dam/{binding.dam_workspace_id}/upload-tasks",
@@ -1469,6 +1470,13 @@ class DamContractClient:
             workspace_hash=_workspace_hash(binding.dam_workspace_id),
             idempotency_key=idempotency_key,
         )
+        if source_bytes is not None:
+            # The browser form is the normal way bytes arrive. A server-side
+            # return already holds them, so they land on the same object the
+            # task was created for and the normal confirm verifies them.
+            from app.adapters.dam_object_store import put_returned_object
+
+            put_returned_object(response.data.storage_key, source_bytes, request.content_type)
         return response.data
 
     async def confirm_upload_task(

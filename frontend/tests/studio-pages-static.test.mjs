@@ -9,9 +9,7 @@ const repoRoot = path.resolve(root, "..");
 const read = (relativePath) => fs.readFileSync(path.join(repoRoot, relativePath), "utf8");
 
 const studioPages = [
-  "frontend/src/app/(dashboard)/content/topic/page.tsx",
-  "frontend/src/app/(dashboard)/content/script/page.tsx",
-  "frontend/src/app/(dashboard)/content/article/page.tsx",
+  "frontend/src/app/(dashboard)/content/studio/page.tsx",
   "frontend/src/app/(dashboard)/content/image/page.tsx",
   "frontend/src/app/(dashboard)/content/_components/studio-real-pages.tsx",
 ];
@@ -33,7 +31,7 @@ test("studio pages do not keep inline mock data or simulated generation", () => 
 });
 
 test("studio page entrypoints delegate to API-backed components", () => {
-  for (const file of studioPages.slice(0, 4)) {
+  for (const file of studioPages.slice(0, 2)) {
     const source = read(file);
     assert.match(source, /StudioRealPage/, `${file} should render the real API-backed studio component`);
     assert.doesNotMatch(source, /fetch\s*\(/, `${file} must not use raw fetch`);

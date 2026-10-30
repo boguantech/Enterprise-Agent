@@ -32,7 +32,7 @@ export default function ContentVideosExcludedPage() {
       </section>
 
       <section className="grid gap-4 md:grid-cols-2">
-        <Link href="/content/script" className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition-colors hover:border-blue-200 hover:bg-blue-50/30">
+        <Link href="/content/studio?step=3" className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition-colors hover:border-blue-200 hover:bg-blue-50/30">
           <FileText className="h-5 w-5 text-blue-600" />
           <h3 className="mt-3 font-semibold text-slate-900">继续脚本创作</h3>
           <p className="mt-1 text-sm leading-6 text-slate-500">脚本工作室仍作为文本生成闭环的一部分验收，生成结果会保存为创作历史。</p>

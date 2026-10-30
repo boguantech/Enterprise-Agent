@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useFileBatch } from "@/components/file-batch";
 import Image from "next/image";
 import Link from "next/link";
 import useSWR from "swr";
@@ -14,6 +13,7 @@ import {
   Loader2,
   MoreVertical,
   Package,
+  Palette,
   Pen,
   Plus,
   Sparkles,
@@ -36,7 +36,7 @@ import {
   type ScoreBreakdown,
 } from "@/lib/api/offers";
 import { knowledgeTypeLabel } from "@/lib/content-labels";
-import { DocumentResults, FileExtractDropzone } from "../_components/file-extract-dropzone";
+import { FileExtractDropzone } from "../_components/file-extract-dropzone";
 
 const typeConfig: Record<OfferType, { label: string; bg: string; text: string }> = {
   product: { label: "实体/数字产品", bg: "bg-blue-50", text: "text-blue-600" },
@@ -125,7 +125,7 @@ function OfferCard({
             event.preventDefault();
             setMenuOpen((open) => !open);
           }}
-          className="w-7 h-7 rounded-md flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 transition-all"
+          className="w-7 h-7 rounded-md flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 opacity-0 group-hover:opacity-100 transition-all"
           aria-label="更多操作"
         >
           <MoreVertical className="w-4 h-4" />
@@ -206,14 +206,14 @@ function OfferCard({
 
       <div className="mt-3 pt-3 border-t border-slate-100 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
         <Link
-          href={`/content/script?offer_id=${offer.id}`}
+          href={`/content/studio?step=3&offer_id=${offer.id}`}
           className="flex-1 inline-flex items-center justify-center gap-1 text-[11px] font-medium text-slate-500 hover:text-blue-600 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 rounded-md px-2 py-1.5 transition-colors"
         >
           <FileText className="w-3 h-3" />
           <span>脚本</span>
         </Link>
         <Link
-          href={`/content/article?offer_id=${offer.id}`}
+          href={`/content/studio?step=2&offer_id=${offer.id}`}
           className="flex-1 inline-flex items-center justify-center gap-1 text-[11px] font-medium text-slate-500 hover:text-blue-600 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 rounded-md px-2 py-1.5 transition-colors"
         >
           <Pen className="w-3 h-3" />
@@ -224,13 +224,13 @@ function OfferCard({
   );
 }
 
-function ScoreSummaryBar({ scores }: { scores: Record<string, ScoreBreakdown> }) {
+function ScoreSummaryBar({ scores, inline = false }: { scores: Record<string, ScoreBreakdown>; inline?: boolean }) {
   const scoreList = Object.values(scores);
   if (scoreList.length === 0) return null;
   const overallTotal = Math.round(scoreList.reduce((sum, score) => sum + (score.total ?? 0), 0) / scoreList.length);
 
   return (
-    <div className="mb-5 flex items-center gap-3 px-1">
+    <div className={inline ? "flex w-52 items-center gap-2" : "mb-5 flex items-center gap-3 px-1"}>
       <span className="text-[11px] text-slate-400 shrink-0">整体完整度</span>
       <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
         <div className={`h-full rounded-full ${scoreBarColor(overallTotal)}`} style={{ width: `${overallTotal}%` }} />
@@ -265,19 +265,16 @@ function CreateWizardModal({
   const [createdOfferId, setCreatedOfferId] = useState<string | null>(null);
   const [step, setStep] = useState<0 | 1 | 2>(0);
 
-  const documents = useFileBatch((file: File) => offersApi.extractText({ file }));
-
   if (!open) return null;
 
   const resetAndClose = () => {
-    if (working || documents.busy) return;
+    if (working) return;
     setName("");
     setOfferType("product");
     setDescription("");
     setUrl("");
     setExtractedText("");
     setSourceName("");
-    documents.clear();
     setSuggestions(null);
     setError(null);
     setCreateCommandId(null);
@@ -286,7 +283,7 @@ function CreateWizardModal({
     onClose();
   };
 
-  const combinedDescription = [description.trim(), extractedText.trim(), ...documents.items.filter((item) => item.status === "success").map((item) => `【${item.file.name}】\n${item.result!.text}`)].filter(Boolean).join("\n\n");
+  const combinedDescription = [description.trim(), extractedText.trim()].filter(Boolean).join("\n\n");
 
   const runExtract = async (payload: { url?: string; file?: File }) => {
     setWorking("extract");
@@ -450,7 +447,7 @@ function CreateWizardModal({
               type="button"
               aria-label="关闭创建商品弹窗"
               onClick={resetAndClose}
-              disabled={working !== null || documents.busy}
+              disabled={working !== null}
               className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50"
             >
               <X className="h-5 w-5" />
@@ -545,7 +542,7 @@ function CreateWizardModal({
                       <button
                         type="button"
                         onClick={() => runExtract({ url })}
-                        disabled={!url.trim() || working !== null || documents.busy}
+                        disabled={!url.trim() || working !== null}
                         className="inline-flex items-center justify-center gap-2 rounded-lg bg-slate-100 px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-200 disabled:opacity-50"
                       >
                         {working === "extract" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Globe className="h-4 w-4" />}
@@ -557,11 +554,10 @@ function CreateWizardModal({
                   <div>
                     <div className="mb-1 text-xs text-slate-500">文件上传</div>
                     <FileExtractDropzone
-                      disabled={working !== null || documents.busy}
-                      loading={documents.busy}
-                      onFiles={(files) => void documents.add(files)}
+                      disabled={working !== null}
+                      loading={working === "extract"}
+                      onFiles={(files) => { const file = files[0]; if (file) void runExtract({ file }); }}
                     />
-                    <DocumentResults {...documents} />
                   </div>
                 </div>
               </div>
@@ -653,14 +649,14 @@ function CreateWizardModal({
             上一步
           </button>
           <div className="flex items-center gap-3">
-            <button type="button" onClick={resetAndClose} disabled={working !== null || documents.busy} className="rounded-lg px-4 py-2 text-sm text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-50">
+            <button type="button" onClick={resetAndClose} disabled={working !== null} className="rounded-lg px-4 py-2 text-sm text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-50">
               取消
             </button>
             {step === 0 ? (
               <button
                 type="button"
                 onClick={runInfer}
-                disabled={working !== null || documents.busy || !name.trim() || !combinedDescription.trim()}
+                disabled={working !== null || !name.trim() || !combinedDescription.trim()}
                 className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 disabled:opacity-50"
               >
                 {working === "infer" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
@@ -740,6 +736,29 @@ export default function OffersPage() {
   const { data: scoreData, mutate: mutateScores } = useSWR(scoresKey, () => offersApi.completenessScores(workspaceId));
   const { data: logos, mutate: mutateLogos } = useSWR(logosKey, () => offersApi.logos({ workspace_id: workspaceId }));
 
+  // 品牌与产品合并展示：公司级品牌规范在前，产品/服务列表在后。
+  const brandKey = workspaceId ? ["brand-overview", workspaceId] : null;
+  const { data: brandBundle, mutate: mutateBrand } = useSWR(brandKey, ([, id]) =>
+    brandsApi.listForWorkspace(id as string)
+  );
+  const [brandBusy, setBrandBusy] = useState(false);
+  const [brandError, setBrandError] = useState<string | null>(null);
+  const workspaceBrandKit = brandBundle?.workspace_kit ?? null;
+
+  const handleCreateWorkspaceBrand = async () => {
+    if (!workspaceId || brandBusy) return;
+    setBrandBusy(true);
+    setBrandError(null);
+    try {
+      await brandsApi.create({ scope_type: "workspace", scope_id: workspaceId, status: "active" });
+      await mutateBrand();
+    } catch (error) {
+      setBrandError(getApiErrorMessage(error, "创建企业品牌规范失败"));
+    } finally {
+      setBrandBusy(false);
+    }
+  };
+
   const scores = useMemo(() => scoreData?.offers ?? {}, [scoreData]);
   const offers = offersPage?.items ?? [];
   const offerTotal = offersPage?.total ?? offers.length;
@@ -762,7 +781,7 @@ export default function OffersPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm("确认删除这个商品及其关联知识、策略、创作、品牌资料和记忆？此操作不可撤销。")) return;
+    if (!window.confirm("确认删除这个商品？")) return;
     setDeleteError(null);
     try {
       await offersApi.delete(id);
@@ -778,29 +797,12 @@ export default function OffersPage() {
         <div>
           <div className="flex items-center gap-2 text-xs text-blue-600 font-semibold mb-2">
             <Zap className="w-3.5 h-3.5" />
-            商品知识中心
+            品牌与产品
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">企业商品库</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">企业资产</h1>
           <p className="mt-1 text-sm leading-6 text-slate-500">
-            每个商品是内容生产的核心单元，包含知识库、素材、品牌套件和策略单元
+            企业级品牌规范在前，全部产品服务在后；一个工作区只有一个品牌，产品可以有多个
           </p>
-        </div>
-        <div className="flex gap-2">
-          <Link
-            href="/content/knowledge"
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition-all duration-200 hover:bg-slate-50"
-          >
-            <BookOpen className="w-4 h-4" />
-            知识库
-          </Link>
-          <button
-            onClick={() => setWizardOpen(true)}
-            disabled={!workspaceId}
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-all duration-200 hover:bg-blue-700 hover:shadow-md disabled:opacity-50"
-          >
-            <Plus className="w-4 h-4" />
-            新建商品
-          </button>
         </div>
       </div>
 
@@ -816,7 +818,89 @@ export default function OffersPage() {
         </div>
       )}
 
-      <ScoreSummaryBar scores={scores} />
+      {/* 品牌在前：企业级品牌规范 */}
+      <section className="mb-6 rounded-xl border border-slate-200 bg-white p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Palette className="w-4 h-4 text-blue-600" />
+            <h2 className="text-sm font-semibold text-slate-800">品牌资产</h2>
+            <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-600">品牌</span>
+          </div>
+          <div className="flex items-center gap-2">
+            {workspaceBrandKit ? (
+              <Link
+                href={`/content/brands/${workspaceBrandKit.id}`}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
+              >
+                配置规范
+                <ChevronRight className="w-3.5 h-3.5" />
+              </Link>
+            ) : null}
+          </div>
+        </div>
+
+        {brandError ? (
+          <div className="mb-3 rounded-lg border border-red-100 bg-red-50 px-4 py-2 text-sm text-red-600">{brandError}</div>
+        ) : null}
+
+        {workspaceBrandKit ? (
+          <div className="flex flex-col gap-3 rounded-lg bg-slate-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <div className="truncate text-base font-semibold text-slate-800">
+                {workspaceBrandKit.name || "企业品牌规范"}
+              </div>
+              <p className="mt-1 line-clamp-2 text-sm text-slate-500">
+                {workspaceBrandKit.brand_voice?.trim() || "尚未填写品牌语气，进入配置规范补充"}
+              </p>
+            </div>
+            <span className="shrink-0 text-xs text-slate-400">
+              更新：{new Date(workspaceBrandKit.updated_at).toLocaleDateString("zh-CN")}
+            </span>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-3 rounded-lg border border-dashed border-slate-200 px-4 py-5 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-slate-500">尚未创建企业级品牌规范，创建后全部产品服务默认引用</p>
+            <button
+              type="button"
+              onClick={() => void handleCreateWorkspaceBrand()}
+              disabled={!workspaceId || brandBusy}
+              className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
+            >
+              {brandBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Palette className="w-3.5 h-3.5" />}
+              创建企业品牌规范
+            </button>
+          </div>
+        )}
+      </section>
+
+
+      {/* 产品在后：全部产品服务 */}
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-2">
+          <Package className="w-4 h-4 text-blue-600" />
+          <h2 className="text-sm font-semibold text-slate-800">产品服务</h2>
+          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-600">产品</span>
+          <span className="text-xs text-slate-400">共 {offerTotal} 个</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <ScoreSummaryBar scores={scores} inline />
+          <Link
+            href="/content/knowledge"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition-all duration-200 hover:bg-slate-50"
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            知识库
+          </Link>
+          <button
+            onClick={() => setWizardOpen(true)}
+            disabled={!workspaceId}
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm transition-all duration-200 hover:bg-blue-700 hover:shadow-md disabled:opacity-50"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            新建商品
+          </button>
+        </div>
+      </div>
 
       {isLoading ? (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">

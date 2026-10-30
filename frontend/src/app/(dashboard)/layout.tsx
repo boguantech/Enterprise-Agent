@@ -18,8 +18,6 @@ import {
   FileText,
   Users,
   Package,
-  Palette,
-  Lightbulb,
   Image as LucideImage,
   BarChart,
   Bot,
@@ -274,7 +272,8 @@ export default function DashboardLayout({
     "content_access_enabled" | "content_role" | "is_global_admin" | "dam_binding_enabled"
   > | null>(null);
 
-  const [openGroup, setOpenGroup] = useState<"knowledge" | "studio" | null>(null);
+  // 折叠组各自独立展开：点开一组不会收起另一组
+  const [openGroups, setOpenGroups] = useState<Array<"knowledge" | "studio">>([]);
 
   const {
     workspaces,
@@ -394,40 +393,41 @@ export default function DashboardLayout({
       pathname.startsWith("/content/offers") ||
       pathname.startsWith("/content/brands") ||
       pathname.startsWith("/content/knowledge") ||
-      pathname.startsWith("/content/assistant") ||
       pathname.startsWith("/content/kols") ||
       pathname.startsWith("/content/reports") ||
-      pathname.startsWith("/content/strategy-simulations") ||
-      pathname.startsWith("/content/publish") ||
-      pathname === "/content"
+      pathname.startsWith("/content/strategy-simulations")
     ) {
       nextGroup = "knowledge";
     } else if (
-      pathname.startsWith("/content/topic") ||
-      pathname.startsWith("/content/article") ||
-      pathname.startsWith("/content/script") ||
-      pathname.startsWith("/content/image")
+      pathname.startsWith("/content/studio") ||
+      pathname.startsWith("/content/image") ||
+      pathname.startsWith("/content/assistant") ||
+      pathname.startsWith("/content/publish") ||
+      pathname === "/content"
     ) {
       nextGroup = "studio";
     }
-    queueMicrotask(() => setOpenGroup(nextGroup));
+    queueMicrotask(() =>
+      setOpenGroups((current) =>
+        nextGroup && !current.includes(nextGroup) ? [...current, nextGroup] : current
+      )
+    );
   }, [pathname]);
 
   const handleGroupClick = (groupKey: "knowledge" | "studio", defaultHref: string) => {
     // 1. 如果侧边栏是收缩窄版，点击时先将其展开为宽版
     if (!sidebarOpen) {
       toggleSidebar();
-      setOpenGroup(groupKey);
+      setOpenGroups((current) => (current.includes(groupKey) ? current : [...current, groupKey]));
       router.push(defaultHref);
       return;
     }
 
-    // 2. 如果已经展开当前组，再次点击则收起（不跳转）
-    if (openGroup === groupKey) {
-      setOpenGroup(null);
+    // 2. 已展开则收起；未展开则追加，另一组保持原状
+    if (openGroups.includes(groupKey)) {
+      setOpenGroups((current) => current.filter((key) => key !== groupKey));
     } else {
-      // 3. 点击另一组，排他性地展开该组，并且默认路由跳转到该组首个子项
-      setOpenGroup(groupKey);
+      setOpenGroups((current) => [...current, groupKey]);
       router.push(defaultHref);
     }
   };
@@ -438,20 +438,18 @@ export default function DashboardLayout({
         pathname.startsWith("/content/offers") ||
         pathname.startsWith("/content/brands") ||
         pathname.startsWith("/content/knowledge") ||
-        pathname.startsWith("/content/assistant") ||
         pathname.startsWith("/content/kols") ||
         pathname.startsWith("/content/reports") ||
-        pathname.startsWith("/content/strategy-simulations") ||
-        pathname.startsWith("/content/publish") ||
-        pathname === "/content"
+        pathname.startsWith("/content/strategy-simulations")
       );
     }
     if (groupKey === "studio") {
       return (
-        pathname.startsWith("/content/topic") ||
-        pathname.startsWith("/content/article") ||
-        pathname.startsWith("/content/script") ||
-        pathname.startsWith("/content/image")
+        pathname.startsWith("/content/studio") ||
+        pathname.startsWith("/content/image") ||
+        pathname.startsWith("/content/assistant") ||
+        pathname.startsWith("/content/publish") ||
+        pathname === "/content"
       );
     }
     return false;
@@ -485,28 +483,25 @@ export default function DashboardLayout({
         defaultHref: "/content/offers",
         icon: Package,
         subItems: [
-          { name: "产品服务", href: "/content/offers", icon: Package },
-          { name: "品牌资产", href: "/content/brands", icon: Palette },
+          { name: "品牌与产品", href: "/content/offers", icon: Package },
           { name: "知识库", href: "/content/knowledge", icon: Sparkles },
-          { name: "AI助手", href: "/content/assistant", icon: Bot },
           { name: "达人合作", href: "/content/kols", icon: Users },
           { name: "成效分析", href: "/content/reports", icon: BarChart },
           { name: "策略仿真", href: "/content/strategy-simulations", icon: LineChart },
-          { name: "发布中心", href: "/content/publish", icon: Send },
-          { name: "内容工坊", href: "/content", icon: FolderOpen },
         ],
       },
       {
         name: "创作工具",
         isAccordion: true,
         groupKey: "studio",
-        defaultHref: "/content/topic",
+        defaultHref: "/content/studio",
         icon: Sparkles,
         subItems: [
-          { name: "选题工坊", href: "/content/topic", icon: Lightbulb },
-          { name: "内容创作", href: "/content/article", icon: FileText },
-          { name: "脚本创作", href: "/content/script", icon: Video },
+          { name: "创作台", href: "/content/studio", icon: Sparkles },
           { name: "图片创作", href: "/content/image", icon: LucideImage },
+          { name: "AI助手", href: "/content/assistant", icon: Bot },
+          { name: "审核中心", href: "/content", icon: FileCheck },
+          { name: "发布中心", href: "/content/publish", icon: Send },
         ],
       },
     ],
@@ -635,7 +630,7 @@ export default function DashboardLayout({
 
                   // 2. 手风琴折叠项
                   if (item.isAccordion) {
-                    const isExpanded = openGroup === item.groupKey;
+                    const isExpanded = item.groupKey ? openGroups.includes(item.groupKey) : false;
                     const isParentActive = item.groupKey ? isGroupActive(item.groupKey) : false;
                     const ParentIcon = item.icon;
 
@@ -679,7 +674,10 @@ export default function DashboardLayout({
                               const isSubActive =
                                 subItem.href === "/content"
                                   ? pathname === "/content" || pathname.startsWith("/content/creations")
-                                  : pathname === subItem.href || pathname.startsWith(subItem.href + "/");
+                                  : pathname === subItem.href ||
+                                    pathname.startsWith(subItem.href + "/") ||
+                                    // 品牌规范（/content/brands/*）属于「品牌与产品」的配置页，保持该子项高亮
+                                    (subItem.href === "/content/offers" && pathname.startsWith("/content/brands"));
                               const SubIcon = subItem.icon;
                               return (
                                 <Link
@@ -790,11 +788,14 @@ export default function DashboardLayout({
                   }
                   if (pathname.startsWith("/content")) {
                     if (pathname === "/content") {
-                      return [{ name: "内容工坊", href: "/content" }];
+                      return [
+                        { name: "创作工具", href: "/content/studio" },
+                        { name: "审核中心", href: "/content" },
+                      ];
                     }
                     if (pathname.startsWith("/content/offers")) {
                       const items = [
-                        { name: "产品服务库", href: "/content/offers" },
+                        { name: "品牌与产品", href: "/content/offers" },
                       ];
                       // /content/offers/[id] or deeper
                       const parts = pathname.split("/").filter(Boolean);
@@ -803,34 +804,37 @@ export default function DashboardLayout({
                       }
                       return items;
                     }
+                    if (pathname.includes("/studio")) {
+                      return [{ name: "创作台", href: "/content/studio" }];
+                    }
                     if (pathname.includes("/article")) {
                       return [
-                        { name: "内容工坊", href: "/content" },
-                        { name: "图文创作", href: "/content/article" },
+                        { name: "创作工具", href: "/content/studio" },
+                        { name: "图文创作", href: "/content/studio?step=2" },
                       ];
                     }
                     if (pathname.includes("/script")) {
                       return [
-                        { name: "内容工坊", href: "/content" },
-                        { name: "脚本创作", href: "/content/script" },
+                        { name: "创作工具", href: "/content/studio" },
+                        { name: "脚本创作", href: "/content/studio?step=3" },
                       ];
                     }
                     if (pathname.includes("/topic")) {
                       return [
-                        { name: "内容工坊", href: "/content" },
-                        { name: "选题策略", href: "/content/topic" },
+                        { name: "创作工具", href: "/content/studio" },
+                        { name: "选题策略", href: "/content/studio?step=1" },
                       ];
                     }
                     if (pathname.includes("/image")) {
                       return [
-                        { name: "内容工坊", href: "/content" },
+                        { name: "创作工具", href: "/content/studio" },
                         { name: "图片创作", href: "/content/image" },
                       ];
                     }
                     if (pathname.includes("/brands")) {
                       return [
-                        { name: "企业资产", href: "/content/offers" },
-                        { name: "品牌资产", href: "/content/brands" },
+                        { name: "品牌与产品", href: "/content/offers" },
+                        { name: "品牌规范", href: pathname },
                       ];
                     }
                     if (pathname.includes("/knowledge")) {
@@ -840,10 +844,7 @@ export default function DashboardLayout({
                       ];
                     }
                     if (pathname.includes("/assistant")) {
-                      return [
-                        { name: "企业资产", href: "/content/offers" },
-                        { name: "AI助手", href: "/content/assistant" },
-                      ];
+                      return [{ name: "AI助手", href: "/content/assistant" }];
                     }
                     if (pathname.includes("/reports")) {
                       return [{ name: "成效分析", href: "/content/reports" }];
@@ -852,12 +853,15 @@ export default function DashboardLayout({
                       return [{ name: "策略仿真", href: "/content/strategy-simulations" }];
                     }
                     if (pathname.includes("/publish")) {
-                      return [{ name: "发布中心", href: "/content/publish" }];
+                      return [
+                        { name: "创作工具", href: "/content/studio" },
+                        { name: "发布中心", href: "/content/publish" },
+                      ];
                     }
                     if (pathname.includes("/kols")) {
                       return [{ name: "达人合作", href: "/content/kols" }];
                     }
-                    return [{ name: "内容工坊", href: "/content" }];
+                    return [{ name: "审核中心", href: "/content" }];
                   }
                   return [];
                 };

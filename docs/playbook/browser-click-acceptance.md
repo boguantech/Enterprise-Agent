@@ -1358,3 +1358,21 @@ Chromium 是当前 DAM 联合验收的必需真实 Cookie 浏览器路径；Fire
 | 隔离资源清理 | 全局管理员 | 通过（审计保留） | 本批自建资源经已有API删除；Content/脚本404，DAM素材列表无acceptance项；回执/删除事实/任务和派生缩图不强删 |
 
 证据及前后图：temp/data/issues/reports/2026-10-26-weekly.md；自动化基线失败与跳过项见该报告，不等同全平台零缺陷。
+
+## 2026-10-30 创作台与审核发布链路
+
+本地真实环境：PostgreSQL 16（studio-pg，已跑 `alembic upgrade head` 含 `brand1_one_workspace_brand`）、content-api `127.0.0.1:8001`、`next dev --webpack` `127.0.0.1:3000`。账号 `accept@example.com`（workspace_admin）经 `/api/v1/auth/signin` 拿 HttpOnly `od_access_token`，浏览器不持 token。截图在 `artifacts/browser-replay/studio-flow-20261030/`。
+
+| 检查项 | 角色 | 结果 | 备注 |
+|---|---|---|---|
+| 1 品牌与产品同页 | workspace_admin | 通过 | `/content/offers` 上方品牌资产、下方产品服务（验收产品 1 个），文案写明一个工作区只有一个品牌；产品卡无品牌规范入口。截图 `02-offers.png`。 |
+| 2 AI 助手与图片创作并入创作工具 | workspace_admin | 通过 | 侧栏创作工具组含创作台、图片创作、AI 助手、审核中心、发布中心。截图 `01-nav.png`。 |
+| 3 创作台流水线与旧路由跳转 | workspace_admin | 通过 | `/content/topic`、`/content/article`、`/content/script` 各返回 307 到 `/content/studio?step=0/1/2`；跟随后 200。选题→内容→脚本三步可点，每步有从知识库导入与从素材中台导入。截图 `03-studio.png`。 |
+| 4/5 图片进审核再进发布 | workspace_admin | 部分通过 | 审核中心类型筛选含图片，发布中心类型筛选含图片；审核通过的图文在发布中心可发布列表显示（截图 `06b-publish-now.png`）。图片任务完成生成 Creation 的链路由 `tests/test_studio_review_flow.py` 覆盖，本次点击未跑真实生图（无图片生成凭据）。 |
+| 6 知识库从素材中台导入 | workspace_admin | 通过 | `/content/knowledge` 网页/文件提取下有从素材中台导入按钮。截图 `05-knowledge.png`。本地无 DAM 服务，点击后的候选列表未展开。 |
+| 7 创作台引用知识库与素材中台 | workspace_admin | 通过 | 选题步显示从知识库导入、从素材中台导入，与内容、脚本步同一组件。截图 `03-studio.png`。 |
+| 8 发布内容回投 | workspace_admin | 部分通过 | 配置草稿弹窗同时出现送素材中台与送知识库两个独立按钮（截图 `06-publish-dialog.png`）。点送知识库返回 502 `DAM error response violated the contract`，因为本地没有跑 DAM 服务；事务回滚后知识条目为 0。投影成功与失败回滚由 `tests/test_studio_review_flow.py` 覆盖。 |
+| 工作区品牌唯一（后端） | workspace_admin | 通过 | `POST /api/v1/brandkits` 第一次 201；数据库留下 `uq_brandkits_one_workspace_brand` 部分唯一索引与既有 `uq_brandkit_scope`。 |
+
+未覆盖：真实图片生成、真实 DAM 投影。本地 Docker 拉不到 `minio/minio`、`reset-unified-pi-runtime`，DAM 服务没起来。
+
