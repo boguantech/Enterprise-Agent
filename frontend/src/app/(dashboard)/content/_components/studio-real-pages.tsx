@@ -3,24 +3,28 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Children, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import useSWR from "swr";
 import {
   ArrowLeft,
+  BookOpen,
   ChevronDown,
   FileText,
+  FolderOpen,
   Image as ImageIcon,
   Loader2,
   RefreshCw,
+  Send,
   Sparkles,
   ThumbsDown,
   ThumbsUp,
   Trash2,
+  X,
 } from "lucide-react";
 
-import { assetHasUsableFile, assetHasUsablePreview, assetThumbnailUrl, assetsApi, type AssetResponse, type AssetSliceResponse } from "@/lib/api/assets";
+import { assetHasUsableFile, assetHasUsablePreview, assetThumbnailUrl, assetsApi, type AssetResponse, type AssetSliceResponse, type SourceMediaCandidate } from "@/lib/api/assets";
 import { appsApi, type ScriptWriterBatchCreation, type ScriptWriterOption, type TopicStudioContextPreview } from "@/lib/api/apps";
 import { creationsApi, type BrollPlanItem, type BrollSuggestionMatch, type CreationResponse } from "@/lib/api/creations";
 import { getApiErrorMessage, toUserFacingErrorMessage } from "@/lib/api/http";
@@ -32,10 +36,12 @@ import {
   type TemplateOptionsResponse,
 } from "@/lib/api/image-generation";
 import { knowledgeApi } from "@/lib/api/knowledge";
+import { damService } from "@/lib/api/dam";
 import { offersApi, type OfferResponse } from "@/lib/api/offers";
 import { strategyUnitsApi, type StrategyUnitResponse } from "@/lib/api/strategy-units";
 import { topicPlansApi, type TopicPlanResponse } from "@/lib/api/topic-plans";
 import { contentTypeLabel, isScriptContentType } from "@/lib/content-labels";
+import { useGeneralStore } from "@/lib/store";
 import { NativeSelect } from "@/components/ui/native-select";
 import { appendThinkingText, StreamThinkingPanel } from "./stream-thinking-panel";
 
@@ -458,6 +464,7 @@ function StudioShell({
   strategiesLoading,
   strategyUnitId,
   onStrategyChange,
+  embedded = false,
   children,
 }: {
   title: string;
@@ -472,8 +479,13 @@ function StudioShell({
   strategiesLoading: boolean;
   strategyUnitId: string;
   onStrategyChange: (id: string) => void;
+  /** 由创作台等外层容器管理商品/方向选择时，只渲染内容区，跳过外壳与商品门禁。 */
+  embedded?: boolean;
   children: ReactNode;
 }) {
+  if (embedded) {
+    return <div className="space-y-4">{children}</div>;
+  }
   return (
     <div className="mx-auto max-w-[1680px] space-y-4 px-0">
       <div className="rounded-[22px] border border-slate-200 bg-white px-5 py-3 shadow-sm">
@@ -540,7 +552,7 @@ function StudioShell({
   );
 }
 
-function useStudioBase() {
+export function useStudioBase() {
   const searchParams = useSearchParams();
   const urlOfferId = searchParams.get("offer_id") || "";
   const urlStrategyUnitId = searchParams.get("strategy_unit_id") || "";
@@ -606,6 +618,8 @@ function useStudioBase() {
   };
 }
 
+export type StudioBase = ReturnType<typeof useStudioBase>;
+
 function countStructuredItems(value: unknown) {
   if (Array.isArray(value)) return value.length;
   const record = asRecord(value);
@@ -613,7 +627,7 @@ function countStructuredItems(value: unknown) {
   return Object.values(record).flat().filter(Boolean).length;
 }
 
-function getOfferCompleteness(offer: OfferResponse | null) {
+export function getOfferCompleteness(offer: OfferResponse | null) {
   if (!offer) return 0;
   const checks = [
     offer.name,
@@ -638,7 +652,10 @@ function StudioCard({ children, className = "" }: { children: ReactNode; classNa
   );
 }
 
-function StudioWorkspaceGrid({ children }: { children: ReactNode }) {
+function StudioWorkspaceGrid({ children, single = false }: { children: ReactNode; single?: boolean }) {
+  if (single) {
+    return <div className="space-y-5">{children}</div>;
+  }
   return <div className="grid grid-cols-1 gap-6 lg:grid-cols-[300px_minmax(0,1fr)] 2xl:grid-cols-[340px_minmax(0,1fr)]">{children}</div>;
 }
 
@@ -659,6 +676,8 @@ function HotspotStrip({
   onUrlChange,
   onExtract,
   extracting = false,
+  alwaysOpen = false,
+  importActions,
 }: {
   label: string;
   hint: string;
@@ -668,22 +687,37 @@ function HotspotStrip({
   onUrlChange: (value: string) => void;
   onExtract: () => void;
   extracting?: boolean;
+  /** 常驻展开：选题等需要频繁补充背景的场景不再折叠。 */
+  alwaysOpen?: boolean;
+  /** 额外的导入入口（知识库 / 素材中台），由调用方提供以避免此处耦合数据源。 */
+  importActions?: ReactNode;
 }) {
-  const [open, setOpen] = useState(Boolean(value || url));
+  const [openState, setOpen] = useState(Boolean(value || url));
+  const open = alwaysOpen || openState;
   return (
     <div className="rounded-[22px] border border-slate-200 bg-slate-50/70">
-      <button
-        type="button"
-        onClick={() => setOpen((current) => !current)}
-        className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left"
-      >
-        <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-bold text-slate-800">
-          <Sparkles className="h-4 w-4 shrink-0 text-blue-600" />
-          <span>{label}</span>
-          <span className="text-xs font-semibold text-slate-400">{hint}</span>
-        </span>
-        <ChevronDown className={`h-5 w-5 shrink-0 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} />
-      </button>
+      {alwaysOpen ? (
+        <div className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left">
+          <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-bold text-slate-800">
+            <Sparkles className="h-4 w-4 shrink-0 text-blue-600" />
+            <span>{label}</span>
+            <span className="text-xs font-semibold text-slate-400">{hint}</span>
+          </span>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setOpen((current) => !current)}
+          className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left"
+        >
+          <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-bold text-slate-800">
+            <Sparkles className="h-4 w-4 shrink-0 text-blue-600" />
+            <span>{label}</span>
+            <span className="text-xs font-semibold text-slate-400">{hint}</span>
+          </span>
+          <ChevronDown className={`h-5 w-5 shrink-0 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} />
+        </button>
+      )}
       {open && (
         <div className="space-y-3 border-t border-slate-200 px-4 pb-4 pt-3">
           <textarea
@@ -710,6 +744,7 @@ function HotspotStrip({
               解析内容
             </button>
           </div>
+          {importActions ? <div className="flex flex-wrap items-center gap-2">{importActions}</div> : null}
         </div>
       )}
     </div>
@@ -753,7 +788,7 @@ function StudioResultCanvas({
   );
 }
 
-function StrategyContextCard({
+export function StrategyContextCard({
   offer,
   strategy,
   preview,
@@ -886,7 +921,7 @@ function ParameterField({ label, children }: { label: string; children: ReactNod
 const parameterControlClass =
   "w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none transition-colors focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50";
 
-function TopicContextPreviewCard({
+export function TopicContextPreviewCard({
   preview,
   loading,
   error,
@@ -945,8 +980,20 @@ function TopicContextPreviewCard({
   );
 }
 
-export function TopicStudioRealPage() {
-  const base = useStudioBase();
+export function TopicStudioRealPage({
+  embedded = false,
+  providedBase,
+  onUseTopic,
+  hideContextRail = false,
+}: {
+  embedded?: boolean;
+  providedBase?: StudioBase;
+  onUseTopic?: (plan: TopicPlanResponse, target: "article" | "script") => void;
+  /** 上下文摘要已由外层（创作台步骤条）展示时，隐藏左侧上下文栏，把宽度让给主工作区。 */
+  hideContextRail?: boolean;
+} = {}) {
+  const fallbackBase = useStudioBase();
+  const base = providedBase ?? fallbackBase;
   const [instruction, setInstruction] = useState("");
   const [externalText, setExternalText] = useState("");
   const [externalUrl, setExternalUrl] = useState("");
@@ -962,6 +1009,45 @@ export function TopicStudioRealPage() {
   const [generating, setGenerating] = useState(false);
   const [historyPage, setHistoryPage] = useState(1);
   const [busyId, setBusyId] = useState("");
+  // 背景输入支持从知识库 / 素材中台导入：只把选中项的文本拼进 extra_context，
+  // 不新增后端字段，也不改变生成接口契约。
+  const [importTarget, setImportTarget] = useState<"" | "knowledge" | "dam">("");
+  const [importPicked, setImportPicked] = useState<string[]>([]);
+  const knowledgeOptions = useSWR(
+    base.selectedOfferId && importTarget === "knowledge"
+      ? ["topic-import-knowledge", base.selectedOfferId]
+      : null,
+    ([, offerId]) =>
+      knowledgeApi.list({ scope_type: "offer", scope_id: offerId as string, page: 1, page_size: 50 }),
+  );
+  const damOptions = useSWR(
+    importTarget === "dam" ? ["topic-import-dam"] : null,
+    () => assetsApi.listSourceMedia({ page: 1, page_size: 50 }),
+  );
+  const toggleImportPick = (id: string) =>
+    setImportPicked((current) =>
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+    );
+  const applyImport = () => {
+    let appended = "";
+    if (importTarget === "knowledge") {
+      appended = (knowledgeOptions.data?.items ?? [])
+        .filter((item) => importPicked.includes(item.id))
+        .map((item) => `【知识库】${item.title}\n${(item.content_raw || "").trim()}`)
+        .join("\n\n");
+    } else if (importTarget === "dam") {
+      appended = (damOptions.data?.data ?? [])
+        .filter((item) => importPicked.includes(item.id))
+        .map((item) => {
+          const tags = [...(item.tags?.map((tag) => tag.value) ?? []), ...(item.custom_tags ?? [])].join("、");
+          return `【素材】${item.title || item.original_filename}（${item.file_type}）${tags ? `\n标签：${tags}` : ""}`;
+        })
+        .join("\n\n");
+    }
+    if (appended) setExternalText((prev) => [prev.trim(), appended].filter(Boolean).join("\n\n"));
+    setImportPicked([]);
+    setImportTarget("");
+  };
   const contextPreview = useSWR(
     base.selectedOfferId ? ["topic-context-preview", base.selectedOfferId, base.strategyUnitId] : null,
     ([, offerId, strategyUnitId]) =>
@@ -1156,12 +1242,15 @@ export function TopicStudioRealPage() {
       strategiesLoading={base.strategiesLoading}
       strategyUnitId={base.strategyUnitId}
       onStrategyChange={base.setStrategyUnitId}
+      embedded={embedded}
     >
-      <StudioWorkspaceGrid>
-        <StudioLeftRail>
-          <StrategyContextCard offer={base.selectedOffer} strategy={base.selectedStrategy} preview={contextPreview.data} compact />
-          <TopicContextPreviewCard preview={contextPreview.data} loading={contextPreview.isLoading} error={contextPreview.error} />
-        </StudioLeftRail>
+      <StudioWorkspaceGrid single={hideContextRail}>
+        {hideContextRail ? null : (
+          <StudioLeftRail>
+            <StrategyContextCard offer={base.selectedOffer} strategy={base.selectedStrategy} preview={contextPreview.data} compact />
+            <TopicContextPreviewCard preview={contextPreview.data} loading={contextPreview.isLoading} error={contextPreview.error} />
+          </StudioLeftRail>
+        )}
         <StudioMainColumn>
           <div className="space-y-4">
             <div className="space-y-4">
@@ -1175,6 +1264,33 @@ export function TopicStudioRealPage() {
                   onUrlChange={setExternalUrl}
                   onExtract={extractHotspotUrl}
                   extracting={busyId === "extract-hotspot"}
+                  alwaysOpen
+                  importActions={
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setImportPicked([]);
+                          setImportTarget("knowledge");
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                      >
+                        <BookOpen className="h-3.5 w-3.5" />
+                        从知识库导入
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setImportPicked([]);
+                          setImportTarget("dam");
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                      >
+                        <FolderOpen className="h-3.5 w-3.5" />
+                        从素材中台导入
+                      </button>
+                    </>
+                  }
                 />
 
                 <section className="space-y-2">
@@ -1276,6 +1392,7 @@ export function TopicStudioRealPage() {
               strategyUnitId={base.strategyUnitId}
                   empty="生成结果会实时出现在这里"
               canvas
+              onUseTopic={onUseTopic}
             />
           </div>
           <TopicList
@@ -1289,12 +1406,93 @@ export function TopicStudioRealPage() {
             loading={history.isLoading}
             error={history.error ? getApiErrorMessage(history.error) : ""}
                   empty="暂无已保存选题"
+            onUseTopic={onUseTopic}
           />
           {(history.data?.total ?? 0) > 0 ? (
             <Pager page={historyPage} total={history.data?.total ?? 0} onPage={setHistoryPage} />
           ) : null}
         </StudioMainColumn>
       </StudioWorkspaceGrid>
+
+      {importTarget ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <div className="flex max-h-[80vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+              <h3 className="text-base font-bold text-slate-900">
+                {importTarget === "knowledge" ? "从知识库导入" : "从素材中台导入"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setImportTarget("");
+                  setImportPicked([]);
+                }}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                aria-label="关闭导入弹窗"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 space-y-2 overflow-auto px-5 py-4">
+              {importTarget === "knowledge" ? (
+                knowledgeOptions.isLoading ? (
+                  <StateBox title="正在读取知识库" />
+                ) : (knowledgeOptions.data?.items ?? []).length === 0 ? (
+                  <StateBox title="当前商品还没有知识条目" detail="可先到「知识库」补充，再回来导入" />
+                ) : (
+                  (knowledgeOptions.data?.items ?? []).map((item) => (
+                    <label key={item.id} className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 px-3 py-2.5 hover:bg-slate-50">
+                      <input
+                        type="checkbox"
+                        checked={importPicked.includes(item.id)}
+                        onChange={() => toggleImportPick(item.id)}
+                        className="mt-1"
+                      />
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold text-slate-800">{item.title}</span>
+                        <span className="mt-0.5 line-clamp-2 block text-xs text-slate-500">{item.content_raw || "无正文"}</span>
+                      </span>
+                    </label>
+                  ))
+                )
+              ) : damOptions.isLoading ? (
+                <StateBox title="正在读取素材中台" />
+              ) : (damOptions.data?.data ?? []).length === 0 ? (
+                <StateBox title="素材中台还没有可用素材" detail="可先在「素材资产域 → 素材中台」上传" />
+              ) : (
+                (damOptions.data?.data ?? []).map((item) => (
+                  <label key={item.id} className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 px-3 py-2.5 hover:bg-slate-50">
+                    <input
+                      type="checkbox"
+                      checked={importPicked.includes(item.id)}
+                      onChange={() => toggleImportPick(item.id)}
+                      className="mt-1"
+                    />
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold text-slate-800">{item.title || item.original_filename}</span>
+                      <span className="mt-0.5 block text-xs text-slate-500">
+                        {item.file_type} · {item.original_filename}
+                        {item.tags?.length ? ` · ${item.tags.map((tag) => tag.value).join("、")}` : ""}
+                      </span>
+                    </span>
+                  </label>
+                ))
+              )}
+            </div>
+            <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3">
+              <span className="text-xs text-slate-500">已选 {importPicked.length} 项</span>
+              <button
+                type="button"
+                onClick={applyImport}
+                disabled={importPicked.length === 0}
+                className="rounded-lg bg-blue-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                导入到背景输入
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </StudioShell>
   );
 }
@@ -1311,6 +1509,7 @@ function TopicList({
   error,
   empty,
   canvas = false,
+  onUseTopic,
 }: {
   title: string;
   items: TopicPlanResponse[];
@@ -1323,6 +1522,8 @@ function TopicList({
   error?: string;
   empty: string;
   canvas?: boolean;
+  /** 由创作台传入时，用页内切换步骤取代跳转到独立创作页。 */
+  onUseTopic?: (plan: TopicPlanResponse, target: "article" | "script") => void;
 }) {
   const topicToUrl = (path: string, plan: TopicPlanResponse) => {
     const params = new URLSearchParams();
@@ -1357,12 +1558,33 @@ function TopicList({
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <Link href={topicToUrl("/content/script", plan)} className="rounded-md border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-blue-50 hover:text-blue-700">
-                脚本
-              </Link>
-              <Link href={topicToUrl("/content/article", plan)} className="rounded-md border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-blue-50 hover:text-blue-700">
-                内容
-              </Link>
+              {onUseTopic ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onUseTopic(plan, "script")}
+                    className="rounded-md border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-blue-50 hover:text-blue-700"
+                  >
+                    写脚本
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onUseTopic(plan, "article")}
+                    className="rounded-md border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-blue-50 hover:text-blue-700"
+                  >
+                    写内容
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link href={topicToUrl("/content/studio?step=3", plan)} className="rounded-md border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-blue-50 hover:text-blue-700">
+                    脚本
+                  </Link>
+                  <Link href={topicToUrl("/content/studio?step=2", plan)} className="rounded-md border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-blue-50 hover:text-blue-700">
+                    内容
+                  </Link>
+                </>
+              )}
               <RatingButtons value={plan.user_rating} disabled={busyId === plan.id} onRate={(rating) => onRate(plan.id, rating)} />
               <button
                 type="button"
@@ -1404,11 +1626,31 @@ export function ArticleStudioRealPage() {
   return <TextStudioRealPage mode="article" />;
 }
 
-function TextStudioRealPage({ mode }: { mode: StudioMode }) {
-  const base = useStudioBase();
+export function TextStudioRealPage({
+  mode,
+  embedded = false,
+  providedBase,
+  initialTopic,
+  initialTopicPlanId,
+  hideContextRail = false,
+  showPublishAction = false,
+}: {
+  mode: StudioMode;
+  embedded?: boolean;
+  providedBase?: StudioBase;
+  initialTopic?: string;
+  initialTopicPlanId?: string;
+  /** 上下文摘要已由外层（创作台步骤条）展示时，隐藏左侧上下文栏。 */
+  hideContextRail?: boolean;
+  /** 创作台内展示“送到发布中心”：建审核批次 → 提交 → 跳发布中心。 */
+  showPublishAction?: boolean;
+}) {
+  const router = useRouter();
+  const fallbackBase = useStudioBase();
+  const base = providedBase ?? fallbackBase;
   const searchParams = useSearchParams();
-  const [topic, setTopic] = useState(searchParams.get("topic") || "");
-  const topicPlanId = searchParams.get("topic_plan_id") || "";
+  const [topic, setTopic] = useState(initialTopic ?? (searchParams.get("topic") || ""));
+  const topicPlanId = initialTopicPlanId ?? (searchParams.get("topic_plan_id") || "");
   const [reference, setReference] = useState("");
   const [externalUrl, setExternalUrl] = useState("");
   const [language, setLanguage] = useState("zh-CN");
@@ -1443,6 +1685,65 @@ function TextStudioRealPage({ mode }: { mode: StudioMode }) {
   const [coverSuggestionEmpty, setCoverSuggestionEmpty] = useState(false);
   const coverSuggestionPendingRef = useRef(false);
   const resumedCoverPollsRef = useRef(new Set<string>());
+
+  const [sendingPublish, setSendingPublish] = useState(false);
+  const [sendingStoryboard, setSendingStoryboard] = useState(false);
+  const [storyboardSentId, setStoryboardSentId] = useState("");
+  const workspaceId = useGeneralStore((state) => state.currentWorkspace?.id || "");
+
+  /**
+   * 创作台专用：把刚生成的作品直接送进发布中心。
+   * 复用既有契约——先建审核批次，再提交（未指定达人时传 null），
+   * 提交成功后发布中心才会出现对应发布任务，因此带着 creation_id 跳转。
+   */
+  const sendToPublish = async (creation: CreationResponse) => {
+    setSendingPublish(true);
+    setError("");
+    try {
+      const batch = await creationsApi.createReviewBatch({
+        creation_ids: [creation.id],
+        target_type: "creation",
+        note: "创作台直接送发布中心",
+      });
+      await creationsApi.submitReviewList(batch.review_batch_id, {
+        items: [{ creation_id: creation.id, kol_profile_id: null }],
+      });
+      router.push(`/content/publish?content_id=${creation.id}`);
+    } catch (err) {
+      setError(getApiErrorMessage(err, "送到发布中心失败"));
+    } finally {
+      setSendingPublish(false);
+    }
+  };
+
+  /**
+   * 脚本专用：把当前脚本直接写入素材资产域的「分镜脚本」。
+   * 分镜脚本不走审核，写入后即可在 DAM 侧用于拍摄与成品视频关联。
+   */
+  const sendToStoryboard = async (creation: CreationResponse) => {
+    if (!workspaceId) {
+      setError("请先选择工作区");
+      return;
+    }
+    const content = getCreationText(creation).trim();
+    if (!content) {
+      setError("当前脚本正文为空，无法发送");
+      return;
+    }
+    setSendingStoryboard(true);
+    setError("");
+    try {
+      await damService.createLocalScript(workspaceId, {
+        title: (creation.title || "未命名脚本").slice(0, 255),
+        content,
+      });
+      setStoryboardSentId(creation.id);
+    } catch (err) {
+      setError(getApiErrorMessage(err, "发送到分镜脚本失败"));
+    } finally {
+      setSendingStoryboard(false);
+    }
+  };
 
   const sourceApp = mode === "article" ? "content_studio" : "script_writer";
   const title = mode === "article" ? "图文创作工作室" : "脚本创作工作室";
@@ -2108,11 +2409,14 @@ function TextStudioRealPage({ mode }: { mode: StudioMode }) {
       strategiesLoading={base.strategiesLoading}
       strategyUnitId={base.strategyUnitId}
       onStrategyChange={base.setStrategyUnitId}
+      embedded={embedded}
     >
-      <StudioWorkspaceGrid>
-        <StudioLeftRail>
-          <StrategyContextCard offer={base.selectedOffer} strategy={base.selectedStrategy} preview={contextPreview.data} compact />
-        </StudioLeftRail>
+      <StudioWorkspaceGrid single={hideContextRail}>
+        {hideContextRail ? null : (
+          <StudioLeftRail>
+            <StrategyContextCard offer={base.selectedOffer} strategy={base.selectedStrategy} preview={contextPreview.data} compact />
+          </StudioLeftRail>
+        )}
 
         <StudioMainColumn>
           <div className="space-y-4">
@@ -2218,6 +2522,29 @@ function TextStudioRealPage({ mode }: { mode: StudioMode }) {
               actions={
                 currentCreation ? (
                   <div className="flex items-center gap-2">
+                    {showPublishAction ? (
+                      <button
+                        type="button"
+                        disabled={sendingPublish}
+                        onClick={() => void sendToPublish(currentCreation)}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-100 disabled:opacity-50"
+                      >
+                        {sendingPublish ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                        送到发布中心
+                      </button>
+                    ) : null}
+                    {mode === "script" ? (
+                      <button
+                        type="button"
+                        disabled={sendingStoryboard}
+                        onClick={() => void sendToStoryboard(currentCreation)}
+                        title="写入素材资产域的分镜脚本，无需审核"
+                        className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        {sendingStoryboard ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}
+                        {storyboardSentId === currentCreation.id ? "已发送到分镜脚本" : "发送到分镜脚本"}
+                      </button>
+                    ) : null}
                     <RatingButtons value={currentCreation.user_rating} disabled={busyId === currentCreation.id} onRate={(rating) => rate(currentCreation.id, rating)} />
                     <button type="button" onClick={() => remove(currentCreation.id)} className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-500">
                       <Trash2 className="h-4 w-4" />

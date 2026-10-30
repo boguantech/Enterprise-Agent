@@ -104,6 +104,7 @@ export interface ReviewListSubmitResponse {
 
 export interface UpdateSectionRequest {
   new_text?: string;
+  media_id?: string | null;
 }
 
 export interface RefineSectionsRequest {

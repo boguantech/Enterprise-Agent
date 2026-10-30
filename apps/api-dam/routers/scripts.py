@@ -201,7 +201,10 @@ async def get_local_script(
     visibility_condition = _build_script_visibility_conditions(current_user, dam_role)
     if visibility_condition is not None and script.status != "approved" and script.created_by != current_user.id:
         raise HTTPException(status_code=404, detail="Script not found")
-
+    script._review_task = (await db.execute(select(ReviewTask).where(
+        ReviewTask.workspace_id == workspace_id, ReviewTask.target_type == "script",
+        ReviewTask.target_id == script.id,
+    ).order_by(ReviewTask.updated_at.desc()))).scalars().first()
     return ok(_serialize_local_script(script))
 
 
@@ -245,14 +248,6 @@ async def patch_local_script(
     if body.status is not None:
         raise HTTPException(status_code=422, detail="Script review status is controlled by ReviewTask")
 
-    changed = False
-    if body.title is not None:
-        script.title = body.title
-        changed = True
-    if body.content is not None:
-        script.content = body.content
-        changed = True
-
     task = (
         await db.execute(
             select(ReviewTask)
@@ -263,6 +258,7 @@ async def patch_local_script(
                 ReviewTask.source_domain == "dam",
             )
             .order_by(ReviewTask.updated_at.desc())
+            .with_for_update()
         )
     ).scalars().first()
     if task is None:
@@ -277,7 +273,11 @@ async def patch_local_script(
             created_by=script.created_by,
         )
         db.add(task)
-    if changed:
+    if body.title is not None or body.content is not None:
+        if body.title is not None:
+            script.title = body.title
+        if body.content is not None:
+            script.content = body.content
         script.status = "pending_review"
         task.status = "pending_review"
         task.display_title = script.title

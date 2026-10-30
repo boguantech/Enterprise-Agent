@@ -144,7 +144,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     except Exception as e:
         logger.warning("prompt overlay seeding failed: %s", e)
 
-    # 3. Background startup tasks (hash backfill + re-queue stuck parses)
+    # 3. Recover interrupted work after a restart.
     task = asyncio.create_task(_startup_recovery())
     task.add_done_callback(_log_task_exception)
     worker_task = None
@@ -200,41 +200,16 @@ def _log_task_exception(task: "asyncio.Task") -> None:
 
 
 async def _startup_recovery() -> None:
-    """Backfill missing file hashes and re-queue stuck assets on startup."""
-    import hashlib
+    """Recover account bindings, interrupted tasks and stuck assets on startup."""
     import logging
-    import os
 
     from sqlalchemy import select
 
-    from app.adapters.storage import LocalStorageAdapter
     from app.database import async_session_factory
     from app.models.asset import Asset
 
-    storage = LocalStorageAdapter()
-
     try:
-        # 1. Backfill file_hash for assets that predate the feature
-        async with async_session_factory() as session:
-            result = await session.execute(
-                select(Asset).where(Asset.file_hash.is_(None), Asset.storage_uri.isnot(None))
-            )
-            assets_no_hash = list(result.scalars().all())
-            backfilled = 0
-            for asset in assets_no_hash:
-                try:
-                    path = storage.get_absolute_path(asset.storage_uri)
-                    if os.path.exists(path):
-                        with open(path, "rb") as f:
-                            asset.file_hash = hashlib.sha256(f.read()).hexdigest()
-                        backfilled += 1
-                except Exception as e:
-                    logger.warning("Hash backfill failed for asset %s: %s", asset.id, e)
-            if backfilled:
-                await session.commit()
-                logger.info("Startup: backfilled file_hash for %d assets", backfilled)
-
-        # 2. Rebind legacy accounts to their historical workspace and
+        # 1. Rebind legacy accounts to their historical workspace and
         #    recover task rows left running by a worker crash.
         async with async_session_factory() as session:
             from app.application.workspace_binding_service import (
@@ -256,7 +231,7 @@ async def _startup_recovery() -> None:
             if recovered:
                 logger.info("Startup: recovered %d stale running tasks", recovered)
 
-        # 3. Re-queue assets stuck in pending/processing from a previous run
+        # 2. Re-queue assets stuck in pending/processing from a previous run
         async with async_session_factory() as session:
             result = await session.execute(
                 select(Asset.id).where(
@@ -283,7 +258,7 @@ async def _startup_recovery() -> None:
                     await enqueue_asset_parse(session, asset_id)
                 await session.commit()
 
-        # 4. Reconcile the google media-provider mirror with the current
+        # 3. Reconcile the google media-provider mirror with the current
         # gemini LLM config. The mirror is normally maintained by hooks in
         # LLM CRUD, but pre-existing gemini rows (created before the hooks
         # landed) need a one-shot backfill — and we run it every boot so

@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import uuid
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class KnowledgeInferenceReport(BaseModel):
@@ -52,3 +52,29 @@ class KnowledgeInferenceReport(BaseModel):
     """Populated when ``success=False`` — the friendly LLM error
     message (same format as ``_friendly_llm_error`` returns to the
     WebUI). When ``success=True`` this is None."""
+
+
+class KnowledgeCandidate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    title: str = Field(min_length=1, max_length=512)
+    content_raw: str = Field(min_length=1)
+    confidence: float = Field(ge=0, le=1)
+
+    @model_validator(mode="after")
+    def separate_title_and_body(self):
+        if self.title == self.content_raw:
+            raise ValueError("Knowledge title must summarize rather than duplicate the body")
+        return self
+
+
+class KnowledgeInferenceOutput(BaseModel):
+    """The provider contract shared by streaming, REST and MCP inference."""
+    model_config = ConfigDict(extra="forbid")
+    description: str | None = None
+    selling_point: list[KnowledgeCandidate]
+    audience: list[KnowledgeCandidate]
+    scenario: list[KnowledgeCandidate]
+    pain_point: list[KnowledgeCandidate]
+    faq: list[KnowledgeCandidate]
+    objection: list[KnowledgeCandidate]
+    proof: list[KnowledgeCandidate]

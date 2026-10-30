@@ -30,6 +30,7 @@ from models.upload_task import FolderDownloadTask
 from models.media_file import MediaFile
 from integrations.oss_client import open_file_stream, multipart_upload_file, delete_file
 from integrations.contract import redact_log_value
+from routers.folders import _folder_media_conditions
 from workers.readiness import heartbeat
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -42,10 +43,12 @@ def _build_zip_storage_key(task: FolderDownloadTask) -> str:
     return f"downloads/folder-zips/{task.workspace_id}/{task.requested_by}/{task.id}/{uuid.uuid4().hex}.zip"
 
 
-def _build_archive_name(media_file: MediaFile, used_names: set) -> str:
+def _build_archive_name(media_file: MediaFile, folder_name: str, used_names: set) -> str:
+    root = str(media_file.folder_name or "").strip().replace("\\", "/")
     relative_path = str(media_file.relative_path or "").strip().replace("\\", "/")
-    original_name = os.path.basename(media_file.storage_key)
-    candidate = relative_path or original_name
+    full_path = "/".join(part for part in (root, relative_path) if part)
+    prefix = f"{folder_name.rstrip('/')}/"
+    candidate = full_path[len(prefix):] if full_path.startswith(prefix) else (relative_path or os.path.basename(media_file.storage_key))
     base, ext = os.path.splitext(candidate)
     index = 2
     while candidate in used_names:
@@ -121,7 +124,7 @@ def build_archive(task: FolderDownloadTask, files: list[MediaFile]) -> tuple[str
         used_names: set = set()
         with zipfile.ZipFile(zip_temp_path, mode="w", compression=zipfile.ZIP_STORED, allowZip64=True) as archive:
             for media_file in files:
-                archive_name = _build_archive_name(media_file, used_names)
+                archive_name = _build_archive_name(media_file, task.folder_name, used_names)
                 source = open_file_stream(media_file.storage_key)
                 try:
                     with archive.open(archive_name, "w") as target:
@@ -151,7 +154,7 @@ def build_archive(task: FolderDownloadTask, files: list[MediaFile]) -> tuple[str
 async def process_task(task: FolderDownloadTask) -> None:
     async with async_session_factory() as db:
         files = list((await db.execute(select(MediaFile).where(
-            MediaFile.folder_name == task.folder_name, MediaFile.workspace_id == task.workspace_id,
+            _folder_media_conditions(task.folder_name), MediaFile.workspace_id == task.workspace_id,
             MediaFile.availability == "available",
         ).order_by(MediaFile.id))).scalars().all())
     work = asyncio.create_task(asyncio.to_thread(build_archive, task, files))

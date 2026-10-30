@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import ForeignKey, Integer, String, Text
+from sqlalchemy import ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -9,6 +9,15 @@ from app.models.base import BaseModel
 
 class BrandKit(BaseModel):
     __tablename__ = "brandkits"
+    __table_args__ = (
+        Index(
+            "uq_brandkits_one_workspace_brand",
+            "scope_id",
+            unique=True,
+            postgresql_where=text("scope_type = 'workspace'"),
+            sqlite_where=text("scope_type = 'workspace'"),
+        ),
+    )
 
     scope_type: Mapped[str] = mapped_column(String(32), nullable=False)
     scope_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)

@@ -9,7 +9,7 @@ import pytest
 
 from config import settings
 from integrations import oss_client
-from routers.media import download_media
+from routers.media import download_media, preview_media
 
 
 @pytest.mark.asyncio
@@ -63,3 +63,35 @@ async def test_media_download_preserves_original_filename(
     assert observed["public"] == (audience == "browser")
     assert observed["expires"] == min(settings.MEDIA_DOWNLOAD_EXPIRE_SECONDS, 3600)
     assert response["data"]["url"] == "https://storage.stub.invalid/download"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("representation", "expected_key", "expected_mime"),
+    [
+        ("thumbnail", "stub/thumb.jpg", "image/jpeg"),
+        ("original", "stub/original.png", "image/png"),
+    ],
+)
+async def test_media_preview_selects_thumbnail_or_original(monkeypatch, representation, expected_key, expected_mime):
+    media = SimpleNamespace(
+        id=uuid.uuid4(), workspace_id=uuid.uuid4(), availability="available", file_type="image",
+        thumbnail_key="stub/thumb.jpg", storage_key="stub/original.png", mime_type="image/png",
+        resource_version=3,
+    )
+    observed = {}
+
+    class StubDB:
+        async def execute(self, statement):
+            return SimpleNamespace(scalar_one_or_none=lambda: media)
+
+    def stub_preview(storage_key, *, public):
+        observed["key"] = storage_key
+        observed["public"] = public
+        return "https://storage.stub.invalid/preview"
+
+    monkeypatch.setattr("routers.media.get_preview_url", stub_preview)
+    response = await preview_media(media.workspace_id, media.id, StubDB(), "browser", representation)
+
+    assert observed == {"key": expected_key, "public": True}
+    assert response["data"]["mime_type"] == expected_mime

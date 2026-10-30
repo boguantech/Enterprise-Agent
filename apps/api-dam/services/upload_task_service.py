@@ -9,17 +9,23 @@
 3. pending → ready 只允许发生一次，select_for_update 保证幂等
 4. 后处理（打标/通知）在事务提交后异步触发，失败不回滚主流程
 """
+import asyncio
 import logging
 import os
 import uuid
+import shutil
+import subprocess
+import tempfile
+from contextlib import closing
+from pathlib import Path
 import hashlib
 from datetime import datetime, timezone, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from config import settings
-from integrations.oss_client import get_oss_presign_post, head_object
+from config import settings, MAX_UPLOAD_BYTES
+from integrations.oss_client import get_oss_presign_post, head_object, open_file_stream, put_object_bytes
 from integrations.content_gateway import ContentGatewayError, content_gateway
 from models.media_file import MediaFile
 from models.finished_video import FinishedVideo
@@ -38,7 +44,7 @@ def _determine_file_type(filename: str, mime_type: str) -> str:
     ext = ext.lower().lstrip(".")
     if ext in {"mp4", "mov", "avi", "mkv", "webm"}:
         return "video"
-    if ext in {"jpg", "jpeg", "png", "gif", "webp", "bmp"}:
+    if ext in {"jpg", "jpeg", "png", "gif", "webp", "bmp", "tif", "tiff"}:
         return "image"
     if ext in {"zip", "rar", "7z", "tar", "gz"}:
         return "package"
@@ -144,7 +150,7 @@ async def create_upload_task(
         task.resource_type, workspace_name, workspace_id, user_name, user_id, data.filename
     )
     task.storage_key = storage_key
-    await db.commit()
+    await db.flush()
     await db.refresh(task)
 
     policy = get_oss_presign_post(storage_key, expire_seconds=expire_seconds)
@@ -184,10 +190,8 @@ async def confirm_upload_task(
     Step 4 (前端主动 confirm): 验证 OSS 对象存在后落库。
     旧: UploadTaskConfirmView.post()
 
-    返回 (detail, media_file_id)
-    - 已 ready: 直接返回 'ok' 和已有 media_file_id
-    - pending + OSS 存在: 落库，返回新 media_file_id
-    - pending + OSS 不存在: 标记 failed，抛出异常
+    返回 (detail, 对应类型的资源ID)。
+    已ready回读资源；pending验证对象后落库；对象缺失抛错并保留可重试任务。
 
     select_for_update 保证幂等，防止确认请求并发导致重复落库。
     """
@@ -202,24 +206,13 @@ async def confirm_upload_task(
         if task is None:
             raise ValueError("task_not_found")
 
-        if task.status == "ready":
-            return "ok", task.media_file_id
-
-        if task.status != "pending":
+        if task.status not in {"pending", "ready"}:
             raise ValueError(f"task_status_conflict:{task.status}")
-
-        meta = head_object(task.storage_key)
-        if meta is None:
-            task.status = "failed"
-            task.error_message = "OSS 对象不存在，确认失败"
-            await db.flush()
-            raise ValueError("oss_object_missing")
-
-        media_file = await _finalize_upload_task(
-            db, task, meta=meta, completion_note="前端主动确认"
-        )
-
-    await db.commit()  # 提交事务
+        if task.status == "pending":
+            meta = head_object(task.storage_key)
+            if meta is None:
+                raise ValueError("oss_object_missing")
+            await _finalize_upload_task(db, task, meta=meta, completion_note="前端主动确认")
 
     # 返回对应的资源 ID
     if task.resource_type == "script":
@@ -235,7 +228,7 @@ async def confirm_upload_task(
         )
         return "ok", video_result.scalar_one_or_none()
     else:
-        return "ok", media_file.id if media_file else None
+        return "ok", task.media_file_id
 
 
 async def _finalize_upload_task(
@@ -259,6 +252,8 @@ async def _finalize_upload_task(
 
     storage_key = task.storage_key
     actual_size = meta["content_length"]
+    if actual_size > MAX_UPLOAD_BYTES:
+        raise ValueError("upload_file_too_large")
     mime_type = meta.get("content_type", "") or task.content_type
 
     # 根据 resource_type 分流
@@ -433,6 +428,35 @@ async def _finalize_upload_task(
         return media_file
 
 
+def _ffmpeg_thumbnail(storage_key: str) -> bytes:
+    """Render the first usable frame of an image or video as a JPEG cover.
+
+    ffmpeg already ships in the DAM image, so both media types share one
+    converter instead of adding an image library just for thumbnails.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        source = Path(directory) / "source"
+        target = Path(directory) / "thumb.jpg"
+        with closing(open_file_stream(storage_key)) as stream, source.open("wb") as output:
+            shutil.copyfileobj(stream, output, length=1024 * 1024)
+        command = ["ffmpeg", "-y", "-threads", "1", "-filter_threads", "1",
+            "-i", str(source), "-frames:v", "1", "-vf", "scale='min(480,iw)':-2",
+            "-q:v", "3", str(target)]
+        subprocess.run(command, check=True, capture_output=True)
+        return target.read_bytes()
+
+
+async def _store_thumbnail(task: UploadTask) -> str:
+    file_type = _determine_file_type(task.original_filename, task.content_type)
+    if file_type in {"image", "video"}:
+        content = await asyncio.to_thread(_ffmpeg_thumbnail, task.storage_key)
+    else:
+        return ""
+    key = f"{task.storage_key}.thumb.jpg"
+    await asyncio.to_thread(put_object_bytes, key, content, "image/jpeg")
+    return key
+
+
 async def run_upload_post_process(
     db: AsyncSession,
     media_file: MediaFile | None,
@@ -447,6 +471,13 @@ async def run_upload_post_process(
     """
     if media_file is None or task.resource_type != "media":
         return
+
+    try:
+        if not media_file.thumbnail_key:
+            media_file.thumbnail_key = await _store_thumbnail(task)
+            await db.flush()
+    except Exception as e:
+        logger.exception("thumbnail_generation_failed media_file_id=%s", media_file.id)
 
     try:
         await _apply_tags(db, media_file, task)

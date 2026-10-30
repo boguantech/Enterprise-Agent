@@ -1321,3 +1321,58 @@ Chromium 是当前 DAM 联合验收的必需真实 Cookie 浏览器路径；Fire
 | 中断的图片作业回收 | 通过 | 图片生成是请求内同步执行，客户端断开/代理超时/容器重启会把行永久留在 `processing`（适配器自身的 600s 预算随任务一起消失），且没有别的回收者。现于启动时把超过 1800s 的 `processing` 行置 `failed` 并写明可重试。**实测**：31 分钟的那条被置 `failed`（`生成过程中断（服务重启或连接中断），请重新发起生成。`），20 分钟的那条**未被动**（阈值内）。 |
 
 
+
+## 2026-10-23 工单批次终验（2026-10-24收尾）
+
+| 检查项 | 角色 | 结果 | 备注 |
+|---|---|---|---|
+| Cookie登录与工作空间 | 全局管理员 | 通过 | EgoLite真实登录，Integration Test Workspace，无localStorage mock token |
+| 多资料提取与单商品创建 | 全局管理员 | 通过 | 两TXT成功、无效PDF失败，重试/移除/来源预览；DB14条知识无标题正文重复 |
+| 两入口知识编辑与问答 | 全局管理员 | 通过 | 编辑/取消/刷新，Markdown列表粗体，思考展开折叠 |
+| Content素材 | 全局管理员 | 通过 | 12582966字节BMP、62字节TXT成功，超25MiB拒绝，失败重试不重复成功项；preview1823字节 |
+| DAM上传与失败重试 | 全局管理员 | 通过 | 原图DB/HEAD12582966，thumbnail2905；本页断网注入失败后恢复重试成功 |
+| 颜色按ID与窄容器 | 全局管理员 | 通过 | 第二custom改ABCDEF，刷新其余111111/333333不变；输入宽134px |
+| 删除取消/确认 | 全局管理员 | 通过 | 隔离商品取消保留，确认后刷新404、关联知识0；未删除生产商品 |
+| 脚本/审核/发布/助手 | 全局管理员 | 通过（只读回归） | 详情/筛选/刷新/会话切换截图，无审批和对外发布 |
+| fixture清理 | 全局管理员 | 通过（逻辑删除合同） | Content已清除，DAM列表无测试项、availability=deleted；缩略图对象仍保留，不宣称物理全清 |
+
+报告及前后图：`temp/data/issues/reports/2026-10-23-weekly.md`。定向17通过，完整Content620通过/8跳过/1既有OpenAPI漂移失败；本地Docker构建与线上EgoLite验收不可表述成独立本地全栈E2E。
+
+## 2026-10-26 工单批次终验
+
+| 检查项 | 角色 | 结果 | 备注 |
+|---|---|---|---|
+| Cookie与回归入口 | 全局管理员 | 通过 | EgoLite真实会话；登录、素材、脚本、审核、知识库、发布、助手均打开截图；发布只读 |
+| 01 完整Markdown | 全局管理员 | 通过 | 本地脚本尾标超摘要仍显示；真实Content方案正文标题/强调/列表/表格 |
+| 02/13 审核轮次 | 全局管理员 | 通过 | 同task三轮1→2/3→4/5→6；同轮回放200不递增，旧版本409，三份成功回执；本地脚本无Content outbox |
+| 03 脚本必选 | 全局管理员 | 通过 | 未选禁提交；选择自建已通过脚本后真实上传成片 |
+| 04 当前驳回理由 | 全局管理员 | 通过 | 脚本显示“验收：镜头二需补充动作”；重提通过后当前理由清空 |
+| 05 DAM视频预览 | 全局管理员 | 通过 | 原4855B视频派生1813B/480×270图；页面实际thumb.jpg显示 |
+| 06 防重与恢复 | 全局管理员 | 通过 | 丢失确认响应仍只有一次create/store/confirm；成片同任务重试完成；最终共享上传器自动GET ready完成，无手动重试 |
+| 07/12 业务字段 | 全局管理员 | 通过 | 真实提交人/审核人golden.super-admin；成片8列8格，上传人与脚本各归其列；未知脚本标题显示“未返回” |
+| 08 预览回填与新生图 | 全局管理员 | 通过 | DAM3/Content35逐条对象/尺寸检查；原大小未变；新图1640577B→22446B/512²独立预览，素材页thumbnail、原图下载200 |
+| 09 大文件与续期 | 全局管理员 | 通过（列明样本） | 400/500MiB多页TIFF真实上传，超限零创建；ExpiredToken为显式故障注入，同任务续期；主进程VmHWM103824KiB，无单帧500MiB压力结论 |
+| 10 助手新输出 | 全局管理员 | 通过 | 真实新会话3列表/3strong/中文引号；历史内容与解析器未改 |
+| 11 文件夹归属与释放 | 全局管理员 | 通过 | A打包/B普通标签且禁用；轮询网络错误注入、切空间后无进度污染、返回两按钮释放；真实ZIP340505B，2项共340277B |
+| 浏览器下载取证 | 全局管理员 | 通过（替代取证） | SDK download事件超时未得到文件；同一真实任务经浏览器fetch保存ZIP并检查条目，不冒称事件捕获成功 |
+| 隔离资源清理 | 全局管理员 | 通过（审计保留） | 本批自建资源经已有API删除；Content/脚本404，DAM素材列表无acceptance项；回执/删除事实/任务和派生缩图不强删 |
+
+证据及前后图：temp/data/issues/reports/2026-10-26-weekly.md；自动化基线失败与跳过项见该报告，不等同全平台零缺陷。
+
+## 2026-10-30 创作台与审核发布链路
+
+本地真实环境：PostgreSQL 16（studio-pg，已跑 `alembic upgrade head` 含 `brand1_one_workspace_brand`）、content-api `127.0.0.1:8001`、`next dev --webpack` `127.0.0.1:3000`。账号 `accept@example.com`（workspace_admin）经 `/api/v1/auth/signin` 拿 HttpOnly `od_access_token`，浏览器不持 token。截图在 `artifacts/browser-replay/studio-flow-20261030/`。
+
+| 检查项 | 角色 | 结果 | 备注 |
+|---|---|---|---|
+| 1 品牌与产品同页 | workspace_admin | 通过 | `/content/offers` 上方品牌资产、下方产品服务（验收产品 1 个），文案写明一个工作区只有一个品牌；产品卡无品牌规范入口。截图 `02-offers.png`。 |
+| 2 AI 助手与图片创作并入创作工具 | workspace_admin | 通过 | 侧栏创作工具组含创作台、图片创作、AI 助手、审核中心、发布中心。截图 `01-nav.png`。 |
+| 3 创作台流水线与旧路由跳转 | workspace_admin | 通过 | 复跑：`/content/topic`、`/content/article`、`/content/script` 各 307 到 `/content/studio?step=1/2/3`，页面高亮的步骤分别是选题、内容、脚本。在脚本步点「选题」回到选题。截图 `08-studio-script-step.png`、`09-studio-back-to-topic.png`。 |
+| 4/5 图片进审核再进发布 | workspace_admin | 部分通过 | 审核中心与发布中心的类型筛选都含图片；审核通过的图文在发布中心可发布列表显示（截图 `06b-publish-now.png`）。图片任务完成生成 Creation 并由审核提交产生发布任务，由 `tests/test_studio_review_flow.py` 覆盖。本次点击没有真实生图凭据。 |
+| 6 知识库从素材中台导入 | workspace_admin | 通过 | 复跑：打开「从素材中台导入」后列表出现 DAM 里的「可引用素材」，勾选后 `POST /api/v1/knowledge/batch-upsert` 返回 200，知识条目 `reference.png` 的 `source_ref` 为 `dam:4bde8555-…`。截图 `10-knowledge-dam-picker.png`、`11-knowledge-imported.png`。 |
+| 7 创作台引用知识库与素材中台 | workspace_admin | 通过 | 复跑：选题步点「从素材中台导入」，`GET /api/v1/assets/dam-candidates?page_size=50` 返回 200，弹层列出「可引用素材」。截图 `14-studio-dam-import.png`。 |
+| 8 发布内容回投 | workspace_admin | 通过 | 复跑：配置草稿里点「送素材中台」，`POST /publish/jobs/{id}/return?target=asset_library` 返回 200，只新增一条 DAM 素材、不新增知识条目。再点「送知识库」返回 200，同一条知识条目被更新，并在同一请求里再投影一条 DAM 素材。截图 `12-return-asset-library.png`、`13-return-knowledge.png`。 |
+| 工作区品牌唯一（后端） | workspace_admin | 通过 | `POST /api/v1/brandkits` 第一次 201；数据库留下 `uq_brandkits_one_workspace_brand` 部分唯一索引与既有 `uq_brandkit_scope`。 |
+
+未覆盖：真实图片生成（没有图片生成凭据）。素材中台导入与发布回投已在本地 DAM（`127.0.0.1:8002`）和 S3 兼容存储（rustfs，`127.0.0.1:9000`）上点通；官方 `minio/minio` 镜像拉不下来，存储用的是同一套 S3 接口。
+

@@ -8,6 +8,7 @@ import os
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Literal
 from tempfile import TemporaryDirectory
 
 from sqlalchemy import delete, select
@@ -23,7 +24,7 @@ from app.adapters.dam_contract import (
 )
 from app.adapters.storage import StorageAdapter
 from app.application.dam_identity_service import dam_binding_resolver
-from app.exceptions import ConflictError, NotFoundError
+from app.exceptions import AppError, ConflictError, NotFoundError
 from app.infrastructure.asset_repo import AssetProcessingJobRepository, AssetRepository, AssetSliceRepository
 from app.models.asset import Asset
 from app.models.asset_slice import AssetSlice
@@ -35,6 +36,7 @@ logger = logging.getLogger(__name__)
 
 _AUTO_TAG_SEMAPHORE: asyncio.Semaphore | None = None
 AUTO_TAG_TIMEOUT_SECONDS = 120
+ASSET_UPLOAD_MAX_BYTES = 25 * 1024 * 1024
 
 
 def _asset_job_timestamp() -> datetime:
@@ -127,22 +129,17 @@ class AssetService:
                 if source_availability in {"available", "unavailable", "deleted"}
                 else "unavailable"
             )
-            preview_availability = (
-                "fallback"
-                if asset.asset_type == "image" and availability == "available"
-                else "unavailable"
-            )
+            # DAM references do not persist local previews; their cover is read through the DAM contract.
+            preview_availability = "unavailable"
         elif asset.asset_type == "copy":
             availability = "available"
             preview_availability = "unavailable"
         else:
             original_available = self._stored_file_exists(asset.storage_uri)
-            preview_available = self._stored_file_exists(asset.preview_uri)
+            preview_available = asset.preview_uri != asset.storage_uri and self._stored_file_exists(asset.preview_uri)
             availability = "available" if original_available else "unavailable"
             if preview_available:
                 preview_availability = "available"
-            elif asset.asset_type == "image" and original_available:
-                preview_availability = "fallback"
             else:
                 preview_availability = "unavailable"
 
@@ -163,6 +160,8 @@ class AssetService:
         mime_type: str | None,
         meta: AssetUploadMeta,
     ) -> Asset:
+        if len(file_content) > ASSET_UPLOAD_MAX_BYTES:
+            raise AppError("ASSET_FILE_TOO_LARGE", "单个素材文件不能超过 25 MiB。", 413)
         import hashlib
         file_hash = hashlib.sha256(file_content).hexdigest()
         storage_uri = await self.storage.save_file(
@@ -280,6 +279,7 @@ class AssetService:
         asset: Asset,
         *,
         local_user_id: uuid.UUID,
+        representation: Literal["original", "thumbnail"],
     ):
         require_real_mode_configuration()
         if asset.source_domain != "dam" or not asset.source_resource_id:
@@ -292,7 +292,9 @@ class AssetService:
             local_user_id=local_user_id,
             local_workspace_id=asset.scope_id,
         )
-        access = await get_dam_contract_client().get_media_download(
+        client = get_dam_contract_client()
+        operation = client.get_media_download if representation == "original" else client.get_media_preview
+        access = await operation(
             binding=binding,
             media_id=uuid.UUID(asset.source_resource_id),
             audience="service",
@@ -601,7 +603,7 @@ class AssetService:
                     )
                 dam_source_dir = TemporaryDirectory(prefix="dam_source_")
                 access = await self.get_dam_media_access(
-                    asset, local_user_id=local_user_id
+                    asset, local_user_id=local_user_id, representation="original"
                 )
                 file_path = str(
                     Path(dam_source_dir.name)

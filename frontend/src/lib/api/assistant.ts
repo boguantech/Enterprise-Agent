@@ -180,4 +180,7 @@ export const assistantApi = {
 
   deleteMemory: (memoryId: string) =>
     contentApi.delete(`/api/v1/assistant/memories/${memoryId}`).then(unwrapData),
+
+  optimizePrompt: (text: string) =>
+    contentApi.post<{ text: string }>("/api/v1/ai/optimize-prompt", { text }).then(unwrapData),
 };

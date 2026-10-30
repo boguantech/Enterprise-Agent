@@ -36,7 +36,7 @@ test("BrandKit list cards render color surfaces from real palette data", () => {
 });
 
 test("BrandKit detail keeps editing primitives but hides whole-kit destruction", () => {
-  const detail = read("frontend/src/app/(dashboard)/content/brands/[id]/page.tsx");
+  const detail = read("frontend/src/app/(dashboard)/content/brands/_components/brand-kit-editor.tsx");
 
   for (const token of [
     "voicePresets",
@@ -54,7 +54,7 @@ test("BrandKit detail keeps editing primitives but hides whole-kit destruction",
 });
 
 test("BrandKit voice suggestion uses one persistent async job without a success fallback", () => {
-  const detail = read("frontend/src/app/(dashboard)/content/brands/[id]/page.tsx");
+  const detail = read("frontend/src/app/(dashboard)/content/brands/_components/brand-kit-editor.tsx");
   const api = read("frontend/src/lib/api/brands.ts");
 
   for (const token of [
@@ -94,8 +94,7 @@ test("workshop pages are split into focused components with legacy option surfac
     "appsApi.streamTopicStudio",
     "hotspot",
     "topic_plan_id",
-    "/content/script",
-    "/content/article",
+    "topic_plan_id",
   ]) {
     assert.match(topic, new RegExp(token.replace("/", "\\/")), `topic studio should expose ${token}`);
   }
@@ -153,12 +152,16 @@ test("workshop pages are split into focused components with legacy option surfac
   }
 });
 
-test("Topic route imports the shared real page directly to avoid wrapper manifest drift", () => {
-  const topicPage = read("frontend/src/app/(dashboard)/content/topic/page.tsx");
-  const wrapper = read("frontend/src/app/(dashboard)/content/_components/topic-studio.tsx");
-
-  assert.match(topicPage, /from "\.\.\/_components\/studio-real-pages"/, "topic route should directly reuse the shared real page component");
-  assert.match(wrapper, /TopicStudioRealPage as BaseTopicStudioRealPage/, "focused wrapper should remain available for legacy static coverage");
+test("The studio route hosts the shared real pages and the retired routes are gone", () => {
+  const studioPage = read("frontend/src/app/(dashboard)/content/studio/page.tsx");
+  assert.match(studioPage, /TopicStudioRealPage/, "the studio hosts the topic step");
+  for (const retired of ["topic", "article", "script"]) {
+    assert.equal(
+      fs.existsSync(path.join(repoRoot, `frontend/src/app/(dashboard)/content/${retired}/page.tsx`)),
+      false,
+      `${retired} route should redirect through the studio instead of keeping its own page`,
+    );
+  }
 });
 
 test("Article cover submits once and polls the exact ImageJob without a success fallback", () => {

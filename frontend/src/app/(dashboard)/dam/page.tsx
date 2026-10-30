@@ -1,5 +1,7 @@
 "use client";
 
+import { FileResults, useFileBatch } from "@/components/file-batch";
+
 import { useState, useEffect, useRef, useCallback } from "react";
 import {
   FolderOpen,
@@ -22,7 +24,8 @@ import {
   PlayCircle,
 } from "lucide-react";
 import { getApiErrorMessage } from "@/lib/api/http";
-import { damService, type DamMedia, type DamMediaAiTags, type DamTagDimension, type DamUploadTaskDetail, type DamUploadTaskPolicy } from "@/lib/api/dam";
+import { formatBytes } from "@/lib/format-bytes";
+import { damService, uploadDamFile, type DamMedia, type DamMediaAiTags, type DamTagDimension, type DamUploadSession } from "@/lib/api/dam";
 import {
   DAM_FOLDER_DOWNLOAD_FAILED_MESSAGE,
   downloadDamFolder,
@@ -103,11 +106,13 @@ function aiTagStatusLabel(status: string): string {
  * 避免"列表一份、详情另一份"导致两个面互相矛盾。
  */
 function mapMediaFile(media: DamMedia): MediaFile {
+  const relativePath = (media.relative_path || "").replaceAll("\\", "/");
+  const relativeDirectory = relativePath.includes("/") ? relativePath.slice(0, relativePath.lastIndexOf("/")) : "";
   return {
     id: media.id,
     name: media.original_filename || media.title,
     type: (media.file_type === "video" ? "video" : media.file_type === "image" ? "image" : "document") as MediaFile["type"],
-    size: `${media.file_size} B`,
+    size: formatBytes(media.file_size),
     uploadedAt: new Date(media.created_at).toLocaleString("zh-CN"),
     tags: [...media.custom_tags, ...media.tags.map((tag) => tag.value)],
     tagRefs: media.tags.map((tag) => ({
@@ -115,44 +120,11 @@ function mapMediaFile(media: DamMedia): MediaFile {
       dimension_id: tag.dimension_id,
       source: tag.source,
     })),
-    parentFolderId: media.folder_name || undefined,
+    parentFolderId: [media.folder_name, relativeDirectory].filter(Boolean).join("/") || undefined,
     scriptIds: media.script_submission_ids,
     availability: media.availability,
     resourceVersion: media.resource_version,
   };
-}
-
-/**
- * 单一上传执行器：创建/续传两条入口共用「直传 → confirm → 重载」三步，
- * 避免两条入口对该流程给出不同语义。
- *
- * 返回是否成功落库，调用方据此收口未落库横幅——不留下一个已经成功的"待续传"提示。
- */
-async function runUploadTask(
-  workspaceId: string,
-  policy: DamUploadTaskPolicy,
-  file: File,
-  setUploading: (busy: boolean) => void,
-  triggerToast: (message: string) => void,
-  reload: () => Promise<void>,
-): Promise<boolean> {
-  try {
-    const form = new FormData();
-    Object.entries(policy.fields).forEach(([key, value]) => form.append(key, value));
-    form.append("file", file);
-    const uploadResponse = await fetch(policy.upload_url, { method: "POST", body: form });
-    if (!uploadResponse.ok) throw new Error(`STORAGE_UPLOAD_${uploadResponse.status}`);
-    await damService.confirmUploadTask(workspaceId, policy.task_id);
-    await reload();
-    triggerToast("素材上传完成，已写入素材库。");
-    return true;
-  } catch (error) {
-    console.error("Failed to upload DAM media", error);
-    triggerToast("素材上传未完成，请检查权限、OSS 配置或重试。");
-    return false;
-  } finally {
-    setUploading(false);
-  }
 }
 
 export default function DamPage() {
@@ -169,16 +141,20 @@ export default function DamPage() {
   const [files, setFiles] = useState<MediaFile[]>(emptyFiles);
   const [availableScripts, setAvailableScripts] = useState<{ id: string; title: string }[]>([]);
   const [scriptsError, setScriptsError] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
-  /** 已创建但未落库的上传任务：凭据过期后按 id 复读状态再决定续传还是收口。 */
-  const [resumableUpload, setResumableUpload] = useState<{ taskId: string; file: File } | null>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
+  const uploadTasks = useRef(new Map<File, DamUploadSession & { folder: string; relative: string }>());
   const workspaceId = useGeneralStore((state) => state.currentWorkspace?.id || "");
 
   // 下载状态：文件夹归档为异步任务（创建 + 轮询），批量下载为串行逐文件。
-  const [folderDownloadBusy, setFolderDownloadBusy] = useState(false);
+  const [folderDownloadTarget, setFolderDownloadTarget] = useState<{ workspaceId: string; folderName: string } | null>(null);
+  const folderDownloadLock = useRef(false);
   const [batchDownloadBusy, setBatchDownloadBusy] = useState(false);
   const [selectedFileIds, setSelectedFileIds] = useState<Set<string>>(new Set());
+  const [imagePreviewUrls, setImagePreviewUrls] = useState<Record<string, string>>({});
+  const previewRequests = useRef(new Set<string>());
+  const [zoomImage, setZoomImage] = useState<{ name: string; url: string } | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -191,6 +167,7 @@ export default function DamPage() {
       setLoadedWorkspace("");
       setFiles(emptyFiles);
       setFolders([]);
+      setImagePreviewUrls({});
       return;
     }
     const sequence = ++loadSequence.current;
@@ -207,7 +184,7 @@ export default function DamPage() {
       id: folder.name,
       name: folder.name.split("/").at(-1) || folder.name,
       fileCount: folder.total_files,
-      totalSize: `${folder.total_size} B`,
+      totalSize: formatBytes(folder.total_size),
       parentId: folder.name.includes("/") ? folder.name.slice(0, folder.name.lastIndexOf("/")) : null,
     })));
     } catch (error) {
@@ -247,9 +224,6 @@ export default function DamPage() {
   // 注意 task_id 与 media_file_id **不是同一个值**（DAM 落库时 MediaFile 用自己的主键，
   // `upload_task_id` 是另一个列），且 D-04 素材投影不返回 `upload_task_id`——
   // 因此任务 id 只能在创建上传任务时取得，详情面也只能挂在创建/续传这条链上。
-  const [taskState, setTaskState] = useState<DamUploadTaskDetail | null>(null);
-  const [taskStateLoading, setTaskStateLoading] = useState(false);
-  const [taskStateError, setTaskStateError] = useState<string | null>(null);
 
   /**
    * 打开抽屉：先以列表行做即时骨架，再按 id 调 **D-04 单对象读取**取最新投影。
@@ -369,32 +343,6 @@ export default function DamPage() {
     void loadTagCatalog();
     void loadAiTags();
   }, [drawerTab, selectedFileId, loadTagCatalog, loadAiTags]);
-
-  /**
-   * 按 `task_id` 复读上传任务的**真实状态**（`upload-tasks/{id}` 单对象读取）。
-   * `task_id` 来自创建上传任务的返回，是这条链上唯一可靠的句柄——
-   * DAM 落库时 MediaFile 用自己的主键，D-04 素材投影也不返回 `upload_task_id`。
-   */
-  const loadTaskState = useCallback(async (taskId: string) => {
-    if (!workspaceId || !taskId) return;
-    setTaskStateLoading(true);
-    setTaskStateError(null);
-    try {
-      setTaskState(await damService.getUploadTask(workspaceId, taskId));
-    } catch (error) {
-      setTaskState(null);
-      setTaskStateError(getApiErrorMessage(error, "该上传任务已不存在或状态不可读。"));
-    } finally {
-      setTaskStateLoading(false);
-    }
-  }, [workspaceId]);
-
-  // 待续传上传任务的状态：只在横幅可见（`resumableUpload` 存在）时按 task_id 复读。
-  const resumableTaskId = resumableUpload?.taskId || "";
-  useEffect(() => {
-    if (!resumableTaskId) return;
-    void loadTaskState(resumableTaskId);
-  }, [resumableTaskId, loadTaskState]);
 
   const openTagPicker = () => {
     if (!selectedFile) return;
@@ -539,8 +487,31 @@ export default function DamPage() {
       // Every download resolves its endpoint through the shared decision
       // module, so `/dam`, `/dam/videos` and `/dam/audits` agree on one object.
       openDamDownload(await resolveDamDownloadUrl(workspaceId, "media", file.id));
+    } catch (error) {
+      triggerToast(getApiErrorMessage(error, "下载地址获取失败，请稍后重试。"));
+    }
+  };
+
+  const requestMediaPreview = useCallback(async (file: Pick<MediaFile, "id" | "type" | "availability">) => {
+    if (!workspaceId || (file.type !== "image" && file.type !== "video") || file.availability !== "available") return;
+    if (imagePreviewUrls[file.id] || previewRequests.current.has(file.id)) return;
+    previewRequests.current.add(file.id);
+    try {
+      const url = await damService.getMediaPreviewUrl(workspaceId, file.id, "thumbnail");
+      setImagePreviewUrls((current) => ({ ...current, [file.id]: url }));
     } catch {
-      triggerToast("下载地址获取失败，请稍后重试。");
+      // The card keeps its honest placeholder; opening the item can retry later.
+    } finally {
+      previewRequests.current.delete(file.id);
+    }
+  }, [imagePreviewUrls, workspaceId]);
+
+  const handleZoomImage = async (file: Pick<MediaFile, "id" | "name">) => {
+    try {
+      const url = await damService.getMediaPreviewUrl(workspaceId, file.id, "original");
+      setZoomImage({ name: file.name, url });
+    } catch (error) {
+      triggerToast(getApiErrorMessage(error, "该图片的预览地址暂不可用，请稍后重试。"));
     }
   };
 
@@ -553,19 +524,21 @@ export default function DamPage() {
       triggerToast("请先选择 Workspace。");
       return;
     }
-    if (folderDownloadBusy) return;
-    setFolderDownloadBusy(true);
+    if (folderDownloadLock.current) return;
+    folderDownloadLock.current = true;
+    setFolderDownloadTarget({ workspaceId, folderName });
     triggerToast(`已创建「${folderName}」的打包任务，正在等待打包完成...`);
     try {
       const url = await downloadDamFolder(workspaceId, folderName, (status) => {
-        if (status === "running") triggerToast(`正在打包「${folderName}」...`);
+        if (status === "running" && useGeneralStore.getState().currentWorkspace?.id === workspaceId) triggerToast(`正在打包「${folderName}」...`);
       });
       openDamDownload(url);
-      triggerToast(`「${folderName}」打包完成，已开始下载。`);
+      if (useGeneralStore.getState().currentWorkspace?.id === workspaceId) triggerToast(`「${folderName}」打包完成，已开始下载。`);
     } catch (error) {
-      triggerToast(getApiErrorMessage(error, DAM_FOLDER_DOWNLOAD_FAILED_MESSAGE));
+      if (useGeneralStore.getState().currentWorkspace?.id === workspaceId) triggerToast(getApiErrorMessage(error, DAM_FOLDER_DOWNLOAD_FAILED_MESSAGE));
     } finally {
-      setFolderDownloadBusy(false);
+      setFolderDownloadTarget(null);
+      folderDownloadLock.current = false;
     }
   };
 
@@ -614,81 +587,29 @@ export default function DamPage() {
       setFiles((current) => current.filter((item) => item.id !== file.id));
       if (selectedFile?.id === file.id) { setSelectedFileId(""); setMediaDetail(null); }
       triggerToast(`已删除素材：${file.name}`);
-    } catch {
-      triggerToast("素材删除失败，请检查权限后重试。");
+    } catch (error) {
+      triggerToast(getApiErrorMessage(error, "素材删除失败，请重试。"));
     }
   };
 
-  const handleUploadFile = async (file: File) => {
-    if (!workspaceId) {
-      triggerToast("请先选择 Workspace。");
-      return;
-    }
-    setUploading(true);
-    let policy: DamUploadTaskPolicy | null = null;
-    try {
-      policy = await damService.createUploadTask({
-        workspace_id: workspaceId,
-        filename: file.name,
-        file_size: file.size,
-        content_type: file.type,
-        resource_type: "media",
-        folder_name: currentFolder?.id || "",
+  const uploads = useFileBatch(async (file: File) => {
+    if (!workspaceId) throw new Error("请先选择工作空间。");
+    const entry = uploadTasks.current.get(file)!;
+    if (entry.workspaceId !== workspaceId) throw new Error("请切回原工作空间后重试该文件。");
+    await uploadDamFile(entry, file, { resource_type: "media", folder_name: entry.folder, relative_path: entry.relative });
+  });
+  const uploading = uploads.busy;
+  const handleUploadFiles = async (files: File[]) => {
+    for (const file of files) {
+      const parts = file.webkitRelativePath.split("/");
+      uploadTasks.current.set(file, {
+        key: crypto.randomUUID(), workspaceId, stored: false,
+        folder: [currentFolder?.id, parts.length > 1 ? parts[0] : ""].filter(Boolean).join("/"),
+        relative: parts.length > 1 ? parts.slice(1).join("/") : "",
       });
-    } catch (error) {
-      console.error("Failed to create DAM upload task", error);
-      setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-      triggerToast("素材上传未完成，请检查权限、OSS 配置或重试。");
-      return;
     }
-    setResumableUpload({ taskId: policy.task_id, file });
-    const completed = await runUploadTask(workspaceId, policy, file, setUploading, triggerToast, loadMedia);
-    if (completed) setResumableUpload(null);
-  };
-
-  /**
-   * 已创建但未落库的上传任务可续传/重试。
-   *
-   * 复读任务的**真实状态**（`getUploadTask` 单对象读取），不依赖创建时返回的凭据：
-   * - `pending`：`upload_url` 早已过期，重新取一份新凭据后再跑第 2、3 步；
-   * - `ready`：DAM 侧已落库，直接读终态，不再重复确认；
-   * - `failed` / `orphaned` / `deleted`：终态，不再重试，给出稳定业务原因。
-   */
-  const resumeUploadTask = async () => {
-    if (!resumableUpload || !workspaceId || uploading) return;
-    const { taskId, file } = resumableUpload;
-    setUploading(true);
-    try {
-      const task = await damService.getUploadTask(workspaceId, taskId);
-      if (task.status === "ready") {
-        setResumableUpload(null);
-        await loadMedia();
-        triggerToast(`「${task.original_filename || file.name}」已完成落库。`);
-        return;
-      }
-      if (task.status !== "pending") {
-        setResumableUpload(null);
-        triggerToast(`该上传任务已进入终态（${task.status}），无法续传，请重新上传。`);
-        return;
-      }
-      // `pending` 任务的 upload_url 已过期，按 id 重新取一份新凭据后再跑直传+确认。
-      const policy = await damService.createUploadTask({
-        workspace_id: workspaceId,
-        filename: file.name,
-        file_size: file.size,
-        content_type: file.type,
-        resource_type: "media",
-        folder_name: currentFolder?.id || "",
-      });
-      setResumableUpload({ taskId: policy.task_id, file });
-      const completed = await runUploadTask(workspaceId, policy, file, setUploading, triggerToast, loadMedia);
-      if (completed) setResumableUpload(null);
-    } catch (error) {
-      console.error("Failed to resume DAM upload task", error);
-      triggerToast(getApiErrorMessage(error, "上传任务重试失败，请稍后重试。"));
-      setUploading(false);
-    }
+    await uploads.add(files);
+    await loadMedia();
   };
 
   // 文件夹导航只使用已从真实 API 返回的数据
@@ -767,7 +688,7 @@ export default function DamPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">素材中台</h1>
           <p className="text-sm text-slate-500 mt-1 font-medium">
-            上传并归档原始拍摄的照片和视频，按文件夹整理，并可关联到脚本。
+            上传并归档原始拍摄的照片和视频，按文件夹整理，并可关联到脚本。单个文件最多 500 MiB。
           </p>
         </div>
 
@@ -805,12 +726,36 @@ export default function DamPage() {
           <input
             ref={fileInputRef}
             type="file"
+            multiple
             className="hidden"
             onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) void handleUploadFile(file);
+              const files = Array.from(event.target.files ?? []);
+              event.target.value = "";
+              if (files.length) void handleUploadFiles(files);
             }}
           />
+          <input
+            ref={folderInputRef}
+            type="file"
+            multiple
+            className="hidden"
+            {...({ webkitdirectory: "true", directory: "true" } as Record<string, string>)}
+            onChange={(event) => {
+              const files = event.target.files;
+              if (files && files.length > 0) void handleUploadFiles(Array.from(files));
+              event.target.value = "";
+            }}
+          />
+          <button
+            type="button"
+            disabled={uploading}
+            onClick={() => folderInputRef.current?.click()}
+            className="px-4 py-2 border border-blue-200 bg-blue-50 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-60 text-blue-700 text-sm font-medium rounded-lg transition-colors flex items-center gap-2 cursor-pointer"
+            title="选择整个文件夹，保留文件夹名称与内部相对路径"
+          >
+            <FolderOpen className="w-4 h-4" />
+            <span>上传文件夹</span>
+          </button>
           <button
             type="button"
             disabled={uploading}
@@ -818,85 +763,21 @@ export default function DamPage() {
             className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 text-white text-sm font-medium rounded-lg transition-colors flex items-center gap-2 cursor-pointer"
           >
             {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <UploadCloud className="w-4 h-4" />}
-            <span>{uploading ? "上传中..." : "上传素材"}</span>
+            <span>
+              {uploading ? "上传中..." : "上传素材"}
+            </span>
           </button>
         </div>
       </div>
 
-      {/* 未落库的上传任务：续传/重试前先按 id 复读任务真实状态。 */}
-      {resumableUpload && (
-        <div className="flex flex-col gap-2 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <span>
-              「{resumableUpload.file.name}」的上传任务未完成落库。续传前会读取该任务在服务端的真实状态。
-            </span>
-            <span className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                disabled={uploading}
-                onClick={() => void resumeUploadTask()}
-                className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
-              >
-                {uploading ? "续传中…" : "重试上传任务"}
-              </button>
-              <button
-                type="button"
-                disabled={uploading}
-                onClick={() => setResumableUpload(null)}
-                className="rounded-lg border border-amber-200 bg-white px-3 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
-              >
-                不再重试
-              </button>
-            </span>
-          </div>
-          <div className="text-xs">
-            {taskStateLoading ? (
-              <span className="inline-flex items-center gap-2 text-amber-800">
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                正在读取上传任务的真实状态…
-              </span>
-            ) : taskStateError ? (
-              <span role="alert" className="text-red-700">
-                {taskStateError}
-                <button onClick={() => void loadTaskState(resumableUpload.taskId)} className="ml-2 underline">重试</button>
-              </span>
-            ) : taskState ? (
-              <dl className="flex flex-wrap gap-x-4 gap-y-1 text-amber-900">
-                <div className="flex items-center gap-1.5">
-                  <dt className="text-amber-700">服务端任务状态</dt>
-                  <dd className="font-semibold">{taskState.status}</dd>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <dt className="text-amber-700">预期大小</dt>
-                  <dd className="font-semibold">{taskState.expected_size} B</dd>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <dt className="text-amber-700">落库素材</dt>
-                  <dd className="font-semibold">{taskState.media_file_id || "尚未落库"}</dd>
-                </div>
-                {taskState.error_message && (
-                  <div className="flex items-center gap-1.5">
-                    <dt className="text-amber-700">处理说明</dt>
-                    <dd className="font-semibold text-red-700">{taskState.error_message}</dd>
-                  </div>
-                )}
-              </dl>
-            ) : (
-              <button
-                type="button"
-                disabled={uploading}
-                onClick={() => void loadTaskState(resumableUpload.taskId)}
-                className="underline disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                读取该上传任务的服务端状态
-              </button>
-            )}
-          </div>
-        </div>
-      )}
+      <FileResults {...uploads} retry={async () => { await uploads.retry(); await loadMedia(); }} remove={(id) => {
+        const item = uploads.items.find((row) => row.id === id);
+        if (item) uploadTasks.current.delete(item.file);
+        uploads.remove(id);
+      }} />
 
       {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row gap-3">
+      <div className="flex flex-nowrap gap-3 overflow-x-auto">
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
@@ -992,7 +873,7 @@ export default function DamPage() {
               </div>
               <button
                 type="button"
-                disabled={folderDownloadBusy}
+                disabled={folderDownloadTarget !== null}
                 onClick={(event) => {
                   event.stopPropagation();
                   void handleFolderDownload(fold.id);
@@ -1000,8 +881,8 @@ export default function DamPage() {
                 className="shrink-0 flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
                 title={`打包下载文件夹 ${fold.name}`}
               >
-                {folderDownloadBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
-                <span>{folderDownloadBusy ? "打包中..." : "下载整个文件夹"}</span>
+                {folderDownloadTarget?.workspaceId === workspaceId && folderDownloadTarget.folderName === fold.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                <span>{folderDownloadTarget?.workspaceId === workspaceId && folderDownloadTarget.folderName === fold.id ? "打包中..." : "下载整个文件夹"}</span>
               </button>
             </div>
           ))}
@@ -1016,9 +897,13 @@ export default function DamPage() {
                     key={file.id}
                     file={file}
                     selected={selectedFileIds.has(file.id)}
+                    previewUrl={imagePreviewUrls[file.id]}
                     onToggleSelected={() => toggleFileSelected(file.id)}
                     onOpenDetail={() => openMediaDetail(file)}
                     onPreviewVideo={() => void openVideoPreview(file)}
+                    onDocumentPreview={() => triggerToast("文档暂不支持在线预览，请下载查看。")}
+                    onRequestPreview={() => void requestMediaPreview(file)}
+                    onZoomImage={() => void handleZoomImage(file)}
                     onDownload={() => handleDownload(file)}
                     onDelete={() => void handleDeleteMedia(file)}
                   />
@@ -1046,9 +931,13 @@ export default function DamPage() {
                 key={file.id}
                 file={file}
                 selected={selectedFileIds.has(file.id)}
+                previewUrl={imagePreviewUrls[file.id]}
                 onToggleSelected={() => toggleFileSelected(file.id)}
                 onOpenDetail={() => openMediaDetail(file)}
                 onPreviewVideo={() => void openVideoPreview(file)}
+                onDocumentPreview={() => triggerToast("文档暂不支持在线预览，请下载查看。")}
+                onRequestPreview={() => void requestMediaPreview(file)}
+                onZoomImage={() => void handleZoomImage(file)}
                 onDownload={() => handleDownload(file)}
                 onDelete={() => void handleDeleteMedia(file)}
               />
@@ -1495,6 +1384,37 @@ export default function DamPage() {
           </div>
         </div>
       )}
+
+      {/* ── 图片原图查看器：双击缩略图或点眼睛打开，背景/关闭按钮退出 ── */}
+      {zoomImage && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 p-4"
+          onClick={() => setZoomImage(null)}
+          role="dialog"
+          aria-label="查看原图"
+        >
+          <div className="relative flex h-full w-full items-center justify-center" onClick={(e) => e.stopPropagation()}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- DAM preview URLs are short-lived signed object URLs. */}
+            <img
+              src={zoomImage.url}
+              alt={zoomImage.name}
+              className="max-h-[92vh] max-w-[94vw] object-contain"
+            />
+            <div className="absolute left-1/2 top-4 flex -translate-x-1/2 items-center gap-3 rounded-full bg-black/60 px-4 py-2 text-xs text-white">
+              <span className="max-w-[70vw] truncate" title={zoomImage.name}>{zoomImage.name}</span>
+              <span className="text-slate-300">点击背景关闭</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setZoomImage(null)}
+              className="absolute right-4 top-4 rounded-full bg-black/60 p-2 text-white hover:bg-black/80"
+              aria-label="关闭原图"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1503,25 +1423,46 @@ export default function DamPage() {
 function FileCard({
   file,
   selected,
+  previewUrl,
   onToggleSelected,
   onOpenDetail,
   onPreviewVideo,
+  onDocumentPreview,
+  onRequestPreview,
+  onZoomImage,
   onDownload,
   onDelete,
 }: {
   file: MediaFile;
   selected: boolean;
+  previewUrl?: string;
   onToggleSelected: () => void;
   onOpenDetail: () => void;
   onPreviewVideo: () => void;
+  onDocumentPreview: () => void;
+  onRequestPreview: () => void;
+  onZoomImage: () => void;
   onDownload: () => void;
   onDelete: () => void;
 }) {
+  useEffect(() => {
+    if (!previewUrl && (file.type === "image" || file.type === "video")) onRequestPreview();
+  }, [file.id, file.type, onRequestPreview, previewUrl]);
+
   return (
     <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm flex flex-col group select-none">
       {/* File Thumbnail */}
       <div className="aspect-video bg-slate-100 border-b border-slate-100 flex items-center justify-center relative overflow-hidden shrink-0">
-        {file.type === "video" ? (
+        {previewUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- DAM preview URLs are short-lived signed object URLs.
+          <img
+            src={previewUrl}
+            alt=""
+            className="h-full w-full cursor-zoom-in object-cover"
+            title="双击查看原图"
+            onDoubleClick={onZoomImage}
+          />
+        ) : file.type === "video" ? (
           <div className="absolute inset-0 bg-black/10 flex items-center justify-center">
             <div className="w-10 h-10 rounded-full bg-white/95 flex items-center justify-center shadow-lg text-slate-800">
               <PlayCircle className="w-5 h-5 text-slate-800 ml-0.5 fill-current" />
@@ -1579,6 +1520,15 @@ function FileCard({
           >
             <Info className="w-4 h-4" />
           </button>
+          {file.type === "image" && (
+            <button
+              onClick={onZoomImage}
+              className="p-1.5 hover:bg-slate-100 rounded text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+              title="查看原图"
+            >
+              <Eye className="w-4 h-4" />
+            </button>
+          )}
           {file.type === "video" && (
             <button
               onClick={onPreviewVideo}
@@ -1589,6 +1539,15 @@ function FileCard({
                   ? "在线预览视频"
                   : MEDIA_PREVIEW_AVAILABILITY_REASON[file.availability]
               }
+            >
+              <Eye className="w-4 h-4" />
+            </button>
+          )}
+          {file.type === "document" && (
+            <button
+              onClick={onDocumentPreview}
+              className="p-1.5 hover:bg-slate-100 rounded text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+              title="文档暂不支持在线预览，请下载查看"
             >
               <Eye className="w-4 h-4" />
             </button>

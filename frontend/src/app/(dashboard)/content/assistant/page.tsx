@@ -14,7 +14,7 @@ import {
 import { authApi } from "@/lib/api/auth";
 import { useGeneralStore } from "@/lib/store";
 import { getApiErrorMessage, toUserFacingErrorMessage } from "@/lib/api/http";
-import { MarkdownMessage } from "./_components/markdown-message";
+import { MarkdownMessage } from "@/components/markdown-message";
 import { appendThinkingText, StreamThinkingPanel } from "../_components/stream-thinking-panel";
 
 type MemoryFilter = AssistantMemoryStatus | "all";
@@ -65,6 +65,7 @@ export default function AssistantPage() {
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  const [optimizingPrompt, setOptimizingPrompt] = useState(false);
   const [sending, setSending] = useState(false);
   const [streaming, setStreaming] = useState(false);
   const [streamError, setStreamError] = useState<string | null>(null);
@@ -576,6 +577,22 @@ export default function AssistantPage() {
         {streamNotice && !streamError && <div className="mx-4 mb-3 rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-blue-700">{streamNotice}</div>}
         {assistantUnavailableReason && !streamError && <div className="mx-4 mb-3 rounded-lg border border-amber-100 bg-amber-50 p-3 text-sm text-amber-700">{assistantUnavailableReason}</div>}
         <form onSubmit={sendMessage} className="relative z-20 border-t border-slate-100 bg-white p-4">
+          <div className="mb-2">
+            <button
+              type="button"
+              disabled={!message.trim() || optimizingPrompt}
+              onClick={() => {
+                setOptimizingPrompt(true);
+                setStreamError("");
+                void assistantApi.optimizePrompt(message).then((result) => setMessage(result.text)).catch((error) => {
+                  setStreamError(getApiErrorMessage(error, "提示词优化失败。"));
+                }).finally(() => setOptimizingPrompt(false));
+              }}
+              className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 disabled:opacity-40"
+            >
+              {optimizingPrompt ? "优化中" : "优化提示词"}
+            </button>
+          </div>
           <div className="flex gap-2">
             <textarea
               value={message}

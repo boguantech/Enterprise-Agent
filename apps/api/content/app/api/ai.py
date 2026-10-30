@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import io
 import logging
+import shutil
+import subprocess
+import tempfile
 import uuid
 from pathlib import Path
 from typing import Literal
@@ -10,6 +13,7 @@ import json as json_mod
 
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
+from pydantic import BaseModel, Field
 from fastapi.responses import StreamingResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -118,85 +122,12 @@ def _friendly_llm_error(e: Exception, adapter) -> str:
     return _service_friendly_llm_error(e, adapter)
 
 
-def _suggestion_items(value) -> list:
-    if value is None:
-        return []
-    if isinstance(value, list):
-        return value
-    return [value]
-
-
-def _suggestion_text(value) -> str:
-    if value is None:
-        return ""
-    return str(value).strip()
-
-
-def _suggestion_confidence(value) -> float:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return 0.0
-
-
-_KNOWLEDGE_TYPE_ALIASES = {
-    "brand": "brand",
-    "audience": "audience",
-    "target_audience": "audience",
-    "target_audiences": "audience",
-    "scenario": "scenario",
-    "target_scenario": "scenario",
-    "target_scenarios": "scenario",
-    "pain": "pain_point",
-    "pain_point": "pain_point",
-    "selling_point": "selling_point",
-    "selling_points": "selling_point",
-    "objection": "objection",
-    "objections": "objection",
-    "proof": "proof",
-    "proof_note": "proof",
-    "evidence": "proof",
-    "faq": "faq",
-    "faqs": "faq",
-    "general": "general",
-}
-
-
-def _normalise_knowledge_type(value) -> str:
-    key = _suggestion_text(value).lower().replace("-", "_").replace(" ", "_")
-    return _KNOWLEDGE_TYPE_ALIASES.get(key, "general")
-
-
 def _build_suggestions(raw: dict) -> dict[str, list[InferredKnowledgeItem]]:
-    suggestions = {}
-    for raw_category, items in raw.items():
-        category = _normalise_knowledge_type(raw_category)
-        category_items = []
-        for item in _suggestion_items(items):
-            if isinstance(item, dict):
-                title = _suggestion_text(item.get("title") or item.get("name"))
-                content_raw = _suggestion_text(
-                    item.get("content_raw") or item.get("content") or item.get("description") or title
-                )
-                confidence = _suggestion_confidence(item.get("confidence", 0.0))
-            else:
-                title = _suggestion_text(item)
-                content_raw = title
-                confidence = 0.0
-            if not title and content_raw:
-                title = content_raw[:80]
-            if not title and not content_raw:
-                continue
-            category_items.append(
-                InferredKnowledgeItem(
-                    knowledge_type=category,
-                    title=title,
-                    content_raw=content_raw,
-                    confidence=confidence,
-                )
-            )
-        suggestions.setdefault(category, []).extend(category_items)
-    return suggestions
+    # The adapter validates the one provider schema before either consumer runs.
+    return {
+        category: [InferredKnowledgeItem(knowledge_type=category, **item) for item in items]
+        for category, items in raw.items() if category != "description"
+    }
 
 
 @router.post("/infer-offer-knowledge", response_model=InferOfferKnowledgeResponse)
@@ -573,7 +504,50 @@ async def _extract_url_text(url: str) -> str:
 def _extract_docx_text(content: bytes) -> str:
     from docx import Document
     doc = Document(io.BytesIO(content))
-    return "\n".join(p.text for p in doc.paragraphs if p.text.strip())
+    lines = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
+    for table in doc.tables:
+        for row in table.rows:
+            cells = [cell.text.strip() for cell in row.cells if cell.text.strip()]
+            if cells:
+                lines.append(" | ".join(cells))
+    return "\n".join(lines)
+
+
+def _extract_legacy_doc_text(content: bytes) -> str:
+    """Extract plain text from a legacy Word ``.doc`` on Linux.
+
+    Prefer ``catdoc`` (understands the Word 97 Unicode stream and writes
+    UTF-8), then ``antiword``. Both are small CLI packages installed in the
+    content image; neither preserves layout or images, which is all this
+    endpoint promises.
+    """
+    catdoc = shutil.which("catdoc")
+    antiword = shutil.which("antiword")
+    if not catdoc and not antiword:
+        raise HTTPException(400, "旧版 Word 文档解析组件不可用，请另存为 DOCX 后重试。")
+
+    with tempfile.TemporaryDirectory() as directory:
+        source = Path(directory) / "source.doc"
+        source.write_bytes(content)
+        attempts: list[str] = []
+        if catdoc:
+            result = subprocess.run(
+                [catdoc, "-d", "utf-8", str(source)], capture_output=True, check=False
+            )
+            text = result.stdout.decode("utf-8", errors="ignore").strip()
+            if result.returncode == 0 and text:
+                return text
+            attempts.append(result.stderr.decode("utf-8", errors="ignore")[:200])
+        if antiword:
+            result = subprocess.run(
+                [antiword, "-m", "UTF-8.txt", str(source)], capture_output=True, check=False
+            )
+            text = result.stdout.decode("utf-8", errors="ignore").strip()
+            if result.returncode == 0 and text:
+                return text
+            attempts.append(result.stderr.decode("utf-8", errors="ignore")[:200])
+        detail = "；".join(item for item in attempts if item) or "未提取到正文"
+        raise HTTPException(400, f"旧版 Word 文档解析失败：{detail}")
 
 
 def _extract_pptx_text(content: bytes) -> str:
@@ -755,7 +729,7 @@ async def extract_text_from_source(
             elif filename.endswith(".docx"):
                 text = _extract_docx_text(content)
             elif filename.endswith(".doc"):
-                raise HTTPException(400, _legacy_office_format_detail(file.filename))
+                text = _extract_legacy_doc_text(content)
             elif filename.endswith(".xlsx"):
                 text = _extract_excel_text(content)
             elif filename.endswith(".xls"):
@@ -764,12 +738,12 @@ async def extract_text_from_source(
                 text = _extract_pptx_text(content)
             elif filename.endswith(".ppt"):
                 raise HTTPException(400, _legacy_office_format_detail(file.filename))
-            elif filename.endswith((".txt", ".csv")):
+            elif filename.endswith((".txt", ".csv", ".md")):
                 text = content.decode("utf-8", errors="ignore")
             else:
                 raise HTTPException(
                     400,
-                    f"Unsupported file format: {file.filename}. Supported: PDF, DOCX, PPTX, XLSX, CSV, TXT",
+                    f"Unsupported file format: {file.filename}. Supported: PDF, DOC, DOCX, PPTX, XLSX, CSV, TXT, MD",
                 )
         except HTTPException:
             raise
@@ -821,7 +795,7 @@ async def extract_text_from_source(
                 if lowered.endswith(".pdf"):
                     text = _extract_pdf_text(resp.content)
                 elif lowered.endswith(".doc"):
-                    raise HTTPException(400, _legacy_office_format_detail(url))
+                    text = _extract_legacy_doc_text(resp.content)
                 else:
                     text = _extract_docx_text(resp.content)
             except HTTPException:
@@ -849,6 +823,28 @@ async def extract_text_from_source(
     raise HTTPException(400, "Please provide a file or URL")
 
 
+class PromptOptimizeRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=5000)
+
+
+class PromptOptimizeResponse(BaseModel):
+    text: str
+
+
+@router.post("/optimize-prompt", response_model=PromptOptimizeResponse)
+async def optimize_prompt(payload: PromptOptimizeRequest, db: AsyncSession = Depends(get_db)):
+    adapter = await get_ai_adapter(db, scene_key="assistant", model_type="text_llm")
+    optimized = await adapter.complete(
+        "你是提示词编辑器。只返回优化后的提示词正文，不加解释。",
+        payload.text,
+        max_tokens=1200,
+        temperature=0.2,
+    )
+    if not optimized.strip():
+        raise HTTPException(502, "提示词优化没有返回内容。")
+    return PromptOptimizeResponse(text=optimized.strip())
+
+
 def _localized_extract_error_detail(detail: object) -> str:
     """Project parser/network failures into stable user-facing Chinese copy."""
     text = str(detail or "").strip()
@@ -857,10 +853,12 @@ def _localized_extract_error_detail(detail: object) -> str:
         return "页面内容无法直接提取，可能需要脚本渲染。请复制正文后重试。"
     if "unable to access url" in lowered or "network" in lowered or "timeout" in lowered:
         return "暂时无法访问该链接，请检查地址后重试。"
-    if "parse" in lowered or "malformed" in lowered or "extract text" in lowered:
-        return "文档解析失败，请转换为受支持格式后重试。"
+    if "旧版 word" in lowered or "旧版word" in lowered:
+        return "旧版 Word 文档解析失败，请另存为 DOCX 后重试。"
     if "unsupported file format" in lowered or "legacy" in lowered:
         return "文件格式暂不支持，请转换为 PDF、DOCX、PPTX、XLSX、CSV 或 TXT 后重试。"
+    if "parse" in lowered or "malformed" in lowered or "extract text" in lowered:
+        return "文档解析失败，请转换为受支持格式后重试。"
     if "file too large" in lowered:
         return "文件过大，请压缩到 300 MB 以内后重试。"
     if "provide a file or url" in lowered:

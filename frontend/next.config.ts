@@ -25,6 +25,7 @@ const nextConfig: NextConfig = {
     root: workspaceRoot,
   },
   experimental: {
+    proxyClientMaxBodySize: "30mb",
     // The rewrite proxy defaults to a 30s cutoff. `POST /api/v1/image-jobs/brief`
     // legitimately runs longer: measured 201 in 71.5s when the API is called
     // directly, but 500 at 30.08s through this origin with `ECONNRESET` in the
@@ -33,6 +34,13 @@ const nextConfig: NextConfig = {
     // (`proxyTimeout` lives under `experimental` in Next 16 — it is declared on
     // ExperimentalConfig, not on the top-level NextConfig.)
     proxyTimeout: 300_000,
+  },
+  async redirects() {
+    return [
+      { source: "/content/topic", destination: "/content/studio?step=1", permanent: false },
+      { source: "/content/article", destination: "/content/studio?step=2", permanent: false },
+      { source: "/content/script", destination: "/content/studio?step=3", permanent: false },
+    ];
   },
   async rewrites() {
     const contentApi = (

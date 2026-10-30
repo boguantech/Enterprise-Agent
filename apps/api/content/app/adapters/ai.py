@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from app.schemas.knowledge_inference import KnowledgeInferenceOutput
+
 import json
 import asyncio
 import logging
@@ -311,15 +313,16 @@ Return strictly valid JSON:
 {
   "description": "Cleaned product description with all relevant details (up to 2000 chars)...",
   "selling_point": [{"title": "...", "content_raw": "Before: ...\\nFeature: ...\\nAdvantage: ...\\nBenefit: ...\\nEvidence: ...", "confidence": 0.9}, ...],
-  "audience": [...],
-  "scenario": [...],
+  "audience": [{"title": "简短标题 / Short title", "content_raw": "完整正文 / Full details", "confidence": 0.9}],
+  "scenario": [{"title": "简短标题 / Short title", "content_raw": "完整正文 / Full details", "confidence": 0.9}],
   "pain_point": [{"title": "...", "content_raw": "Pain:\\n  - ...\\nTrigger: ...", "confidence": 0.9}, ...],
-  "faq": [...],
-  "objection": [...],
+  "faq": [{"title": "简短标题 / Short title", "content_raw": "完整正文 / Full details", "confidence": 0.9}],
+  "objection": [{"title": "简短标题 / Short title", "content_raw": "完整正文 / Full details", "confidence": 0.9}],
   "proof": [{"title": "...", "content_raw": "...", "confidence": 0.9}, ...]
 }
 
 Rules:
+- Every category must contain objects with title, content_raw and confidence, never strings. Title is a concise heading, content_raw is the full body; they must not be identical. Empty categories are [].
 - Each entry must be specific and actionable, not generic
 - confidence: your certainty about the inference (0-1)
 - CRITICAL: If existing knowledge entries are provided below, do NOT generate entries that cover the same topic, even with different wording. Only generate entries for genuinely NEW information not already covered. If all dimensions are well covered, return empty arrays.
@@ -399,15 +402,17 @@ Evidence 尽量指向一个具体证据点；若无，写 "—"。
   ✅ 方案 a（JSON 标准转义）：在每个内嵌双引号前加反斜杠
   ✅ 方案 b（改用中文引号，推荐）：`"content_raw": "企业主反馈：「效率有飞跃」"`
 
+所有七类条目必须是含 title、content_raw、confidence 的对象，不能输出字符串。title 是简短标题，content_raw 是完整正文，两者不可相同。无新内容的类别返回 []。
+
 严格返回合法 JSON：
 {
   "description": "清洗后的商品描述（最多 2000 字符）",
   "selling_point": [{"title": "...", "content_raw": "Before：...\\nFeature：...\\nAdvantage：...\\nBenefit：...\\nEvidence：...", "confidence": 0.9}, ...],
-  "audience": [...],
-  "scenario": [...],
+  "audience": [{"title": "简短标题 / Short title", "content_raw": "完整正文 / Full details", "confidence": 0.9}],
+  "scenario": [{"title": "简短标题 / Short title", "content_raw": "完整正文 / Full details", "confidence": 0.9}],
   "pain_point": [{"title": "...", "content_raw": "Pain：\\n  - ...\\nTrigger：...", "confidence": 0.9}, ...],
-  "faq": [...],
-  "objection": [...],
+  "faq": [{"title": "简短标题 / Short title", "content_raw": "完整正文 / Full details", "confidence": 0.9}],
+  "objection": [{"title": "简短标题 / Short title", "content_raw": "完整正文 / Full details", "confidence": 0.9}],
   "proof": [{"title": "...", "content_raw": "...", "confidence": 0.9}, ...]
 }
 
@@ -2040,12 +2045,7 @@ Return JSON: {"title": "...", "content_structured": {"key": "value"}, "confidenc
             )
             raise ValueError(f"LLM returned unparseable response for offer '{offer_name}'")
 
-        # Ensure all expected keys exist
-        for key in ("selling_point", "audience", "scenario", "pain_point", "faq", "objection", "proof"):
-            if key not in parsed:
-                parsed[key] = []
-
-        return parsed
+        return KnowledgeInferenceOutput.model_validate(parsed).model_dump()
 
     async def infer_knowledge_stream(
         self, offer_data: dict[str, Any], language: str = "zh-CN",
@@ -2096,19 +2096,15 @@ Return JSON: {"title": "...", "content_structured": {"key": "value"}, "confidenc
                 "--- HEAD ---\n%s\n--- TAIL ---\n%s",
                 offer_name, self.provider, self.model, len(full_text), head, tail,
             )
-            try:
-                yield ("thinking", "\n正在整理最终知识建议。")
-                parsed = await self.infer_knowledge(offer_data, language)
-            except Exception:
-                logger.exception("Fallback infer-knowledge call failed after streamed parse error")
-                yield ("error", "AI 未能生成有效结果，请重试")
-                return
+            yield ("error", "知识建议格式无效，请重试；未写入任何知识。")
+            return
 
-        for key in ("selling_point", "audience", "scenario", "pain_point", "faq", "objection", "proof"):
-            if key not in parsed:
-                parsed[key] = []
-
-        yield ("result", parsed)
+        try:
+            output = KnowledgeInferenceOutput.model_validate(parsed)
+        except ValueError:
+            yield ("error", "知识建议须包含独立标题、正文和置信度；未写入任何知识。")
+            return
+        yield ("result", output.model_dump())
 
     async def suggest_brand_voice(self, text: str, language: str = "zh-CN") -> str:
         # Cap source text — a brand PPT / "about us" page is rarely useful

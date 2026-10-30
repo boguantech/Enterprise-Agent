@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import select, and_, or_, func
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,7 +17,7 @@ from config import settings
 from dependencies.auth import CurrentUser
 from dependencies.permissions import is_owner_or_admin, get_dam_role
 from dependencies.service_auth import require_content_hmac_actor, require_content_hmac_actor_body, store_safe_response
-from integrations.oss_client import get_download_url, delete_file
+from integrations.oss_client import get_download_url, get_preview_url, delete_file
 from models.media_file import MediaFile, MediaTag, TagOption, TagDimension
 from models.upload_task import UploadTask
 from models.integration_outbox import IntegrationOutbox
@@ -131,6 +131,7 @@ def _contract_media_response(media: MediaFile, script_ids: list[uuid.UUID]) -> d
         "title": media.title,
         "original_filename": media.original_filename or media.title,
         "folder_name": media.folder_name,
+        "relative_path": media.relative_path,
         "file_type": file_type,
         "mime_type": media.mime_type or "application/octet-stream",
         "file_size": int(media.file_size or 0),
@@ -199,6 +200,8 @@ async def list_media(
         )
     if availability:
         conditions.append(MediaFile.availability == availability)
+    else:
+        conditions.append(MediaFile.availability != "deleted")
     if updated_after:
         conditions.append(MediaFile.updated_at > updated_after)
 
@@ -461,6 +464,7 @@ async def delete_media(
     workspace_id: uuid.UUID,
     media_id: uuid.UUID,
     current_user: CurrentUser,
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """
@@ -468,6 +472,8 @@ async def delete_media(
     旧: FileDetailView.destroy()
     权限: owner 或 dam_admin
     """
+    if getattr(request.state, "replay_response", None) is not None:
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
     result = await db.execute(
         select(MediaFile).where(
             MediaFile.id == media_id,
@@ -524,6 +530,50 @@ async def delete_media(
 
     if storage_key:
         delete_file(storage_key)
+    store_safe_response(request, status_code=status.HTTP_204_NO_CONTENT, response={})
+
+
+@router.get(
+    "/{media_id}/preview",
+    response_model=dict,
+    dependencies=[Depends(require_content_hmac_actor("dam_downloader"))],
+)
+async def preview_media(
+    workspace_id: uuid.UUID,
+    media_id: uuid.UUID,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    audience: str = Query("browser", pattern="^(browser|service)$"),
+    representation: str = Query("thumbnail", pattern="^(thumbnail|original)$"),
+):
+    """短时内联预览；列表取派生缩略图，打开查看时可取原图。"""
+    result = await db.execute(
+        select(MediaFile).where(
+            MediaFile.id == media_id,
+            MediaFile.workspace_id == workspace_id,
+        )
+    )
+    media = result.scalar_one_or_none()
+    if media is None:
+        raise HTTPException(status_code=404, detail="Media file not found")
+    if media.availability != "available":
+        raise HTTPException(status_code=409, detail="SOURCE_UNAVAILABLE")
+    if media.file_type not in {"image", "video"}:
+        raise HTTPException(status_code=409, detail="PREVIEW_UNAVAILABLE")
+    preview_key = media.thumbnail_key if representation == "thumbnail" else media.storage_key
+    if not preview_key:
+        raise HTTPException(status_code=409, detail="PREVIEW_UNAVAILABLE")
+    url = get_preview_url(preview_key, public=audience == "browser")
+    if url is None:
+        raise HTTPException(status_code=503, detail="PREVIEW_PROVIDER_UNAVAILABLE")
+    expires_at = datetime.now(timezone.utc) + timedelta(seconds=3600)
+    return contract_ok({
+        "resource_id": media.id,
+        "resource_version": int(media.resource_version or 1),
+        "url": url,
+        "expires_at": expires_at,
+        "content_disposition": "inline",
+        "mime_type": "image/jpeg" if representation == "thumbnail" else (media.mime_type or "application/octet-stream"),
+    })
 
 
 @router.get(

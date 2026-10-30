@@ -27,6 +27,7 @@ def _video(**overrides):
         source_script_submission_id=uuid.uuid4(), source_script_snapshot_hash="b" * 64,
         review_task_id=uuid.uuid4(), review_status="approved", availability="available",
         resource_version=2, reviewed_at=None,
+        uploaded_by=uuid.uuid4(), reviewed_by=None,
         created_at=datetime.now(timezone.utc), updated_at=datetime.now(timezone.utc),
     )
     values.update(overrides)
@@ -123,6 +124,7 @@ def test_storage_policy_is_provider_neutral(monkeypatch):
     class Client:
         def generate_presigned_post(self, **kwargs):
             assert kwargs["Bucket"] == "bucket"
+            assert ["content-length-range", 0, 500 * 1024 * 1024] in kwargs["Conditions"]
             return {"url": "http://localhost:9000/bucket", "fields": {"key": kwargs["Key"], "x-amz-algorithm": "AWS4-HMAC-SHA256"}}
 
     monkeypatch.setattr(settings, "STORAGE_BACKEND", "s3")
@@ -135,6 +137,12 @@ def test_storage_policy_is_provider_neutral(monkeypatch):
     policy = oss_client.get_oss_presign_post("media/object")
     assert policy["upload_url"] == "http://localhost:9000/bucket"
     assert "fields" in policy and "policy" not in policy
+    from schemas.upload_task import UploadTaskCreateRequest
+    with pytest.raises(ValueError):
+        UploadTaskCreateRequest(filename="oversize.tif", file_size=500 * 1024 * 1024 + 1)
+    from services.upload_task_service import _determine_file_type
+    assert _determine_file_type("reported.tiff", "image/tiff") == "image"
+    assert _determine_file_type("reported.tif", "image/tiff") == "image"
 
 
 def test_security_logging_redacts_object_refs_and_exports_only_allowlisted_fields(caplog):
@@ -186,6 +194,7 @@ async def test_request_body_guard_does_not_require_external_runtime_service():
 def test_review_projection_contains_only_persisted_audit_facts_and_redacts_sensitive_values():
     task = SimpleNamespace(
         id=uuid.uuid4(), workspace_id=uuid.uuid4(), source_submission_id=uuid.uuid4(),
+        target_id=uuid.uuid4(), created_by=None, origin_actor_id=None,
         target_type="script", source_domain="content", display_title="Script",
         display_summary="Summary", status="approved", snapshot_schema_version="content-submission.v1",
         snapshot_hash="a" * 64, snapshot_json={"content_type": "script"}, attachment_refs=[],
@@ -193,9 +202,12 @@ def test_review_projection_contains_only_persisted_audit_facts_and_redacts_sensi
         reviewer_id=uuid.uuid4(), reviewed_at=datetime.now(timezone.utc),
         created_at=datetime.now(timezone.utc), updated_at=datetime.now(timezone.utc),
     )
-    projection = _contract_projection(task)
+    projection = _contract_projection(task, {task.reviewer_id: "审核员"})
     assert projection["status"] == "approved"
     assert projection["snapshot_hash"] == "a" * 64
+    assert projection["reviewer_name"] == "审核员"
+    assert projection["submitted_by_name"] is None
+    assert "email" not in projection
     assert "storage_key" not in projection
     assert "signature" not in str(projection).lower()
     assert "secret" not in str(projection).lower()
@@ -249,7 +261,7 @@ async def test_review_terminal_duplicate_is_idempotent_and_opposite_action_is_re
     duplicate = await execute_review(
         workspace_id=task.workspace_id,
         task_id=task.id,
-        body=ReviewTaskReviewRequest(action="approve"),
+        body=ReviewTaskReviewRequest(action="approve", expected_task_version=2),
         request=request,
         current_user=current_user,
         db=DB(),
@@ -259,7 +271,7 @@ async def test_review_terminal_duplicate_is_idempotent_and_opposite_action_is_re
         await execute_review(
             workspace_id=task.workspace_id,
             task_id=task.id,
-            body=ReviewTaskReviewRequest(action="reject"),
+            body=ReviewTaskReviewRequest(action="reject", expected_task_version=2),
             request=request,
             current_user=current_user,
             db=DB(),
