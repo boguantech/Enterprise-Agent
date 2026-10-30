@@ -34,7 +34,7 @@
 
 ## 7. 验收
 
-- [ ] 7.1 为三个后端缺口补测试：工作区品牌唯一、图片生成 Creation 并走通发布、回投的方向与事务
-- [ ] 7.2 跑后端相关测试到 0 失败，并执行 `openspec validate`
-- [ ] 7.3 按 `docs/playbook/browser-click-acceptance.md` 对八条行为逐项点击并记录
-- [ ] 7.4 提交并推送 `fix/issues-20261027`，对 `main` 创建 PR，描述写明揽取项、丢弃项与三条后端增补
+- [x] 7.1 为三个后端缺口补测试：工作区品牌唯一、图片生成 Creation 并走通发布、回投的方向与事务
+- [x] 7.2 跑后端相关测试到 0 失败，并执行 `openspec validate`
+- [x] 7.3 按 `docs/playbook/browser-click-acceptance.md` 对八条行为逐项点击并记录
+- [x] 7.4 提交并推送 `fix/issues-20261027`，对 `main` 创建 PR，描述写明揽取项、丢弃项与三条后端增补
