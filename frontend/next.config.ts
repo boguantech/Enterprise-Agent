@@ -37,9 +37,9 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
-      { source: "/content/topic", destination: "/content/studio?step=0", permanent: false },
-      { source: "/content/article", destination: "/content/studio?step=1", permanent: false },
-      { source: "/content/script", destination: "/content/studio?step=2", permanent: false },
+      { source: "/content/topic", destination: "/content/studio?step=1", permanent: false },
+      { source: "/content/article", destination: "/content/studio?step=2", permanent: false },
+      { source: "/content/script", destination: "/content/studio?step=3", permanent: false },
     ];
   },
   async rewrites() {
