@@ -275,17 +275,22 @@ async def return_finished_content(
     knowledge_item_id = None
     if target == "knowledge":
         # Written before the projection and committed only after it, so a
-        # projection failure rolls the knowledge item back with it.
-        item = await KnowledgeService(db).create(KnowledgeItemCreate(
-            scope_type=ScopeType.OFFER if creation.offer_id else ScopeType.MERCHANT,
-            scope_id=creation.offer_id or creation.workspace_id,
+        # projection failure rolls the knowledge item back with it. The title
+        # is unique per scope, so sending the same finished item again updates
+        # the existing entry instead of failing the whole return.
+        scope_type = ScopeType.OFFER if creation.offer_id else ScopeType.MERCHANT
+        scope_id = creation.offer_id or creation.workspace_id
+        payload = KnowledgeItemCreate(
+            scope_type=scope_type,
+            scope_id=scope_id,
             knowledge_type=KnowledgeType.GENERAL,
             title=(creation.title or "发布内容")[:512],
             content_raw=creation.content,
             source_type=KnowledgeSourceType.IMPORTED,
             source_ref=f"publishing_job:{job.id}",
-        ))
-        knowledge_item_id = str(item.id)
+        )
+        result = await KnowledgeService(db).batch_upsert([payload])
+        knowledge_item_id = str(result["items"][0].id)
 
     try:
         resource_id = await _project_to_asset_library(

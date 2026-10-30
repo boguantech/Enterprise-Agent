@@ -30,8 +30,7 @@ import {
   type ScopeType,
 } from "@/lib/api/knowledge";
 import { offersApi } from "@/lib/api/offers";
-import { damService, type DamMedia } from "@/lib/api/dam";
-import { resolveDamDownloadUrl } from "@/lib/dam-download";
+import { assetsApi, type SourceMediaCandidate } from "@/lib/api/assets";
 import { knowledgeTypeLabel, KNOWLEDGE_TYPE_LABELS } from "@/lib/content-labels";
 import { appendThinkingText, StreamThinkingPanel } from "../_components/stream-thinking-panel";
 import { useFileBatch } from "@/components/file-batch";
@@ -164,7 +163,7 @@ export default function KnowledgePage() {
   const [url, setUrl] = useState("");
   const [batchText, setBatchText] = useState("");
   const [damOpen, setDamOpen] = useState(false);
-  const [damItems, setDamItems] = useState<DamMedia[]>([]);
+  const [damItems, setDamItems] = useState<SourceMediaCandidate[]>([]);
   const [damLoading, setDamLoading] = useState(false);
   const [damQuery, setDamQuery] = useState("");
   const [damSelected, setDamSelected] = useState<Set<string>>(new Set());
@@ -416,7 +415,7 @@ export default function KnowledgePage() {
     setDamLoading(true);
     setDamError(null);
     try {
-      const page = await damService.getMediaList({ workspace_id: workspaceId, page: 1, page_size: 100 });
+      const page = await assetsApi.listSourceMedia({ page: 1, page_size: 100 });
       setDamItems(page.data);
     } catch (err) {
       setDamError(getApiErrorMessage(err, "素材中台读取失败"));
@@ -432,10 +431,10 @@ export default function KnowledgePage() {
     for (const media of picked) {
       const tags = [...media.custom_tags, ...media.tags.map((tag) => tag.value)];
       let body = `素材类型：${media.file_type}；标签：${tags.join("、") || "无"}`;
-      if (media.file_type === "document" && workspaceId) {
+      if (media.file_type === "document") {
         try {
-          const assetUrl = await resolveDamDownloadUrl(workspaceId, "media", media.id);
-          const extracted = await offersApi.extractText({ url: assetUrl });
+          const referenced = await assetsApi.referenceMedia(media.id);
+          const extracted = await offersApi.extractText({ url: `/api/v1/assets/${referenced.id}/file` });
           if (extracted.text?.trim()) body = extracted.text.trim();
         } catch {
           // A document that cannot be parsed still imports with its metadata.

@@ -16,7 +16,7 @@
 | 创作台产出进审核中心 | 复用 | `POST /creations/review-batches` 与 `POST /review-lists/{id}/submit` |
 | 图片产出进审核中心 | 新增 | `ImageGenerationJob` 完成后只注册 `Asset`，审核批次只认 `Creation` |
 | 审核通过进发布中心 | 复用 | 提交审核时 `PublishingService` 已按 `Creation` 建发布任务 |
-| 知识库、创作台从素材中台导入 | 复用 | `GET /assets/dam-candidates`、`POST /assets/dam-references` |
+| 知识库、创作台从素材中台导入 | 复用 | 列表走 `GET /assets/dam-candidates`；知识库导入文档时用 `POST /assets/dam-references` 取正文。`dam-references` 生成的是 Content Asset 引用，不是知识条目，所以知识条目仍由现有 `batch-upsert` 写入 |
 | 发布内容回投素材中台与知识库 | 新增 | 只有 DAM→Content 引用，没有 Content→DAM 方向 |
 
 ## 缺口一：工作区品牌唯一

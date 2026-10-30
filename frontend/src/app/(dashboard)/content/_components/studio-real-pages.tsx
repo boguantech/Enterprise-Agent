@@ -24,7 +24,7 @@ import {
   X,
 } from "lucide-react";
 
-import { assetHasUsableFile, assetHasUsablePreview, assetThumbnailUrl, assetsApi, type AssetResponse, type AssetSliceResponse } from "@/lib/api/assets";
+import { assetHasUsableFile, assetHasUsablePreview, assetThumbnailUrl, assetsApi, type AssetResponse, type AssetSliceResponse, type SourceMediaCandidate } from "@/lib/api/assets";
 import { appsApi, type ScriptWriterBatchCreation, type ScriptWriterOption, type TopicStudioContextPreview } from "@/lib/api/apps";
 import { creationsApi, type BrollPlanItem, type BrollSuggestionMatch, type CreationResponse } from "@/lib/api/creations";
 import { getApiErrorMessage, toUserFacingErrorMessage } from "@/lib/api/http";
@@ -1020,10 +1020,9 @@ export function TopicStudioRealPage({
     ([, offerId]) =>
       knowledgeApi.list({ scope_type: "offer", scope_id: offerId as string, page: 1, page_size: 50 }),
   );
-  const damWorkspaceId = base.selectedOffer?.workspace_id || "";
   const damOptions = useSWR(
-    damWorkspaceId && importTarget === "dam" ? ["topic-import-dam", damWorkspaceId] : null,
-    ([, ws]) => damService.getMediaList({ workspace_id: ws as string, page: 1, page_size: 50 }),
+    importTarget === "dam" ? ["topic-import-dam"] : null,
+    () => assetsApi.listSourceMedia({ page: 1, page_size: 50 }),
   );
   const toggleImportPick = (id: string) =>
     setImportPicked((current) =>

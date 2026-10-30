@@ -34,7 +34,7 @@ The system MUST create one Creation when an image generation job completes, and 
 - **THEN** the existing publishing flow creates one publishing job for it and the image appears in the publishing center
 
 ### Requirement: Knowledge and studio import from the asset library
-The knowledge page and each studio step MUST let the user import items from the asset library through the existing DAM candidate and reference endpoints.
+The knowledge page and each studio step MUST let the user import items from the asset library through the existing DAM candidate endpoint. A document imported into the knowledge base MUST have its text read through the existing DAM reference endpoint. Neither import MAY add an endpoint, and a reference MUST NOT itself be treated as a knowledge item.
 
 #### Scenario: Knowledge import
 - **WHEN** an authorized user picks asset-library items on the knowledge page

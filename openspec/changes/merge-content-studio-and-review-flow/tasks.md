@@ -23,7 +23,7 @@
 
 ## 5. 素材中台导入
 
-- [x] 5.1 知识库页接入素材中台导入，复用 `dam-candidates` 与 `dam-references`
+- [x] 5.1 知识库页接入素材中台导入，候选列表复用 `dam-candidates`，文档正文复用 `dam-references`，知识条目仍走 `batch-upsert`
 - [x] 5.2 创作台的选题、内容、脚本接入知识库与素材中台引用，复用现有读接口
 
 ## 6. 发布内容回投
