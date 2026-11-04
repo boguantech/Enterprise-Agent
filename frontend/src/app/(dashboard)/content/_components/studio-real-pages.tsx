@@ -869,6 +869,83 @@ function HotspotStrip({
   );
 }
 
+
+function LayoutImagePicker({
+  offerId,
+  workspaceId,
+  selected,
+  onChange,
+}: {
+  offerId: string;
+  workspaceId: string;
+  selected: Array<{ id: string; title: string }>;
+  onChange: (images: Array<{ id: string; title: string }>) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const offerImages = useSWR(
+    open && offerId ? ["layout-offer-images", offerId] : null,
+    () => assetsApi.search({ scope_type: "offer", scope_id: offerId, asset_type: "image", page: 1, page_size: 24 }),
+  );
+  const add = (id: string, title: string) => {
+    onChange(selected.some((item) => item.id === id) ? selected : [...selected, { id, title }].slice(0, 6));
+    setOpen(false);
+  };
+  return (
+    <section className="space-y-2">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-sm font-bold text-slate-800">配图</h2>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => setOpen(true)} disabled={!offerId} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:border-blue-300 disabled:opacity-50">
+            <ImageIcon className="h-3.5 w-3.5" />
+            从商品素材选
+          </button>
+          <DamLibraryBrowser
+            workspaceId={workspaceId}
+            onPick={async (media) => {
+              const referenced = await assetsApi.referenceMedia(media.id);
+              add(referenced.id, media.title || media.original_filename);
+            }}
+          />
+        </div>
+      </div>
+      {selected.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          {selected.map((image, index) => (
+            <span key={image.id} className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-600">
+              图{index + 1} {image.title}
+              <button type="button" aria-label={`移除配图 ${image.title}`} onClick={() => onChange(selected.filter((item) => item.id !== image.id))} className="text-slate-400 hover:text-red-500">
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : (
+        <p className="text-xs text-slate-400">选中的图片会随正文生成，并按内容安排位置。</p>
+      )}
+      {open ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <div className="flex max-h-[70vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+              <h3 className="text-base font-bold text-slate-900">商品图片素材</h3>
+              <button type="button" aria-label="关闭商品图片" onClick={() => setOpen(false)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="min-h-0 flex-1 space-y-2 overflow-auto px-5 py-4">
+              {offerImages.isLoading ? <StateBox title="正在读取商品图片" /> : null}
+              {(offerImages.data?.items ?? []).length === 0 && !offerImages.isLoading ? <StateBox title="当前商品暂无图片素材" /> : null}
+              {(offerImages.data?.items ?? []).map((asset) => (
+                <button key={asset.id} type="button" onClick={() => add(asset.id, asset.title || asset.file_name || "未命名图片")} className="flex w-full items-center justify-between rounded-xl border border-slate-200 px-3 py-2 text-left text-sm hover:bg-slate-50">
+                  <span className="truncate">{asset.title || asset.file_name || "未命名图片"}</span>
+                  <span className="text-xs text-blue-600">加入</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 function StudioResultCanvas({
   title,
   emptyTitle,
@@ -1785,10 +1862,12 @@ export function TextStudioRealPage({
   const router = useRouter();
   const fallbackBase = useStudioBase();
   const base = providedBase ?? fallbackBase;
+  const workspaceId = useGeneralStore((state) => state.currentWorkspace?.id || "");
   const searchParams = useSearchParams();
   const [topic, setTopic] = useState(initialTopic ?? (searchParams.get("topic") || ""));
   const topicPlanId = initialTopicPlanId ?? (searchParams.get("topic_plan_id") || "");
   const [reference, setReference] = useState("");
+  const [layoutImages, setLayoutImages] = useState<Array<{ id: string; title: string }>>([]);
   const [externalUrl, setExternalUrl] = useState("");
   const [language, setLanguage] = useState("zh-CN");
   const [wordCount, setWordCount] = useState(mode === "article" ? 900 : 180);
@@ -1827,7 +1906,6 @@ export function TextStudioRealPage({
   const [sendingPublish, setSendingPublish] = useState(false);
   const [sendingStoryboard, setSendingStoryboard] = useState(false);
   const [storyboardSentId, setStoryboardSentId] = useState("");
-  const workspaceId = useGeneralStore((state) => state.currentWorkspace?.id || "");
 
   /**
    * 创作台专用：把刚生成的作品直接送进发布中心。
@@ -2225,6 +2303,7 @@ export function TextStudioRealPage({
           save_creation: true,
           source_app: sourceApp,
           topic_plan_id: topicPlanId || null,
+          layout_image_ids: layoutImages.map((image) => image.id),
           version_count: versionCount,
           total_budget: totalBudget,
           category,
@@ -2341,6 +2420,7 @@ export function TextStudioRealPage({
           save_creation: true,
           source_app: sourceApp,
           topic_plan_id: topicPlanId || null,
+          layout_image_ids: layoutImages.map((image) => image.id),
         },
         async (event, payload) => {
           const record = asRecord(payload);
@@ -2613,6 +2693,13 @@ export function TextStudioRealPage({
                   onExtract={extractReferenceUrl}
                   onExtractDetected={extractDetectedReferenceUrls}
                   extracting={busyId === "extract-reference-url"}
+                />
+
+                <LayoutImagePicker
+                  offerId={base.selectedOfferId}
+                  workspaceId={workspaceId}
+                  selected={layoutImages}
+                  onChange={setLayoutImages}
                 />
 
                 <section className="space-y-2">

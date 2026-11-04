@@ -75,6 +75,7 @@ export interface ScriptWriterRequest {
   save_creation?: boolean;
   source_app?: string;
   topic_plan_id?: string | null;
+  layout_image_ids?: string[];
 }
 
 export interface ScriptWriterBatchRequest extends ScriptWriterRequest {
