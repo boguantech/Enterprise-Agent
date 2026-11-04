@@ -12,6 +12,7 @@ import {
   type AssistantThreadResponse,
 } from "@/lib/api/assistant";
 import { authApi } from "@/lib/api/auth";
+import { offersApi } from "@/lib/api/offers";
 import { useGeneralStore } from "@/lib/store";
 import { getApiErrorMessage, toUserFacingErrorMessage } from "@/lib/api/http";
 import { MarkdownMessage } from "@/components/markdown-message";
@@ -84,6 +85,9 @@ export default function AssistantPage() {
   // identity's own Workspace keeps first paint working before the store hydrates.
   const storeWorkspaceId = useGeneralStore((state) => state.currentWorkspace?.id ?? null);
   const workspaceId = storeWorkspaceId ?? me?.workspace_id ?? null;
+  const [focusOfferId, setFocusOfferId] = useState<string>("");
+  const { data: offersPage } = useSWR(workspaceId ? ["assistant-offers", workspaceId] : null, () => offersApi.list({ workspace_id: workspaceId, page: 1, page_size: 100 }));
+  const offers = offersPage?.items ?? [];
 
   const { data: roles = [], error: rolesError } = useSWR("assistant-roles", assistantApi.listRoles);
   const {
@@ -223,6 +227,7 @@ export default function AssistantPage() {
           message: text,
           workspace_id: workspaceId,
           role_id: selectedRole?.id ?? null,
+          focus_offer_id: focusOfferId || null,
         },
         {
           signal: controller.signal,
@@ -503,11 +508,28 @@ export default function AssistantPage() {
                   <p className="text-xs text-slate-500">{selectedRole ? `${selectedRole.name_zh} / ${selectedRole.description_zh}` : "读取问答角色中"}</p>
                 </div>
               </div>
-          <select value={selectedRole?.id ?? ""} onChange={(event) => setSelectedRoleId(event.target.value)} disabled={!roles.length || streaming} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 disabled:bg-slate-50 disabled:text-slate-400">
-            {roles.map((role) => (
-              <option key={role.id} value={role.id}>{role.name_zh}</option>
-            ))}
-          </select>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-1.5 text-xs text-slate-500">
+              聚焦商品
+              <select
+                value={focusOfferId}
+                onChange={(event) => setFocusOfferId(event.target.value)}
+                disabled={streaming}
+                aria-label="聚焦商品"
+                className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-blue-500 disabled:bg-slate-50 disabled:text-slate-400"
+              >
+                <option value="">整个工作空间</option>
+                {offers.map((offer) => (
+                  <option key={offer.id} value={offer.id}>{offer.name}</option>
+                ))}
+              </select>
+            </label>
+            <select value={selectedRole?.id ?? ""} onChange={(event) => setSelectedRoleId(event.target.value)} disabled={!roles.length || streaming} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 disabled:bg-slate-50 disabled:text-slate-400">
+              {roles.map((role) => (
+                <option key={role.id} value={role.id}>{role.name_zh}</option>
+              ))}
+            </select>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto p-4">
@@ -597,7 +619,12 @@ export default function AssistantPage() {
             <textarea
               value={message}
               onChange={(event) => setMessage(event.target.value)}
-              placeholder="输入问题，助手会读取当前工作空间知识与已确认记忆..."
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                event.currentTarget.form?.requestSubmit();
+              }}
+              placeholder="输入问题，回车发送，Shift+回车换行。助手会读取当前工作空间知识与已确认记忆..."
               className="min-h-12 flex-1 resize-none rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500"
             />
             {streaming ? (
