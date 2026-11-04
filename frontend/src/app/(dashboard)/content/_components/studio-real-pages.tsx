@@ -22,8 +22,11 @@ import {
   ThumbsUp,
   Trash2,
   X,
+  Copy,
+  Check,
 } from "lucide-react";
 
+import { MarkdownMessage } from "@/components/markdown-message";
 import { assetHasUsableFile, assetHasUsablePreview, assetThumbnailUrl, assetsApi, type AssetResponse, type AssetSliceResponse, type SourceMediaCandidate } from "@/lib/api/assets";
 import { appsApi, type ScriptWriterBatchCreation, type ScriptWriterOption, type TopicStudioContextPreview } from "@/lib/api/apps";
 import { creationsApi, type BrollPlanItem, type BrollSuggestionMatch, type CreationResponse } from "@/lib/api/creations";
@@ -36,7 +39,7 @@ import {
   type TemplateOptionsResponse,
 } from "@/lib/api/image-generation";
 import { knowledgeApi } from "@/lib/api/knowledge";
-import { damService } from "@/lib/api/dam";
+import { damService, type DamMedia } from "@/lib/api/dam";
 import { offersApi, type OfferResponse } from "@/lib/api/offers";
 import { strategyUnitsApi, type StrategyUnitResponse } from "@/lib/api/strategy-units";
 import { topicPlansApi, type TopicPlanResponse } from "@/lib/api/topic-plans";
@@ -652,6 +655,99 @@ function StudioCard({ children, className = "" }: { children: ReactNode; classNa
   );
 }
 
+function markdownToInlineHtml(markdown: string): string {
+  const escaped = markdown
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+  const inline = (text: string) =>
+    text
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/(^|[^*])\*([^*\n]+)\*(?![*])/g, "$1<em>$2</em>")
+      .replace(/`([^`]+)`/g, '<code style="background:#f1f5f9;padding:0 4px;border-radius:3px">$1</code>');
+  const blocks: string[] = [];
+  let list: string[] = [];
+  let listKind: "ul" | "ol" | null = null;
+  const flushList = () => {
+    if (listKind && list.length) {
+      blocks.push(`<${listKind} style="padding-left:20px;margin:8px 0">${list.join("")}</${listKind}>`);
+    }
+    list = [];
+    listKind = null;
+  };
+  for (const raw of escaped.split("\n")) {
+    const line = raw.trim();
+    const unordered = line.match(/^[-*]\s+(.*)$/);
+    const ordered = line.match(/^\d+\.\s+(.*)$/);
+    if (unordered || ordered) {
+      const kind = unordered ? "ul" : "ol";
+      if (listKind && listKind !== kind) flushList();
+      listKind = kind;
+      list.push(`<li>${inline((unordered ?? ordered)![1])}</li>`);
+      continue;
+    }
+    flushList();
+    if (!line) continue;
+    const heading = line.match(/^(#{1,3})\s+(.*)$/);
+    if (heading) {
+      const size = heading[1].length === 1 ? "20px" : heading[1].length === 2 ? "17px" : "15px";
+      blocks.push(`<h${heading[1].length} style="font-size:${size};font-weight:700;margin:14px 0 6px">${inline(heading[2])}</h${heading[1].length}>`);
+      continue;
+    }
+    blocks.push(`<p style="margin:8px 0;line-height:1.7">${inline(line)}</p>`);
+  }
+  flushList();
+  return `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#1e293b;font-size:15px">${blocks.join("")}</div>`;
+}
+
+async function copyRichText(markdown: string): Promise<boolean> {
+  const html = markdownToInlineHtml(markdown);
+  if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+    await navigator.clipboard.write([
+      new ClipboardItem({
+        "text/html": new Blob([html], { type: "text/html" }),
+        "text/plain": new Blob([markdown], { type: "text/plain" }),
+      }),
+    ]);
+    return true;
+  }
+  await navigator.clipboard.writeText(markdown);
+  return false;
+}
+
+function CopyResultButtons({ text }: { text: string }) {
+  const [copied, setCopied] = useState<"" | "rich" | "markdown">("");
+  const copy = async (mode: "rich" | "markdown") => {
+    if (mode === "rich") {
+      await copyRichText(text);
+    } else {
+      await navigator.clipboard.writeText(text);
+    }
+    setCopied(mode);
+    window.setTimeout(() => setCopied(""), 1500);
+  };
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => void copy("rich")}
+        className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50"
+      >
+        {copied === "rich" ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+        {copied === "rich" ? "已复制富文本" : "复制富文本"}
+      </button>
+      <button
+        type="button"
+        onClick={() => void copy("markdown")}
+        className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50"
+      >
+        {copied === "markdown" ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+        {copied === "markdown" ? "已复制 Markdown" : "复制 Markdown"}
+      </button>
+    </>
+  );
+}
+
 function StudioWorkspaceGrid({ children, single = false }: { children: ReactNode; single?: boolean }) {
   if (single) {
     return <div className="space-y-5">{children}</div>;
@@ -678,6 +774,7 @@ function HotspotStrip({
   extracting = false,
   alwaysOpen = false,
   importActions,
+  onExtractDetected,
 }: {
   label: string;
   hint: string;
@@ -691,9 +788,13 @@ function HotspotStrip({
   alwaysOpen?: boolean;
   /** 额外的导入入口（知识库 / 素材中台），由调用方提供以避免此处耦合数据源。 */
   importActions?: ReactNode;
+  /** 从正文里检测到的链接中解析出文本并追加到正文。 */
+  onExtractDetected?: (urls: string[]) => Promise<void> | void;
 }) {
   const [openState, setOpen] = useState(Boolean(value || url));
   const open = alwaysOpen || openState;
+  const [detecting, setDetecting] = useState(false);
+  const detectedUrls = Array.from(new Set((value.match(/https?:\/\/[^\s)\]<>"']+/g) ?? []).map((item) => item.replace(/[.,;]+$/, "")))).slice(0, 3);
   return (
     <div className="rounded-[22px] border border-slate-200 bg-slate-50/70">
       {alwaysOpen ? (
@@ -744,6 +845,23 @@ function HotspotStrip({
               解析内容
             </button>
           </div>
+          {onExtractDetected && detectedUrls.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-700">
+              <span>检测到 {detectedUrls.length} 个链接</span>
+              <button
+                type="button"
+                disabled={detecting}
+                onClick={() => {
+                  setDetecting(true);
+                  Promise.resolve(onExtractDetected(detectedUrls)).finally(() => setDetecting(false));
+                }}
+                className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+              >
+                {detecting ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+                解析并加入上下文
+              </button>
+            </div>
+          ) : null}
           {importActions ? <div className="flex flex-wrap items-center gap-2">{importActions}</div> : null}
         </div>
       )}
@@ -1119,6 +1237,24 @@ export function TopicStudioRealPage({
     }
   };
 
+  const extractDetectedHotspotUrls = async (urls: string[]) => {
+    setBusyId("extract-hotspot");
+    setGenerateError("");
+    const parts: string[] = [];
+    const failures: string[] = [];
+    for (const target of urls) {
+      try {
+        const result = await offersApi.extractText({ url: target });
+        if (result.text.trim()) parts.push(`【链接】${target}\n${result.text.trim()}`);
+      } catch {
+        failures.push(target);
+      }
+    }
+    if (parts.length) setExternalText((prev) => [prev.trim(), ...parts].filter(Boolean).join("\n\n").slice(0, 8000));
+    if (failures.length) setGenerateError(`以下链接解析失败：${failures.join("、")}`);
+    setBusyId("");
+  };
+
   const suggestInstruction = async () => {
     if (!base.selectedOfferId) return;
     setBusyId("suggest-topic");
@@ -1263,6 +1399,7 @@ export function TopicStudioRealPage({
                   url={externalUrl}
                   onUrlChange={setExternalUrl}
                   onExtract={extractHotspotUrl}
+                  onExtractDetected={extractDetectedHotspotUrls}
                   extracting={busyId === "extract-hotspot"}
                   alwaysOpen
                   importActions={
@@ -1682,6 +1819,7 @@ export function TextStudioRealPage({
   const [coverJob, setCoverJob] = useState<ImageJobResponse | null>(null);
   const [coverBrief, setCoverBrief] = useState("");
   const [coverReferences, setCoverReferences] = useState<string[]>([]);
+  const [coverUploads, setCoverUploads] = useState<ReferenceUploadInput[]>([]);
   const [coverSuggestionEmpty, setCoverSuggestionEmpty] = useState(false);
   const coverSuggestionPendingRef = useRef(false);
   const resumedCoverPollsRef = useRef(new Set<string>());
@@ -2011,6 +2149,24 @@ export function TextStudioRealPage({
     }
   };
 
+  const extractDetectedReferenceUrls = async (urls: string[]) => {
+    setBusyId("extract-reference-url");
+    setError("");
+    const parts: string[] = [];
+    const failures: string[] = [];
+    for (const target of urls) {
+      try {
+        const result = await offersApi.extractText({ url: target });
+        if (result.text.trim()) parts.push(`【链接】${target}\n${result.text.trim()}`);
+      } catch {
+        failures.push(target);
+      }
+    }
+    if (parts.length) setReference((prev) => [prev.trim(), ...parts].filter(Boolean).join("\n\n").slice(0, 8000));
+    if (failures.length) setError(`以下链接解析失败：${failures.join("、")}`);
+    setBusyId("");
+  };
+
   const generateBatch = async () => {
     if (!base.selectedOfferId || !topic.trim()) return;
     setGenerating(true);
@@ -2315,6 +2471,16 @@ export function TextStudioRealPage({
     }
   };
 
+  const COVER_ASPECT_BY_PLATFORM: Record<string, string> = {
+    wechat_gzh: "2.35:1",
+    xiaohongshu: "3:4",
+    linkedin: "1.91:1",
+    substack: "1.91:1",
+    instagram_carousel: "4:5",
+    reddit: "4:3",
+  };
+  const coverAspectRatio = COVER_ASPECT_BY_PLATFORM[platformId] ?? "16:9";
+
   const suggestArticleCover = async () => {
     if (!currentCreation || mode !== "article" || busyId || coverSuggestionPendingRef.current) return;
     coverSuggestionPendingRef.current = true;
@@ -2347,8 +2513,9 @@ export function TextStudioRealPage({
         currentCreation.id,
         {
           brief: coverBrief,
-          platform_id: platformId,
-          asset_ids: coverReferences,
+          aspect_ratio: coverAspectRatio,
+          reference_asset_ids: coverReferences,
+          extra_uploads: coverUploads,
         },
         { onUpdate: setCoverJob }
       );
@@ -2361,6 +2528,20 @@ export function TextStudioRealPage({
       setCurrentCreation(updated);
     } catch (coverError) {
       setError(getApiErrorMessage(coverError, "封面生成失败"));
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const uploadCoverReference = async (file: File) => {
+    if (!base.selectedOfferId) return;
+    setBusyId("upload-cover-reference");
+    setError("");
+    try {
+      const uploaded = await imageGenerationApi.uploadReference({ file, offer_id: base.selectedOfferId, role: "supplemental" });
+      setCoverUploads((current) => [...current, { upload_id: uploaded.upload_id, role: "supplemental", label: file.name }]);
+    } catch (uploadError) {
+      setError(getApiErrorMessage(uploadError, "封面参考图上传失败"));
     } finally {
       setBusyId("");
     }
@@ -2430,6 +2611,7 @@ export function TextStudioRealPage({
                   url={externalUrl}
                   onUrlChange={setExternalUrl}
                   onExtract={extractReferenceUrl}
+                  onExtractDetected={extractDetectedReferenceUrls}
                   extracting={busyId === "extract-reference-url"}
                 />
 
@@ -2520,9 +2702,10 @@ export function TextStudioRealPage({
                       emptyDetail={mode === "article" ? "先输入或自动推荐选题，点击“生成图文”，系统会输出可编辑的结构化内容" : "先输入或自动推荐选题，点击“生成脚本”，系统会输出可复用的分镜脚本"}
               className="min-h-[360px]"
               actions={
-                currentCreation ? (
-                  <div className="flex items-center gap-2">
-                    {showPublishAction ? (
+                generated || currentCreation ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {generated ? <CopyResultButtons text={generated} /> : null}
+                    {currentCreation && showPublishAction ? (
                       <button
                         type="button"
                         disabled={sendingPublish}
@@ -2533,7 +2716,7 @@ export function TextStudioRealPage({
                         送到发布中心
                       </button>
                     ) : null}
-                    {mode === "script" ? (
+                    {currentCreation && mode === "script" ? (
                       <button
                         type="button"
                         disabled={sendingStoryboard}
@@ -2545,16 +2728,24 @@ export function TextStudioRealPage({
                         {storyboardSentId === currentCreation.id ? "已发送到分镜脚本" : "发送到分镜脚本"}
                       </button>
                     ) : null}
-                    <RatingButtons value={currentCreation.user_rating} disabled={busyId === currentCreation.id} onRate={(rating) => rate(currentCreation.id, rating)} />
-                    <button type="button" onClick={() => remove(currentCreation.id)} className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-500">
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    {currentCreation ? (
+                      <>
+                        <RatingButtons value={currentCreation.user_rating} disabled={busyId === currentCreation.id} onRate={(rating) => rate(currentCreation.id, rating)} />
+                        <button type="button" onClick={() => remove(currentCreation.id)} className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-500">
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </>
+                    ) : null}
                   </div>
                 ) : null
               }
             >
               {generating && !generated ? <StateBox title="正在接收流式生成内容" /> : null}
-              {generated ? <pre className="whitespace-pre-wrap rounded-lg bg-slate-50 p-4 text-sm leading-relaxed text-slate-700">{generated}</pre> : undefined}
+              {generated ? (
+                <div className="rounded-lg bg-slate-50 p-4 text-sm leading-relaxed text-slate-700">
+                  <MarkdownMessage content={generated} />
+                </div>
+              ) : undefined}
             </StudioResultCanvas>
           </div>
 
@@ -2734,7 +2925,27 @@ export function TextStudioRealPage({
                 placeholder="封面说明"
                 className="w-full resize-none rounded-lg border border-slate-200 px-3 py-2 text-sm"
               />
-              {coverReferences.length > 0 && <div className="text-xs text-slate-400">已选择参考素材 {coverReferences.length} 个</div>}
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                <span>比例 {coverAspectRatio}</span>
+                {coverReferences.length > 0 ? <span>已选择参考素材 {coverReferences.length} 个</span> : null}
+                {coverUploads.length > 0 ? <span>已上传参考图 {coverUploads.length} 张</span> : null}
+                <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 font-semibold text-slate-600 hover:border-blue-300 hover:text-blue-600">
+                  {busyId === "upload-cover-reference" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ImageIcon className="h-3.5 w-3.5" />}
+                  上传参考图
+                  <input
+                    type="file"
+                    accept="image/*"
+                    aria-label="上传封面参考图"
+                    disabled={busyId === "upload-cover-reference" || !base.selectedOfferId}
+                    className="sr-only"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      event.target.value = "";
+                      if (file) void uploadCoverReference(file);
+                    }}
+                  />
+                </label>
+              </div>
               {coverSuggestionEmpty ? (
                 <div data-testid="cover-suggestion-empty" className="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-3 text-sm text-slate-500">
                   <div className="font-semibold">暂无可用封面建议</div>
@@ -3002,6 +3213,90 @@ function CreationHistoryList({
   );
 }
 
+function DamLibraryBrowser({
+  workspaceId,
+  busy,
+  onPick,
+}: {
+  workspaceId: string;
+  busy?: boolean;
+  onPick: (media: DamMedia) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [folder, setFolder] = useState("");
+  const folders = useSWR(open && workspaceId ? ["dam-library-folders", workspaceId] : null, () => damService.getFolders({ workspace_id: workspaceId, page: 1, page_size: 100 }));
+  const media = useSWR(open && workspaceId ? ["dam-library-media", workspaceId] : null, () => damService.getMediaList({ workspace_id: workspaceId, file_type: "image", page: 1, page_size: 60 }));
+  const items = (media.data?.data ?? []).filter((item) => item.availability === "available" && (!folder || item.folder_name === folder));
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        disabled={busy || !workspaceId}
+        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[10.5px] font-medium text-slate-600 transition-all duration-200 hover:border-blue-300 hover:text-blue-600 disabled:opacity-50"
+      >
+        <FolderOpen className="h-3.5 w-3.5" />
+        素材中台
+      </button>
+      {open ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <div className="flex max-h-[80vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+              <h3 className="text-base font-bold text-slate-900">素材中台图库</h3>
+              <button type="button" onClick={() => setOpen(false)} aria-label="关闭素材中台图库" className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex gap-2 overflow-x-auto border-b border-slate-100 px-5 py-2">
+              <button type="button" onClick={() => setFolder("")} className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${folder === "" ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600"}`}>全部</button>
+              {(folders.data?.data ?? []).map((item) => (
+                <button key={item.name} type="button" onClick={() => setFolder(item.name)} className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${folder === item.name ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600"}`}>{item.name}</button>
+              ))}
+            </div>
+            <div className="min-h-0 flex-1 overflow-auto px-5 py-4">
+              {media.isLoading ? <StateBox title="正在读取素材中台" /> : null}
+              {media.error ? <StateBox title="素材中台读取失败" detail={getApiErrorMessage(media.error)} tone="error" /> : null}
+              {!media.isLoading && items.length === 0 ? <StateBox title="素材中台暂无图片" detail="可先在素材中台上传图片，再回来选择" /> : null}
+              <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+                {items.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      onPick(item);
+                      setOpen(false);
+                    }}
+                    className="overflow-hidden rounded-lg border border-slate-200 text-left hover:border-blue-400 disabled:opacity-50"
+                  >
+                    <DamThumb workspaceId={workspaceId} mediaId={item.id} />
+                    <span className="block truncate px-2 py-1 text-[11px] text-slate-600" title={item.title || item.original_filename}>{item.title || item.original_filename}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function DamThumb({ workspaceId, mediaId }: { workspaceId: string; mediaId: string }) {
+  const preview = useSWR(["dam-thumb", workspaceId, mediaId], () => damService.getMediaPreviewUrl(workspaceId, mediaId, "thumbnail"));
+  const url = preview.data ?? "";
+  return (
+    <div className="relative aspect-[4/3] bg-slate-50">
+      {url ? (
+        // eslint-disable-next-line @next/next/no-img-element -- 缩略图由素材中台短时签名地址提供。
+        <img src={url} alt="" className="h-full w-full object-cover" />
+      ) : (
+        <div className="flex h-full items-center justify-center text-[10px] text-slate-400">{preview.error ? "预览不可用" : ""}</div>
+      )}
+    </div>
+  );
+}
+
 function ReferenceAssetsPanel({
   assets,
   highlights,
@@ -3020,6 +3315,8 @@ function ReferenceAssetsPanel({
   onUploadReference,
   onRemoveUploadedReference,
   embedded = false,
+  workspaceId = "",
+  onPickDamMedia,
 }: {
   assets: AssetResponse[];
   highlights: AssetSliceResponse[];
@@ -3038,6 +3335,8 @@ function ReferenceAssetsPanel({
   onUploadReference: (file: File) => void;
   onRemoveUploadedReference: (uploadId: string) => void;
   embedded?: boolean;
+  workspaceId?: string;
+  onPickDamMedia?: (media: DamMedia) => void;
 }) {
   const selectedCount = selectedReferenceAssetIds.length + uploadedReferences.length;
   const reasonByAssetId = new Map(suggestedReferences.map(({ asset, reason }) => [asset.id, reason]));
@@ -3145,6 +3444,7 @@ function ReferenceAssetsPanel({
               }}
             />
           </label>
+          {onPickDamMedia ? <DamLibraryBrowser workspaceId={workspaceId} busy={busy || uploadingReference} onPick={onPickDamMedia} /> : null}
         </div>
       </div>
 
@@ -3219,6 +3519,7 @@ export function ImageStudioRealPage() {
   const imageStudioFirstViewportTarget = "IMAGE_STUDIO_FIRST_VIEWPORT_TARGET";
   void imageStudioFirstViewportTarget;
   const base = useStudioBase();
+  const workspaceId = useGeneralStore((state) => state.currentWorkspace?.id || "");
   const [imageMode, setImageMode] = useState<ImageMode>("brief");
   const [brief, setBrief] = useState("");
   const [sellingPoint, setSellingPoint] = useState("");
@@ -3549,6 +3850,29 @@ export function ImageStudioRealPage() {
     }
   };
 
+  const useDamMediaAsReference = async (media: DamMedia) => {
+    if (!base.selectedOfferId || !workspaceId) return;
+    setBusyId("upload-reference");
+    setReferenceMessage("");
+    try {
+      const downloadUrl = await damService.getMediaDownloadUrl(workspaceId, media.id);
+      const response = await fetch(downloadUrl);
+      if (!response.ok) throw new Error(`素材下载失败（${response.status}）`);
+      const blob = await response.blob();
+      const file = new File([blob], media.original_filename || "reference.png", { type: media.mime_type || blob.type || "image/png" });
+      const result = await imageGenerationApi.uploadReference({ file, offer_id: base.selectedOfferId, role: "supplemental" });
+      setUploadedReferences((current) => [
+        ...current,
+        { upload_id: result.upload_id, role: "supplemental", label: media.title || file.name, url: result.url || null },
+      ]);
+      setReferenceMessage(`已从素材中台加入「${media.title || file.name}」`);
+    } catch (pickError) {
+      setReferenceMessage(getApiErrorMessage(pickError, "素材中台图片加入失败"));
+    } finally {
+      setBusyId("");
+    }
+  };
+
   const removeUploadedReference = async (uploadId: string) => {
     clearTransientImageState();
     setUploadedReferences((current) => current.filter((upload) => upload.upload_id !== uploadId));
@@ -3830,6 +4154,8 @@ export function ImageStudioRealPage() {
             onToggleSaveReferenceToLibrary={setSaveReferenceToLibrary}
             onUploadReference={uploadReference}
             onRemoveUploadedReference={removeUploadedReference}
+            workspaceId={workspaceId}
+            onPickDamMedia={useDamMediaAsReference}
             embedded
           />
 
