@@ -18,6 +18,7 @@ import {
   BookOpen,
   X,
 } from "lucide-react";
+import { MarkdownMessage } from "@/components/markdown-message";
 import { Button } from "@/components/ui/button";
 import { Pager } from "@/components/ui/pager";
 import { authApi } from "@/lib/api/auth";
@@ -1134,178 +1135,6 @@ export default function ContentPublishPage() {
         </div>
       )}
 
-      {integrationStatus?.mode === "real" && (
-        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-            <div>
-              <div className="flex items-center gap-2">
-                <Film className="h-5 w-5 text-blue-600" />
-                <h2 className="font-semibold text-slate-900">已审核成片</h2>
-              </div>
-              <p className="mt-1 text-sm text-slate-500">
-                选择一条审核通过且当前可用的成片加入发布中心；原脚本记录不会改变，也不会再次送审。
-              </p>
-            </div>
-            <Button
-              type="button"
-              onClick={createFinishedVideoJob}
-              disabled={!integrationStatus.ready || !integrationStatus.finished_video_enabled || !selectedFinishedVideoId || Boolean(working)}
-              className="h-auto bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700"
-            >
-              {working === "create-finished-video-job" ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-              加入可发布内容
-            </Button>
-          </div>
-
-          {!integrationStatus.ready ? (
-            <div className="mt-4 rounded-lg border border-amber-100 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-              跨域身份或运行前置尚未就绪，成片选择已停止，不会自动切换为兼容成功。
-            </div>
-          ) : !integrationStatus.finished_video_enabled ? (
-            <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
-              成片回流能力未开启；当前仅保留发布中心本地账本，外部成片就绪后再开放此控件。
-            </div>
-          ) : finishedVideosError ? (
-            <div className="mt-4 rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-600">
-              成片列表读取失败，请稍后重试；当前不会创建发布任务。
-            </div>
-          ) : finishedVideosLoading ? (
-            <div className="mt-4 rounded-lg border border-slate-100 bg-slate-50 px-3 py-4 text-sm text-slate-500">
-              <Loader2 className="mr-2 inline h-4 w-4 animate-spin" />
-              正在读取已审核成片...
-            </div>
-          ) : finishedVideos.length === 0 ? (
-            <div className="mt-4 rounded-lg border border-dashed border-slate-200 px-3 py-6 text-center text-sm text-slate-400">
-              暂无审核通过且可用的成片。
-            </div>
-          ) : (
-            <div className="mt-4 grid gap-2 md:grid-cols-2">
-              {finishedVideos.map((video) => {
-                const selected = selectedFinishedVideoId === video.id;
-                const selectable = video.review_status === "approved" && video.availability === "available";
-                return (
-                  <button
-                    key={video.id}
-                    type="button"
-                    onClick={() => selectable && setSelectedFinishedVideoId(video.id)}
-                    disabled={!selectable}
-                    className={`rounded-lg border p-3 text-left transition-all outline-none focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/30 active:translate-y-px ${
-                      selected ? "border-blue-400 bg-blue-50" : "border-slate-200 hover:border-blue-200"
-                    } disabled:cursor-not-allowed disabled:bg-slate-50 disabled:opacity-60`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="truncate text-sm font-semibold text-slate-900" title={video.title}>{video.title}</div>
-                        <div className="mt-1 text-xs text-slate-500">
-                              已审核于 {formatDate(video.reviewed_at)}
-                        </div>
-                      </div>
-                      <span className={`mt-0.5 h-4 w-4 shrink-0 rounded-full border-4 ${
-                        selected ? "border-blue-600 bg-white" : "border-slate-300 bg-white"
-                      }`} />
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {selectedFinishedVideo && (
-            <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <h3 className="truncate text-sm font-semibold text-slate-900">{selectedFinishedVideo.original_filename || selectedFinishedVideo.title}</h3>
-                  <p className="mt-1 text-xs text-slate-500">脚本：{selectedFinishedVideoScript?.title || "未读取到关联脚本"}</p>
-                </div>
-                <button
-                  type="button"
-                  className="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700"
-                  onClick={() => void navigator.clipboard.writeText(selectedFinishedVideoScript?.content || "").then(() => setMessage("脚本正文已复制。")).catch((error) => setError(getApiErrorMessage(error, "脚本正文复制失败。")))}
-                  disabled={!selectedFinishedVideoScript?.content}
-                >
-                  复制正文
-                </button>
-              </div>
-              {selectedFinishedVideoScriptError ? (
-                <p className="mt-3 text-sm text-red-600">{getApiErrorMessage(selectedFinishedVideoScriptError, "关联脚本读取失败。")}</p>
-              ) : (
-                <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-700">{selectedFinishedVideoScript?.content || "关联脚本暂无正文。"}</p>
-              )}
-            </div>
-          )}
-
-          {integrationStatus.ready && integrationStatus.media_reference_enabled ? (
-            <div className="mt-5 border-t border-slate-100 pt-4">
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900">可引用素材</h3>
-                <p className="mt-1 text-xs text-slate-500">
-                  引用只保存来源版本与标签快照，不复制文件；后续可继续在现有素材组件中编辑本地标签。
-                </p>
-              </div>
-              {sourceMediaError ? (
-                <div className="mt-3 rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-600">
-                  素材来源读取失败，当前不会创建引用。
-                </div>
-              ) : sourceMediaLoading ? (
-                <div className="mt-3 text-sm text-slate-500">
-                  <Loader2 className="mr-2 inline h-4 w-4 animate-spin" />
-                  正在读取可用素材...
-                </div>
-              ) : sourceMedia.length === 0 ? (
-                <div className="mt-3 rounded-lg border border-dashed border-slate-200 px-3 py-5 text-center text-sm text-slate-400">
-                  暂无当前可用的来源素材。
-                </div>
-              ) : (
-                <div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-                  {sourceMedia.map((media) => {
-                    const existing = (evidenceAssetsPage?.items ?? []).find(
-                      (asset) => asset.source_domain === "dam" && asset.source_resource_id === media.id,
-                    );
-                    const sourceTags = [
-                      ...media.tags.map((tag) => tag.value),
-                      ...media.custom_tags,
-                    ].filter(Boolean).slice(0, 3);
-                    return (
-                      <article key={media.id} className="bg-white rounded-xl border border-slate-200 shadow-sm p-3">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="truncate text-sm font-semibold text-slate-900" title={media.title}>{media.title}</div>
-                            <div className="mt-1 text-xs text-slate-500">
-                              {media.file_type === "image" ? "图片" : media.file_type === "video" ? "视频" : "文档"}
-                            </div>
-                          </div>
-                          <span className="rounded-full bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-700">可用</span>
-                        </div>
-                        <div className="mt-2 flex min-h-5 flex-wrap gap-1">
-                          {sourceTags.length > 0 ? sourceTags.map((tag) => (
-                            <span key={tag} className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">{tag}</span>
-                          )) : <span className="text-[11px] text-slate-400">暂无来源标签</span>}
-                        </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() => referenceSourceMedia(media.id)}
-                          disabled={Boolean(existing) || Boolean(working)}
-                          className="mt-3 h-auto w-full px-3 py-2 text-xs font-semibold text-slate-700"
-                        >
-                          {working === `reference-media:${media.id}` ? "正在引用..." : existing ? "已在素材库" : "引用到素材库"}
-                        </Button>
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          ) : integrationStatus.ready ? (
-            <div className="mt-5 border-t border-slate-100 pt-4">
-              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
-                来源素材引用能力未开启；本地素材库仍可正常浏览、编辑和删除。
-              </div>
-            </div>
-          ) : null}
-        </section>
-      )}
-
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
           <div className="grid w-full gap-1 rounded-lg bg-slate-100 p-1 sm:w-fit sm:grid-cols-2">
@@ -1689,6 +1518,7 @@ export default function ContentPublishPage() {
                   const external = getExternalExecution(drawer.job);
                   const executorTask = executorTaskByJobId[drawer.job.id];
                   const publicCandidates = executorTask?.public_candidates || [];
+                  const fullContent = creationById.get(drawer.job.creation_id)?.content || "";
                   const reviewRef = getDamReview(drawer.job);
                   const lastError = isRecord(drawer.job.last_error) ? drawer.job.last_error : null;
                   return (
@@ -1729,6 +1559,25 @@ export default function ContentPublishPage() {
                           <div className="flex items-center justify-between gap-3"><span className="text-slate-400">核验窗口</span><span className="text-right font-semibold text-slate-800">{formatDate(external?.window_started_at)} 至 {formatDate(external?.window_ended_at)}</span></div>
                           <div className="flex items-center justify-between gap-3"><span className="text-slate-400">确认完成</span><span className="font-semibold text-slate-800">{formatDate(external?.confirmed_at)}</span></div>
                         </div>
+                      </section>
+                      <section>
+                        <h3 className="text-sm font-semibold text-slate-900">发布内容</h3>
+                        {fullContent ? (
+                          <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm leading-6 text-slate-700">
+                            <MarkdownMessage content={fullContent} />
+                          </div>
+                        ) : (
+                          <p className="mt-2 text-sm text-slate-400">这条记录没有保存正文。</p>
+                        )}
+                        {publicCandidates.length > 0 ? (
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            {publicCandidates.map((candidate) => (
+                              <a key={candidate.public_url} href={candidate.public_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100">查看线上作品</a>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="mt-2 text-xs text-slate-400">尚未回传作品链接。</p>
+                        )}
                       </section>
                       <section>
                         <h3 className="text-sm font-semibold text-slate-900">审核记录</h3>

@@ -1,5 +1,6 @@
 "use client";
 
+import { MarkdownMessage } from "@/components/markdown-message";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -355,7 +356,7 @@ function CreationCard({
 
       {expanded && (
         <div className="border-t border-slate-100 px-4 pb-4 pt-3">
-          <p className="whitespace-pre-wrap text-sm leading-6 text-slate-600">{content || "暂无正文内容"}</p>
+          {content ? <div className="text-sm leading-6 text-slate-600"><MarkdownMessage content={content} /></div> : <p className="text-sm text-slate-400">暂无正文内容</p>}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {canGoPublish && (
               <Link

@@ -913,6 +913,12 @@ class ScriptWriterService:
             )
 
         system_prompt += _knowledge_scope_rule(request.language)
+        if knowledge_items:
+            cited = "\n".join(f"- {item['title']}" for item in knowledge_items if item.get("title"))
+            system_prompt += (
+                "\n\n在正文最后另起一段，以「参考」为标题，只列出你实际采用的知识标题，每行一条，"
+                "格式为「- 标题」。没有采用任何知识时不要输出这段。\n可引用的知识标题：\n" + cited
+            )
         system_prompt += _creative_scope_rule(request.language)
         layout_block, _layout_figures = await _prepare_layout_images(self.session, request, request.offer_id)
         if layout_block:

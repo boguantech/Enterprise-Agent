@@ -1207,13 +1207,14 @@ export function TopicStudioRealPage({
   // 背景输入支持从知识库 / 素材中台导入：只把选中项的文本拼进 extra_context，
   // 不新增后端字段，也不改变生成接口契约。
   const [importTarget, setImportTarget] = useState<"" | "knowledge" | "dam">("");
+  const [importQuery, setImportQuery] = useState("");
   const [importPicked, setImportPicked] = useState<string[]>([]);
   const knowledgeOptions = useSWR(
     base.selectedOfferId && importTarget === "knowledge"
-      ? ["topic-import-knowledge", base.selectedOfferId]
+      ? ["topic-import-knowledge", base.selectedOfferId, importQuery]
       : null,
     ([, offerId]) =>
-      knowledgeApi.list({ scope_type: "offer", scope_id: offerId as string, page: 1, page_size: 50 }),
+      knowledgeApi.list({ scope_type: "offer", scope_id: offerId as string, q: importQuery.trim() || null, page: 1, page_size: 50 }),
   );
   const damOptions = useSWR(
     importTarget === "dam" ? ["topic-import-dam"] : null,
@@ -1328,7 +1329,7 @@ export function TopicStudioRealPage({
       }
     }
     if (parts.length) setExternalText((prev) => [prev.trim(), ...parts].filter(Boolean).join("\n\n").slice(0, 8000));
-    if (failures.length) setGenerateError(`以下链接解析失败：${failures.join("、")}`);
+    if (failures.length) setGenerateError(`以下链接解析失败：${failures.join("、")}。飞书等需要登录的文档请改为粘贴正文`);
     setBusyId("");
   };
 
@@ -1485,6 +1486,7 @@ export function TopicStudioRealPage({
                         type="button"
                         onClick={() => {
                           setImportPicked([]);
+                          setImportQuery("");
                           setImportTarget("knowledge");
                         }}
                         className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
@@ -1496,6 +1498,8 @@ export function TopicStudioRealPage({
                         type="button"
                         onClick={() => {
                           setImportPicked([]);
+                          setImportQuery("");
+                          setImportQuery("");
                           setImportTarget("dam");
                         }}
                         className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
@@ -1648,6 +1652,13 @@ export function TopicStudioRealPage({
               </button>
             </div>
             <div className="min-h-0 flex-1 space-y-2 overflow-auto px-5 py-4">
+              <input
+                value={importQuery}
+                onChange={(event) => setImportQuery(event.target.value)}
+                placeholder="搜索标题或正文"
+                aria-label="搜索导入内容"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500"
+              />
               {importTarget === "knowledge" ? (
                 knowledgeOptions.isLoading ? (
                   <StateBox title="正在读取知识库" />
@@ -1671,10 +1682,10 @@ export function TopicStudioRealPage({
                 )
               ) : damOptions.isLoading ? (
                 <StateBox title="正在读取素材中台" />
-              ) : (damOptions.data?.data ?? []).length === 0 ? (
+              ) : (damOptions.data?.data ?? []).filter((item) => !importQuery.trim() || `${item.title ?? ""} ${item.original_filename ?? ""}`.toLowerCase().includes(importQuery.trim().toLowerCase())).length === 0 ? (
                 <StateBox title="素材中台还没有可用素材" detail="可先在「素材资产域 → 素材中台」上传" />
               ) : (
-                (damOptions.data?.data ?? []).map((item) => (
+                (damOptions.data?.data ?? []).filter((item) => !importQuery.trim() || `${item.title ?? ""} ${item.original_filename ?? ""}`.toLowerCase().includes(importQuery.trim().toLowerCase())).map((item) => (
                   <label key={item.id} className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 px-3 py-2.5 hover:bg-slate-50">
                     <input
                       type="checkbox"
@@ -2241,7 +2252,7 @@ export function TextStudioRealPage({
       }
     }
     if (parts.length) setReference((prev) => [prev.trim(), ...parts].filter(Boolean).join("\n\n").slice(0, 8000));
-    if (failures.length) setError(`以下链接解析失败：${failures.join("、")}`);
+    if (failures.length) setError(`以下链接解析失败：${failures.join("、")}。飞书等需要登录的文档请改为粘贴正文`);
     setBusyId("");
   };
 
@@ -3600,6 +3611,52 @@ function ReferenceAssetsPanel({
   );
 }
 
+
+function ImageKnowledgePicker({ offerId, onClose, onPick }: { offerId: string; onClose: () => void; onPick: (text: string) => void }) {
+  const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState<string[]>([]);
+  const options = useSWR(offerId ? ["image-knowledge-picker", offerId, query] : null, () =>
+    knowledgeApi.list({ scope_type: "offer", scope_id: offerId, q: query.trim() || null, page: 1, page_size: 50 }),
+  );
+  const items = options.data?.items ?? [];
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+      <div className="flex max-h-[80vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
+        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+          <h3 className="text-base font-bold text-slate-900">从知识库导入到画面描述</h3>
+          <button type="button" onClick={onClose} aria-label="关闭知识库导入" className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X className="h-4 w-4" /></button>
+        </div>
+        <div className="px-5 py-3">
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索标题或正文" aria-label="搜索知识库" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500" />
+        </div>
+        <div className="min-h-0 flex-1 space-y-1.5 overflow-auto px-5 pb-3">
+          {options.isLoading ? <StateBox title="正在读取知识库" /> : null}
+          {!options.isLoading && items.length === 0 ? <StateBox title="没有匹配的知识条目" /> : null}
+          {items.map((item) => (
+            <label key={item.id} className="flex items-start gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm hover:border-blue-300">
+              <input type="checkbox" checked={picked.includes(item.id)} onChange={() => setPicked((current) => current.includes(item.id) ? current.filter((id) => id !== item.id) : [...current, item.id])} className="mt-1" />
+              <span><span className="font-medium text-slate-800">{item.title}</span><span className="mt-0.5 block truncate text-xs text-slate-400">{(item.content_raw || "").slice(0, 80)}</span></span>
+            </label>
+          ))}
+        </div>
+        <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-3">
+          <button type="button" onClick={onClose} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-600">取消</button>
+          <button
+            type="button"
+            disabled={picked.length === 0}
+            onClick={() => {
+              const text = items.filter((item) => picked.includes(item.id)).map((item) => "【知识库】" + item.title + "\n" + (item.content_raw || "").trim()).join("\n\n");
+              onPick(text);
+              onClose();
+            }}
+            className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40"
+          >导入所选</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function ImageStudioRealPage() {
   void knowledgeApi.list;
   void assetsApi.tagAnalytics;
@@ -3626,6 +3683,9 @@ export function ImageStudioRealPage() {
   const [saveReferenceToLibrary, setSaveReferenceToLibrary] = useState(false);
   const [briefFocused, setBriefFocused] = useState(false);
   const [extrasExpanded, setExtrasExpanded] = useState(false);
+  const [stylePresetsOpen, setStylePresetsOpen] = useState(false);
+  const [imageKnowledgeOpen, setImageKnowledgeOpen] = useState(false);
+  const [activeStylePreset, setActiveStylePreset] = useState("");
   const [extraUploadRole, setExtraUploadRole] = useState<"supplemental" | "qr">("supplemental");
   const uploadedReferencesRef = useRef<ReferenceUploadInput[]>([]);
 
@@ -4049,6 +4109,14 @@ export function ImageStudioRealPage() {
       strategyUnitId={base.strategyUnitId}
       onStrategyChange={base.setStrategyUnitId}
     >
+
+      {imageKnowledgeOpen ? (
+        <ImageKnowledgePicker
+          offerId={base.selectedOfferId}
+          onClose={() => setImageKnowledgeOpen(false)}
+          onPick={(text) => setBrief((current) => [current.trim(), text].filter(Boolean).join("\n").slice(0, 500))}
+        />
+      ) : null}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
         <StudioCard className="overflow-hidden p-0">
           <div className="divide-y divide-slate-100">
@@ -4182,25 +4250,17 @@ export function ImageStudioRealPage() {
             </div>
           </section>
 
-          <section className="flex items-center justify-between gap-3 p-4">
-            <span className="min-w-0 text-[11px] text-slate-400" aria-live="polite">
-              {brief.trim() || sellingPoint.trim() ? "将结合商品资料与参考图生成" : "先填写画面描述"}
-            </span>
-            <button
-              type="button"
-              disabled={generating || !base.selectedOfferId || (imageMode === "poster" ? !templateId || !sellingPoint.trim() : !brief.trim())}
-              onClick={generate}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-xs font-medium text-white shadow-sm transition-all duration-200 hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageIcon className="h-4 w-4" />}
-              {generating ? "正在绘制" : "生成配图"}
-            </button>
-          </section>
 
           <section className="space-y-2 p-4">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-sm font-semibold text-slate-700">知识灵感</h2>
               <span className="text-[11px] text-slate-400">{imageInspirationChips.length ? `${imageInspirationChips.length} 条` : "待补充"}</span>
+              <button
+                type="button"
+                onClick={() => setImageKnowledgeOpen(true)}
+                disabled={!base.selectedOfferId}
+                className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[10.5px] font-medium text-slate-600 hover:border-blue-300 hover:text-blue-600 disabled:opacity-50"
+              >从知识库导入</button>
             </div>
             {imageInspirationChips.length > 0 ? (
               <div className="grid grid-cols-2 gap-1.5">
@@ -4335,6 +4395,60 @@ export function ImageStudioRealPage() {
                 )}
               </div>
             ) : null}
+          </section>
+
+          <section className="space-y-2 p-4">
+            <button
+              type="button"
+              onClick={() => setStylePresetsOpen((current) => !current)}
+              className="flex w-full items-center justify-between gap-3 text-left"
+              aria-expanded={stylePresetsOpen}
+            >
+              <span>
+                <span className="block text-sm font-semibold text-slate-700">风格预设</span>
+                <span className="mt-0.5 block text-[11px] text-slate-400">{activeStylePreset ? `已选「${activeStylePreset}」，会追加到画面描述` : "默认收起，选一个即追加到画面描述"}</span>
+              </span>
+              <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${stylePresetsOpen ? "rotate-180" : ""}`} />
+            </button>
+            {stylePresetsOpen ? (
+              <div className="grid grid-cols-2 gap-1.5 border-t border-slate-100 pt-3">
+                {[
+                  { name: "写实摄影", text: "风格：写实摄影，自然光，真实材质与景深。" },
+                  { name: "扁平插画", text: "风格：扁平插画，干净色块，少量阴影。" },
+                  { name: "简约留白", text: "风格：简约留白，主体突出，背景干净。" },
+                  { name: "电商主图", text: "风格：电商主图，商品居中，卖点清晰。" },
+                ].map((preset) => (
+                  <button
+                    key={preset.name}
+                    type="button"
+                    onClick={() => {
+                      setActiveStylePreset(preset.name);
+                      setBrief((current) => (current.includes(preset.text) ? current : [current.trim(), preset.text].filter(Boolean).join("\n")));
+                    }}
+                    className={`rounded-lg border px-2.5 py-1.5 text-left text-[11px] font-medium transition-colors ${
+                      activeStylePreset === preset.name ? "border-blue-500 bg-blue-50 text-blue-700" : "border-slate-200 bg-white text-slate-600 hover:border-blue-200"
+                    }`}
+                  >
+                    {preset.name}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </section>
+
+          <section className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-slate-100 bg-white p-4">
+            <span className="min-w-0 text-[11px] text-slate-400" aria-live="polite">
+              {brief.trim() || sellingPoint.trim() ? "将结合商品资料与参考图生成" : "先填写画面描述"}
+            </span>
+            <button
+              type="button"
+              disabled={generating || !base.selectedOfferId || (imageMode === "poster" ? !templateId || !sellingPoint.trim() : !brief.trim())}
+              onClick={generate}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-xs font-medium text-white shadow-sm transition-all duration-200 hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageIcon className="h-4 w-4" />}
+              {generating ? "正在绘制" : "生成配图"}
+            </button>
           </section>
 
           </div>
