@@ -221,6 +221,13 @@ class DamReviewer(DamContractModel):
     reviewer_id: uuid.UUID
 
 
+class DamReviewCommand(DamContractModel):
+    action: Literal["approve", "reject"]
+    expected_task_version: int = Field(ge=1)
+    reject_reason: str = Field(default="", max_length=1000)
+    review_comment: str = Field(default="", max_length=1000)
+
+
 class DamReviewTaskProjection(DamContractModel):
     review_task_id: uuid.UUID
     workspace_id: uuid.UUID
@@ -245,11 +252,15 @@ class DamReviewTaskProjection(DamContractModel):
     display_title: str | None = Field(default=None, max_length=255)
     display_summary: str | None = Field(default=None, max_length=2000)
     snapshot_json: dict[str, Any] | None = None
+    body: str | None = None
     attachment_refs: list[dict[str, Any]] = Field(default_factory=list)
     resource_version: int = Field(default=1, ge=1)
     review_comment: str | None = Field(default=None, max_length=1000)
     reject_reason: str | None = Field(default=None, max_length=1000)
     reviewer: DamReviewer | None = None
+    submitted_by_name: str | None = None
+    reviewer_name: str | None = None
+    source_script_submission_id: uuid.UUID | None = None
     reviewed_at: datetime | None = None
 
     @model_validator(mode="after")
@@ -300,6 +311,7 @@ class DamMediaProjection(DamContractModel):
     title: str = Field(min_length=1, max_length=512)
     original_filename: str = Field(min_length=1, max_length=512)
     folder_name: str = Field(default="", max_length=255)
+    relative_path: str = Field(default="", max_length=500)
     file_type: Literal["image", "video", "document"]
     mime_type: str = Field(min_length=1, max_length=128)
     file_size: int = Field(ge=0)
@@ -330,6 +342,9 @@ class DamFinishedVideoProjection(DamContractModel):
     availability: Literal["available", "unavailable", "deleted"]
     resource_version: int = Field(ge=1)
     reviewed_at: datetime | None = None
+    uploaded_by: uuid.UUID | None = None
+    uploader_name: str | None = None
+    reviewer_name: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -404,7 +419,7 @@ class DamUploadTaskCreate(DamContractModel):
     model_config = ConfigDict(extra="forbid", strict=False)
 
     filename: str = Field(min_length=1, max_length=255)
-    file_size: int = Field(default=0, ge=0)
+    file_size: int = Field(default=0, ge=0, le=500 * 1024 * 1024)
     content_type: str = Field(default="", max_length=100)
     resource_type: Literal["media", "script", "scheme", "finished_video"] = "media"
     review_task_id: uuid.UUID | None = None
@@ -416,6 +431,10 @@ class DamUploadTaskCreate(DamContractModel):
     script_ids: list[uuid.UUID] = Field(default_factory=list)
     tag_option_ids: list[uuid.UUID] = Field(default_factory=list)
     actor_id: uuid.UUID | None = None
+    # Present only for a server-side return. Excluded from the JSON sent to
+    # DAM, which never sees the bytes; the caller writes them to the object
+    # the created task names.
+    source_bytes: bytes | None = Field(default=None, exclude=True)
 
 
 class DamUploadTaskCreateProjection(DamContractModel):

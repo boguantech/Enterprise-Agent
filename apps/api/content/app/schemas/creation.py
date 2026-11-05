@@ -56,6 +56,7 @@ class UpdateSectionRequest(BaseModel):
     """Manual (non-LLM) edit of a single section's text."""
 
     new_text: str = Field(..., min_length=1, description="Replacement text for the section.")
+    media_id: uuid.UUID | None = None
 
 
 class CreationVideoSummary(BaseModel):

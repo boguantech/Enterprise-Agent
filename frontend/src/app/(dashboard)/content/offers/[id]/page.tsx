@@ -1,5 +1,8 @@
 "use client";
 
+import { FileResults, useFileBatch } from "@/components/file-batch";
+import { KnowledgeEditor } from "../../_components/knowledge-editor";
+
 /* eslint-disable @next/next/no-img-element */
 /* eslint-disable react-hooks/set-state-in-effect */
 
@@ -657,6 +660,7 @@ function KnowledgeTab({
                   </div>
                   <div className="font-medium text-sm text-slate-800">{item.title}</div>
                   <p className="text-sm text-slate-500 line-clamp-2 mt-1" title={item.content_raw || undefined}>{item.content_raw || "无正文"}</p>
+                  <KnowledgeEditor item={item} onSaved={onChanged} />
                 </div>
                 <button
                   onClick={() => deleteItem(item.id)}
@@ -832,27 +836,14 @@ function AssetsTab({ offerId, onChanged }: { offerId: string; onChanged: () => v
     onChanged();
   };
 
+  const uploads = useFileBatch(async (file: File) => {
+    return assetsApi.upload({ file, scope_type: "offer", scope_id: offerId, asset_type: inferAssetType(file), language: "zh-CN" });
+  });
   const uploadAsset = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+    const files = Array.from(event.target.files ?? []);
     event.target.value = "";
-    if (!file) return;
-    setWorking("upload");
-    setMessage(null);
-    try {
-      await assetsApi.upload({
-        file,
-        scope_type: "offer",
-        scope_id: offerId,
-        asset_type: inferAssetType(file),
-        language: "zh-CN",
-      });
-      setMessage({ type: "success", text: "素材已上传，识别结果稍后会在列表中更新。" });
-      await refresh();
-    } catch (err) {
-      setMessage({ type: "error", text: getApiErrorMessage(err, "素材上传失败") });
-    } finally {
-      setWorking(null);
-    }
+    await uploads.add(files);
+    await refresh();
   };
 
   const startEdit = (asset: AssetResponse) => {
@@ -1027,13 +1018,15 @@ function AssetsTab({ offerId, onChanged }: { offerId: string; onChanged: () => v
             <div className="mb-3 flex items-center justify-between gap-3">
               <div>
                 <div className="text-sm font-semibold text-slate-900">补充素材</div>
-                <div className="mt-1 text-xs text-slate-400">上传文件或保存文案，都会进入当前商品素材</div>
+                <div className="mt-1 text-xs text-slate-400">上传文件或保存文案，都会进入当前商品素材；单个文件最多 25 MiB</div>
               </div>
               <label className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition-all duration-200 hover:bg-slate-50 active:scale-95" title="上传素材" aria-label="上传素材">
-                {working === "upload" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-                <input type="file" className="hidden" onChange={uploadAsset} />
+                {uploads.busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                <input type="file" multiple disabled={uploads.busy} className="hidden" onChange={uploadAsset} />
               </label>
             </div>
+              <FileResults {...uploads} retry={async () => { await uploads.retry(); await refresh(); }} />
+
             <div className="space-y-2">
               <input
                 value={copyTitle}
@@ -1733,7 +1726,7 @@ function BrandKitTab({ offer }: { offer: OfferResponse }) {
           当前商品暂无可读取的品牌名称、语气、颜色、字体或 Logo 资产。请在品牌套件中心维护后再回到这里查看。
         </p>
         <Link
-          href="/content/brands"
+          href="/content/offers"
           className="inline-flex h-10 items-center justify-center rounded-lg bg-blue-600 px-4 text-sm font-medium text-white hover:bg-blue-700"
         >
           前往品牌套件
@@ -1758,7 +1751,7 @@ function BrandKitTab({ offer }: { offer: OfferResponse }) {
               {kit.description || kit.brand_voice || "该品牌套件暂未填写描述或品牌语气。"}
             </p>
           </div>
-          <Link href="/content/brands" className="text-sm font-medium text-blue-600 hover:underline">
+          <Link href="/content/offers" className="text-sm font-medium text-blue-600 hover:underline">
             前往品牌套件
           </Link>
         </div>
@@ -1926,7 +1919,7 @@ function StrategyLinksPanel({
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <h2 className="font-semibold text-slate-900">策略素材与选题</h2>
         <div className="flex flex-wrap gap-2">
-          <Link href={`/content/topic?offer_id=${unit.offer_id}&strategy_unit_id=${unit.id}`} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50">
+          <Link href={`/content/studio?step=1&offer_id=${unit.offer_id}&strategy_unit_id=${unit.id}`} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50">
             <Sparkles className="h-4 w-4" />
             去选题工坊
           </Link>

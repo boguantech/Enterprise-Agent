@@ -185,6 +185,32 @@ def _binding(workspace_id: UUID) -> DamActorBinding:
     )
 
 
+@pytest.mark.asyncio
+async def test_review_command_identity_is_stable_per_cycle_and_changes_after_resubmit():
+    binding = _binding(uuid4())
+    task_id = uuid4()
+    captured = []
+
+    def stub_handler(request):
+        captured.append((request.headers['Idempotency-Key'], json.loads(request.content)))
+        return httpx.Response(200, json={'data': {
+            'review_task_id': str(task_id), 'workspace_id': str(binding.dam_workspace_id),
+            'target_id': str(uuid4()), 'target_type': 'script', 'source_domain': 'dam',
+            'status': 'approved', 'task_version': 2,
+            'created_at': '2026-10-26T00:00:00Z', 'updated_at': '2026-10-26T00:00:00Z',
+        }, 'meta': _meta()})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(stub_handler)) as http:
+        client = DamContractClient(base_url='https://stub.invalid',
+            signer=DamHmacSigner(current_key_id='stub-key', current_secret='stub-secret'), http_client=http)
+        for version in (1, 1, 3):
+            await client.review_task(binding=binding, task_id=task_id,
+                expected_task_version=version, action='approve', actor_id=binding.dam_actor_id)
+    assert captured[0] == captured[1]
+    assert captured[0][0] != captured[2][0]
+    assert captured[2][1]['expected_task_version'] == 3
+
+
 def _security_records(caplog):
     return [record for record in caplog.records if record.getMessage() == "dam_security_event"]
 
@@ -535,6 +561,8 @@ async def test_upload_policy_confirm_client_uses_signed_proxy_contract() -> None
         calls.append((request.method, request.url.path, request.headers.get("idempotency-key")))
         if request.method == "POST" and request.url.path.endswith("/upload-tasks"):
             return httpx.Response(201, json={"data": created, "meta": _meta()})
+        if request.method == "POST" and request.url.path.endswith(f"/upload-tasks/{task_id}/policy"):
+            return httpx.Response(200, json={"data": created, "meta": _meta()})
         if request.method == "GET" and request.url.path.endswith(f"/upload-tasks/{task_id}"):
             return httpx.Response(200, json={"data": detail, "meta": _meta()})
         if request.method == "POST" and request.url.path.endswith(f"/upload-tasks/{task_id}/confirm"):
@@ -566,6 +594,7 @@ async def test_upload_policy_confirm_client_uses_signed_proxy_contract() -> None
             idempotency_key=f"upload:{task_id}",
         )
         uploaded = await client.get_upload_task(binding=binding, task_id=task_id)
+        renewed = await client.renew_upload_policy(binding=binding, task_id=task_id, idempotency_key="stub-renew")
         confirmed = await client.confirm_upload_task(
             binding=binding,
             task_id=task_id,
@@ -573,6 +602,7 @@ async def test_upload_policy_confirm_client_uses_signed_proxy_contract() -> None
         )
 
     assert policy.task_id == task_id
+    assert renewed.task_id == task_id
     assert policy.upload_url == "https://storage.example.test/bucket"
     assert policy.fields["key"] == "dam/asset.bin"
     assert uploaded.media_file_id == resource_id
@@ -580,12 +610,15 @@ async def test_upload_policy_confirm_client_uses_signed_proxy_contract() -> None
     assert calls == [
         ("POST", f"/api/v1/dam/{workspace_id}/upload-tasks", f"upload:{task_id}"),
         ("GET", f"/api/v1/dam/{workspace_id}/upload-tasks/{task_id}", None),
+        ("POST", f"/api/v1/dam/{workspace_id}/upload-tasks/{task_id}/policy", "stub-renew"),
         (
             "POST",
             f"/api/v1/dam/{workspace_id}/upload-tasks/{task_id}/confirm",
             f"upload-confirm:{task_id}",
         ),
     ]
+    with pytest.raises(ValueError):
+        DamUploadTaskCreate(filename="oversize.tif", file_size=500 * 1024 * 1024 + 1)
 
 
 @pytest.mark.asyncio

@@ -8,19 +8,32 @@
 import uuid
 from datetime import datetime
 from pydantic import BaseModel, Field, field_validator, model_validator
+from config import MAX_UPLOAD_BYTES
 
 
 # ── 路径校验纯函数（移植自旧 files/serializers.py）────────────────────────────
 
 def normalize_folder_name(value: str) -> str:
+    """Normalize a folder path.
+
+    ``/`` is the hierarchy separator (``list_folders`` already builds the tree
+    from it); backslashes, absolute paths and ``..`` remain rejected so a
+    browser folder upload cannot escape its Workspace prefix.
+    """
     value = str(value or "").strip()
     if not value:
         return ""
-    if "/" in value or "\\" in value:
-        raise ValueError("folder_name 不能包含路径分隔符")
-    if value in {".", ".."}:
-        raise ValueError("folder_name 非法")
-    return value
+    if "\\" in value:
+        raise ValueError("folder_name 不能包含反斜杠")
+    parts = []
+    for part in value.split("/"):
+        part = part.strip()
+        if not part or part == ".":
+            continue
+        if part == "..":
+            raise ValueError("folder_name 非法")
+        parts.append(part)
+    return "/".join(parts)
 
 
 def normalize_relative_upload_path(value: str) -> str:
@@ -47,7 +60,7 @@ def normalize_relative_upload_path(value: str) -> str:
 class UploadTaskCreateRequest(BaseModel):
     """POST /api/v1/dam/upload-tasks 请求体。"""
     filename: str = Field(max_length=255)
-    file_size: int = Field(default=0, ge=0)
+    file_size: int = Field(default=0, ge=0, le=MAX_UPLOAD_BYTES)
     content_type: str = Field(default="", max_length=100)
     resource_type: str = Field(default="media", pattern="^(media|script|scheme|finished_video)$")  # 资源类型
     review_task_id: uuid.UUID | None = None

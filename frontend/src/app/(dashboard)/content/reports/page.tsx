@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import { BarChart3, Loader2, RefreshCw, Save, TrendingDown, TrendingUp, X } from "lucide-react";
@@ -351,7 +352,7 @@ function ReportRow({
     <div className="p-4 transition-colors hover:bg-slate-50/70">
       <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
         <div className="min-w-0">
-          <div className="line-clamp-2 text-sm font-semibold leading-6 text-slate-900" title={item.script_title}>{item.script_title}</div>
+          <Link href={`/content/publish?publishing_job_id=${item.publishing_job_id}`} className="line-clamp-2 text-sm font-semibold leading-6 text-blue-700 hover:underline" title={item.script_title}>{item.script_title}</Link>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
              <span className="rounded-full bg-slate-100 px-2.5 py-1">{contentPlatformLabel(item.platform)}</span>
             <span>{formatDateTime(item.published_at)}</span>

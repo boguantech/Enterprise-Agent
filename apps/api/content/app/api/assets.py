@@ -18,7 +18,7 @@ from app.application.account_context_service import (
     get_request_user,
     require_account_workspace_id,
 )
-from app.application.asset_service import AssetService
+from app.application.asset_service import ASSET_UPLOAD_MAX_BYTES, AssetService
 from app.config import settings
 from app.application.task_service import enqueue_asset_parse
 from app.database import get_db
@@ -60,11 +60,12 @@ async def _proxy_dam_asset(
     request: Request,
     db: AsyncSession,
     download: bool,
+    representation: str,
 ) -> Response:
     user = await get_request_user(db, request)
     if user is None:
         raise HTTPException(status_code=401, detail="Authenticated account required")
-    access = await svc.get_dam_media_access(asset, local_user_id=user.id)
+    access = await svc.get_dam_media_access(asset, local_user_id=user.id, representation=representation)
     try:
         async with httpx.AsyncClient(timeout=15.0, follow_redirects=False) as client:
             async with client.stream("GET", access.url) as remote:
@@ -103,7 +104,7 @@ async def upload_asset(
     storage: LocalStorageAdapter = Depends(get_storage),
 ):
     await ensure_scope_access(db, request, scope_type=scope_type.value, scope_id=scope_id)
-    content = await file.read()
+    content = await file.read(ASSET_UPLOAD_MAX_BYTES + 1)
     meta = AssetUploadMeta(
         scope_type=scope_type,
         scope_id=scope_id,
@@ -330,15 +331,7 @@ async def get_thumbnail(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ):
-    """Serve the asset's stored thumbnail (preview_uri).
-
-    For images uploaded BEFORE thumbnail generation was added, the
-    field is null — fall back to the original file so old grids
-    don't render broken images. The frontend always points at
-    /thumbnail for image cards regardless of asset age; the
-    fallback keeps that uniform until a back-fill job populates
-    preview_uri for legacy assets.
-    """
+    """Serve a derived local preview or the DAM cover; never substitute original bytes."""
     logger.info(
         "asset thumbnail request asset_id=%s user_id=%r cookies=%s",
         asset_id,
@@ -358,17 +351,12 @@ async def get_thumbnail(
             request=request,
             db=db,
             download=False,
+            representation="thumbnail",
         )
-    if asset.preview_uri:
+    if asset.preview_uri and asset.preview_uri != asset.storage_uri:
         path = storage.get_absolute_path(asset.preview_uri)
         if Path(path).is_file():
             return _file_response_if_exists(path, media_type="image/jpeg")
-    # Backfill fallback: image originals are visually equivalent to
-    # their thumbnail (just bigger). Videos without preview_uri have
-    # no still frame to serve, so 404 is correct there.
-    if asset.asset_type == "image" and asset.storage_uri:
-        path = storage.get_absolute_path(asset.storage_uri)
-        return _file_response_if_exists(path, media_type=asset.mime_type or "image/jpeg")
     raise HTTPException(status_code=404, detail="Thumbnail not available")
 
 
@@ -397,6 +385,7 @@ async def get_file(
             request=request,
             db=db,
             download=download,
+            representation="original",
         )
     # Text assets are persisted in ``content_text`` and intentionally have no
     # storage object.  Serving the same field from the file endpoint keeps the

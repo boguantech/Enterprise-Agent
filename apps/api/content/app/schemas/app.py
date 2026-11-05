@@ -135,3 +135,5 @@ class ScriptWriterRequest(BaseModel):
     # ── Invocation-context fields (Wave 5) ────────────────────────
     source_app: str = "script_writer"         # attribution when the service auto-saves; MCP callers set "mcp:external"
     topic_plan_id: uuid.UUID | None = None    # if set and `topic` is empty, the plan's title/hook/angle/key_points drive the prompt
+    # 选中的配图。服务端逐张识图后写入提示词，模型用 [[IMG:n]] 标出插入位置。
+    layout_image_ids: list[str] = Field(default_factory=list, max_length=6)

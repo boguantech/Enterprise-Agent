@@ -80,6 +80,7 @@ class ReviewTaskResponse(BaseModel):
 
 class ReviewTaskReviewRequest(BaseModel):
     action: str = Field(pattern="^(approve|reject)$")
+    expected_task_version: int = Field(ge=1)
     reject_reason: str = Field(default="", max_length=1000)
     review_comment: str = Field(default="", max_length=1000)
     actor_id: uuid.UUID | None = None

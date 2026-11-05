@@ -56,7 +56,8 @@ test("DAM audit queue routes finished-video reviews to a real tab and detail bra
   // them into the media branch, so an approver could not see the video task.
   assert.match(auditsPage, /"script"\s*\|\s*"proposal"\s*\|\s*"media"\s*\|\s*"finished_video"/);
   assert.match(auditsPage, /id:\s*"finished_video"/);
-  assert.match(auditsPage, /待审核成片/);
+  assert.match(auditsPage, /damService\.getVideoPreviewUrl\(workspaceId, item\.target_id\)/);
+  assert.match(auditsPage, /<video/);
   assert.match(auditsPage, /成片审批/);
   assert.match(
     auditsPage,
@@ -160,4 +161,27 @@ test("DAM audit download resolves through the signed proxy instead of a dead toa
   // object downloads from the same endpoint on `/dam`, `/dam/videos` and here.
   assert.match(auditsPage, /import \{ openDamDownload, resolveDamDownloadUrl \} from "@\/lib\/dam-download"/);
   assert.match(auditsPage, /resolveDamDownloadUrl\(workspaceId, item\.target_type, item\.target_id\)/);
+});
+
+test("20261027 script extraction asks before replacing existing content", () => {
+  assert.match(scriptsPage, /当前脚本正文已有内容，确认用文件提取结果替换吗/);
+  assert.match(scriptsPage, /window\.confirm/);
+});
+
+test("20261027 document cards expose an honest download-only preview state", () => {
+  assert.match(damPage, /文档暂不支持在线预览，请下载查看/);
+  assert.match(damPage, /file\.type === "document"/);
+});
+
+test("20261027 DAM projection preserves relative paths for nested navigation", () => {
+  assert.match(damApi, /relative_path: string/);
+  assert.match(damPage, /media\.relative_path/);
+  assert.match(damPage, /relativeDirectory/);
+});
+
+test("20261027 DAM preview loads lazily and separates original representation", () => {
+  assert.doesNotMatch(damPage, /Promise\.all\(nextFiles\.filter\(\(file\) => file\.type === "image"/);
+  assert.match(damPage, /requestMediaPreview/);
+  assert.match(damPage, /getMediaPreviewUrl\(workspaceId, file\.id, "original"\)/);
+  assert.match(damApi, /representation: "thumbnail" \| "original"/);
 });

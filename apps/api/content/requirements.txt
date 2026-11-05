@@ -24,3 +24,4 @@ openai>=1.0.0
 pdf2image>=1.17.0
 pytesseract>=0.3.10
 rfc8785>=0.1.4,<1
+boto3>=1.35

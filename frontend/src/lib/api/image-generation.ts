@@ -66,9 +66,8 @@ export interface RefineJobCreate {
 export interface ArticleCoverJobCreate {
   brief?: string | null;
   aspect_ratio?: string | null;
-  platform_id?: string | null;
-  asset_ids?: string[];
-  extra_json?: ApiRecord | null;
+  reference_asset_ids?: string[];
+  extra_uploads?: ReferenceUploadInput[];
 }
 
 export interface TemplateOptionsResponse {

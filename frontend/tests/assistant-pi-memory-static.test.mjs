@@ -58,7 +58,7 @@ test("Assistant SSE starts a W3C trace in the shared stream request helper", () 
 
 test("Assistant renders assistant replies as safe GFM markdown", () => {
   const page = read("frontend/src/app/(dashboard)/content/assistant/page.tsx");
-  const markdown = read("frontend/src/app/(dashboard)/content/assistant/_components/markdown-message.tsx");
+  const markdown = read("frontend/src/components/markdown-message.tsx");
 
   assert.match(page, /MarkdownMessage/);
   assert.match(markdown, /ReactMarkdown/);
@@ -69,7 +69,7 @@ test("Assistant renders assistant replies as safe GFM markdown", () => {
 
 // Transpile the public TSX component in memory; keep the existing Node runner.
 async function renderMarkdown(content) {
-  const source = read("frontend/src/app/(dashboard)/content/assistant/_components/markdown-message.tsx");
+  const source = read("frontend/src/components/markdown-message.tsx");
   const compiled = ts.transpileModule(source, {
     compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
   }).outputText.replace(/from "([^"]+)"/g, (_, specifier) => `from ${JSON.stringify(import.meta.resolve(specifier))}`);

@@ -286,3 +286,5 @@ docs/playbook/钱言AI传媒平台-产品能力手册.md
 /docs/product-manual/*
 !/docs/product-manual/coverage.json
 !/docs/product-manual/COVERAGE.md
+# Studio and review flow: workspace-brand uniqueness, image-to-creation, publish return.
+!/apps/api/content/tests/test_studio_review_flow.py

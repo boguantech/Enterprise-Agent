@@ -55,6 +55,9 @@ export interface KnowledgeBatchUpsertResult {
 }
 
 export const knowledgeApi = {
+  get: (knowledgeId: string) =>
+    contentApi.get<KnowledgeItemResponse>(`/api/v1/knowledge/${knowledgeId}`).then(unwrapData),
+
   list: (params: {
     scope_type?: ScopeType;
     scope_id?: string;

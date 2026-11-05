@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import asyncio
 import io
-import hashlib
 import logging
 import re
 import uuid
@@ -43,6 +42,7 @@ from app.adapters.image.gpt_image import GPTImageProvider
 from app.adapters.storage import LocalStorageAdapter
 from app.config import settings
 from app.application import style_extractor
+from app.application.asset_service import AssetService
 from app.application.image_template import (
     Template,
     get_template,
@@ -121,30 +121,69 @@ def _capture_provider_task(job: ImageGenerationJob, provider: ImageProvider) -> 
         job.provider_task_id = str(task_id)
 
 
+async def _register_generated_image(
+    db: AsyncSession,
+    *,
+    offer_id: uuid.UUID | None,
+    job_id: uuid.UUID,
+    storage_uri: str,
+    storage: LocalStorageAdapter,
+    title: str,
+) -> str | None:
+    """Register the finished image as an Asset and one reviewable Creation.
+
+    Review batches and publishing jobs only accept a Creation, so an image
+    reaches the review center through the same object as text content. The
+    Asset stays a reusable file and carries no review state of its own.
+    """
+    asset_id = await _persist_generated_asset(
+        db, offer_id=offer_id, job_id=job_id, storage_uri=storage_uri, storage=storage)
+    if asset_id is None or offer_id is None:
+        return asset_id
+
+    from app.application.creation_service import CreationService
+    from app.schemas.creation import CreationCreate
+
+    await CreationService(db).create(CreationCreate(
+        offer_id=offer_id,
+        title=(title or "生成图片")[:512],
+        content=f"/uploads/{storage_uri}",
+        content_type="image",
+        source_app="image_generation",
+        structured_content={"image_job_id": str(job_id), "asset_id": asset_id},
+    ))
+    return asset_id
+
+
 async def _persist_generated_asset(
     db: AsyncSession,
     *,
     offer_id: uuid.UUID | None,
     job_id: uuid.UUID,
     storage_uri: str,
-    image_bytes: bytes,
+    storage: LocalStorageAdapter,
 ) -> str | None:
     """Register a completed generated image in the existing Asset store."""
     if offer_id is None:
         return None
+    asset_id = uuid.uuid4()
+    preview_uri = await AssetService(db, storage)._generate_image_thumbnail(
+        Asset(id=asset_id, scope_id=offer_id), storage.get_absolute_path(storage_uri))
+    if not preview_uri:
+        raise RuntimeError("生成图片的缩略图制作失败")
     asset = await AssetRepository(db).create(
+        id=asset_id,
         scope_type="offer",
         scope_id=offer_id,
         asset_type="image",
         file_name=f"generated-{job_id}.png",
         mime_type="image/png",
         storage_uri=storage_uri,
-        preview_uri=storage_uri,
+        preview_uri=preview_uri,
         metadata_json={"source": "image_generation", "image_job_id": str(job_id)},
         parse_status="done",
         status="ready",
         language="zh-CN",
-        file_hash=hashlib.sha256(image_bytes).hexdigest(),
     )
     return str(asset.id)
 
@@ -795,12 +834,13 @@ async def create_poster_job(
             sub_path=sub_path,
         )
         public_url = f"/uploads/{storage_uri}"
-        generated_asset_id = await _persist_generated_asset(
+        generated_asset_id = await _register_generated_image(
             db,
+            title="生成图片",
             offer_id=offer_uuid,
             job_id=job.id,
             storage_uri=storage_uri,
-            image_bytes=final_image_bytes,
+            storage=storage,
         )
 
         job.image_url = public_url
@@ -1162,12 +1202,13 @@ async def create_brief_job(
             sub_path=sub_path,
         )
         public_url = f"/uploads/{storage_uri}"
-        generated_asset_id = await _persist_generated_asset(
+        generated_asset_id = await _register_generated_image(
             db,
+            title="生成图片",
             offer_id=offer_uuid,
             job_id=job.id,
             storage_uri=storage_uri,
-            image_bytes=final_image_bytes,
+            storage=storage,
         )
 
         job.image_url = public_url
@@ -1907,12 +1948,13 @@ async def create_refine_job(
             sub_path=sub_path,
         )
         public_url = f"/uploads/{storage_uri}"
-        generated_asset_id = await _persist_generated_asset(
+        generated_asset_id = await _register_generated_image(
             db,
+            title="生成图片",
             offer_id=parent.offer_id,
             job_id=job.id,
             storage_uri=storage_uri,
-            image_bytes=final_image_bytes,
+            storage=storage,
         )
 
         job.image_url = public_url
@@ -2639,12 +2681,13 @@ async def create_article_cover_job(
             sub_path=sub_path,
         )
         public_url = f"/uploads/{storage_uri}"
-        generated_asset_id = await _persist_generated_asset(
+        generated_asset_id = await _register_generated_image(
             db,
+            title=title,
             offer_id=creation.offer_id,
             job_id=job.id,
             storage_uri=storage_uri,
-            image_bytes=final_image_bytes,
+            storage=storage,
         )
 
         job.image_url = public_url

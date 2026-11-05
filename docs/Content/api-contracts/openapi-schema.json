@@ -1,10 +1,50 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "FastAPI",
-    "version": "0.1.0"
+    "title": "钱言AI",
+    "description": "钱言AI marketing workspace — structure enterprise content data so teams can create, review, and distribute consistently.",
+    "version": "1.6.4"
   },
   "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Health Check",
+        "operationId": "health_check_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/oransim": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Oransim Health",
+        "description": "Super-admin operational diagnostic for the Oransim runtime.",
+        "operationId": "oransim_health_health_oransim_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/setup-status": {
       "get": {
         "tags": [
@@ -2235,7 +2275,7 @@
           "assets"
         ],
         "summary": "Get Thumbnail",
-        "description": "Serve the asset's stored thumbnail (preview_uri).\n\nFor images uploaded BEFORE thumbnail generation was added, the\nfield is null — fall back to the original file so old grids\ndon't render broken images. The frontend always points at\n/thumbnail for image cards regardless of asset age; the\nfallback keeps that uniform until a back-fill job populates\npreview_uri for legacy assets.",
+        "description": "Serve a derived local preview or the DAM cover; never substitute original bytes.",
         "operationId": "get_thumbnail_api_v1_assets__asset_id__thumbnail_get",
         "parameters": [
           {
@@ -2877,6 +2917,47 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/optimize-prompt": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Optimize Prompt",
+        "operationId": "optimize_prompt_api_v1_ai_optimize_prompt_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromptOptimizeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptOptimizeResponse"
+                }
               }
             }
           },
@@ -14930,6 +15011,63 @@
         }
       }
     },
+    "/api/v1/dam-proxy/upload-tasks/{task_id}/policy": {
+      "post": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Renew Upload Policy",
+        "operationId": "renew_upload_policy_api_v1_dam_proxy_upload_tasks__task_id__policy_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dam-proxy/upload-tasks/{task_id}/confirm": {
       "post": {
         "tags": [
@@ -16053,6 +16191,58 @@
         }
       }
     },
+    "/api/v1/dam-proxy/media/{media_id}/preview": {
+      "get": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Preview Media",
+        "operationId": "preview_media_api_v1_dam_proxy_media__media_id__preview_get",
+        "parameters": [
+          {
+            "name": "media_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Media Id"
+            }
+          },
+          {
+            "name": "representation",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(thumbnail|original)$",
+              "default": "thumbnail",
+              "title": "Representation"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dam-proxy/media/{media_id}/download": {
       "get": {
         "tags": [
@@ -16299,9 +16489,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "additionalProperties": true,
-                "title": "Body"
+                "$ref": "#/components/schemas/DamReviewCommand"
               }
             }
           }
@@ -16818,6 +17006,73 @@
           }
         }
       },
+      "patch": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Patch Video",
+        "operationId": "patch_video_api_v1_dam_proxy_videos__video_id__patch",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Video Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "tags": [
           "dam-proxy"
@@ -16869,6 +17124,47 @@
         }
       }
     },
+    "/api/v1/dam-proxy/videos/{video_id}/preview": {
+      "get": {
+        "tags": [
+          "dam-proxy"
+        ],
+        "summary": "Preview Video",
+        "operationId": "preview_video_api_v1_dam_proxy_videos__video_id__preview_get",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Video Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dam-proxy/videos/{video_id}/download": {
       "get": {
         "tags": [
@@ -16904,45 +17200,6 @@
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
                 }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/health": {
-      "get": {
-        "tags": [
-          "health"
-        ],
-        "summary": "Health Check",
-        "operationId": "health_check_health_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          }
-        }
-      }
-    },
-    "/health/oransim": {
-      "get": {
-        "tags": [
-          "health"
-        ],
-        "summary": "Oransim Health",
-        "description": "Super-admin operational diagnostic for the Oransim runtime.",
-        "operationId": "oransim_health_health_oransim_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
               }
             }
           }
@@ -17812,7 +18069,6 @@
             "type": "string",
             "enum": [
               "available",
-              "fallback",
               "unavailable"
             ],
             "title": "Preview Availability",
@@ -21651,6 +21907,40 @@
             ],
             "title": "Reviewed At"
           },
+          "uploaded_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uploaded By"
+          },
+          "uploader_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uploader Name"
+          },
+          "reviewer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer Name"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -22127,6 +22417,12 @@
             "title": "Folder Name",
             "default": ""
           },
+          "relative_path": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Relative Path",
+            "default": ""
+          },
           "file_type": {
             "type": "string",
             "enum": [
@@ -22467,6 +22763,42 @@
         ],
         "title": "DamReviewCallbackResponse"
       },
+      "DamReviewCommand": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "reject"
+            ],
+            "title": "Action"
+          },
+          "expected_task_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Task Version"
+          },
+          "reject_reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Reject Reason",
+            "default": ""
+          },
+          "review_comment": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Review Comment",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "expected_task_version"
+        ],
+        "title": "DamReviewCommand"
+      },
       "DamReviewSubmitRequest": {
         "properties": {
           "target_type": {
@@ -22695,6 +23027,7 @@
           },
           "file_size": {
             "type": "integer",
+            "maximum": 524288000.0,
             "minimum": 0.0,
             "title": "File Size",
             "default": 0
@@ -29442,6 +29775,34 @@
         "type": "object",
         "title": "PredictionVsActualSummary"
       },
+      "PromptOptimizeRequest": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 5000,
+            "minLength": 1,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "PromptOptimizeRequest"
+      },
+      "PromptOptimizeResponse": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "PromptOptimizeResponse"
+      },
       "ProviderAuthorizationCreate": {
         "properties": {
           "provider_kind": {
@@ -34309,6 +34670,18 @@
             "minLength": 1,
             "title": "New Text",
             "description": "Replacement text for the section."
+          },
+          "media_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Id"
           }
         },
         "type": "object",

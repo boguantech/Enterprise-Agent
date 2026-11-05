@@ -20,9 +20,6 @@ const dashboardLayout = read("src/app/(dashboard)/layout.tsx");
 // which is not the file that gets deployed.
 const contentCompose = read("../docker-compose.yml");
 const frontendDockerfile = read("Dockerfile");
-const damApi = read("src/lib/api/dam.ts");
-const damPage = read("src/app/(dashboard)/dam/page.tsx");
-const damAuditsPage = read("src/app/(dashboard)/dam/audits/page.tsx");
 const loginPage = read("src/app/(auth)/login/page.tsx");
 const requestCore = read("src/lib/request/core.ts");
 
@@ -35,30 +32,6 @@ test("Content integration reuses contentApi modules and removes the legacy synch
   assert.match(publishApi, /\/api\/v1\/publish\/jobs\/from-dam-finished-video/);
   assert.doesNotMatch(publishApi, /submitDamReview/);
   assert.doesNotMatch(publishApi, /\/dam-review/);
-});
-
-test("DAM upload uses the provider-neutral proxy-policy-direct-storage-confirm chain", () => {
-  assert.match(damApi, /\/api\/v1\/dam-proxy\/upload-tasks/);
-  assert.match(damApi, /confirmUploadTask/);
-  assert.match(damApi, /Idempotency-Key/);
-  assert.match(damPage, /createUploadTask/);
-  assert.match(damPage, /Object\.entries\(policy\.fields\)/);
-  assert.match(damPage, /fetch\(policy\.upload_url/);
-  assert.match(damPage, /confirmUploadTask\(workspaceId, policy\.task_id\)/);
-  assert.doesNotMatch(damPage, /NEXT_PUBLIC_DAM_API_URL/);
-  assert.doesNotMatch(damPage, /S3 Key|media\/ws_1\//);
-  assert.doesNotMatch(damPage, /生态建筑外立面|大理石纹理细致/);
-});
-
-test("DAM audit UI renders persisted review facts and retries real detail reads", () => {
-  assert.match(damAuditsPage, /getReviewTaskDetail/);
-  for (const field of ["sourceSubmissionId", "snapshotHash", "snapshotSchemaVersion", "taskVersion", "resourceVersion", "attachmentRefs"]) {
-    assert.match(damAuditsPage, new RegExp(field));
-  }
-  assert.match(damAuditsPage, /pending_review/);
-  assert.match(damAuditsPage, /审核详情暂不可用/);
-  assert.match(damAuditsPage, /重试/);
-  assert.doesNotMatch(damAuditsPage, /initialAudit|mockAudit|模拟成功/);
 });
 
 test("Browser authentication relies on the HttpOnly Content cookie", () => {

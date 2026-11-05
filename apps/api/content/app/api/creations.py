@@ -507,7 +507,7 @@ async def update_section(
     await ensure_creation_access(db, request, creation_id)
     svc = CreationService(db)
     creation = await svc.update_section_text(
-        creation_id, section_id, data.new_text,
+        creation_id, section_id, data.new_text, data.media_id,
     )
     await db.commit()
     await db.refresh(creation)

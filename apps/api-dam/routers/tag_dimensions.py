@@ -115,7 +115,10 @@ async def patch_tag_dimension(workspace_id: uuid.UUID, dimension_id: uuid.UUID, 
 
 
 @router.delete("/{dimension_id}", status_code=204, dependencies=[Depends(require_content_hmac_actor("dam_admin"))])
-async def delete_tag_dimension(workspace_id: uuid.UUID, dimension_id: uuid.UUID, db: Annotated[AsyncSession, Depends(get_db)]):
+async def delete_tag_dimension(workspace_id: uuid.UUID, dimension_id: uuid.UUID, request: Request, db: Annotated[AsyncSession, Depends(get_db)]):
+    if getattr(request.state, "replay_response", None) is not None:
+        from fastapi import Response
+        return Response(status_code=204)
     dimension = (await db.execute(select(TagDimension).where(TagDimension.id == dimension_id, TagDimension.workspace_id == workspace_id))).scalar_one_or_none()
     if dimension is None:
         raise HTTPException(404, "Tag dimension not found")
@@ -129,6 +132,7 @@ async def delete_tag_dimension(workspace_id: uuid.UUID, dimension_id: uuid.UUID,
         # caller can resolve it by detaching the tag first.
         await db.rollback()
         raise HTTPException(409, "TAG_DIMENSION_IN_USE") from exc
+    store_safe_response(request, status_code=204, response={})
 
 
 @router.post("/{dimension_id}/options", response_model=dict, status_code=201, dependencies=[Depends(require_content_hmac_actor("dam_editor"))])
@@ -167,7 +171,10 @@ async def patch_tag_option(workspace_id: uuid.UUID, dimension_id: uuid.UUID, opt
 
 
 @router.delete("/{dimension_id}/options/{option_id}", status_code=204, dependencies=[Depends(require_content_hmac_actor("dam_editor"))])
-async def delete_tag_option(workspace_id: uuid.UUID, dimension_id: uuid.UUID, option_id: uuid.UUID, db: Annotated[AsyncSession, Depends(get_db)]):
+async def delete_tag_option(workspace_id: uuid.UUID, dimension_id: uuid.UUID, option_id: uuid.UUID, request: Request, db: Annotated[AsyncSession, Depends(get_db)]):
+    if getattr(request.state, "replay_response", None) is not None:
+        from fastapi import Response
+        return Response(status_code=204)
     option = (await db.execute(select(TagOption).join(TagDimension).where(TagOption.id == option_id, TagOption.dimension_id == dimension_id, TagDimension.workspace_id == workspace_id))).scalar_one_or_none()
     if option is None:
         raise HTTPException(404, "Tag option not found")
@@ -183,3 +190,4 @@ async def delete_tag_option(workspace_id: uuid.UUID, dimension_id: uuid.UUID, op
         # intended constraint, not a bug in the schema.
         await db.rollback()
         raise HTTPException(409, "TAG_OPTION_IN_USE") from exc
+    store_safe_response(request, status_code=204, response={})

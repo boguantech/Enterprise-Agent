@@ -53,6 +53,24 @@ def _knowledge_scope_rule(language: str) -> str:
     )
 
 
+def _image_placement_rule(language: str, count: int) -> str:
+    """Tell the model where the numbered reference images belong in the body."""
+    if language.startswith("en"):
+        return (
+            f"\n\n## Reference images\n"
+            f"The user attached {count} reference image(s), numbered 图1 to 图{count}, each with a description. "
+            f"Place each image exactly once by writing [[IMG:n]] on its own line at the point in the body where it "
+            f"best supports the surrounding text. Use only numbers that were provided, keep every marker, and do not "
+            f"describe the marker itself."
+        )
+    return (
+        f"\n\n## 配图\n"
+        f"用户提供了 {count} 张配图，编号为图1到图{count}，每张都附有画面描述。"
+        f"请在正文中最能支撑上下文的位置，各用单独一行的 [[IMG:n]] 插入一次。"
+        f"只能使用已提供的编号，标记必须原样保留，不要解释标记本身。"
+    )
+
+
 def _creative_scope_rule(language: str) -> str:
     """Resolve style defaults against the current brief without changing facts or schema."""
     if language.startswith("en"):
@@ -160,6 +178,103 @@ def _build_user_message(
         parts.append(asset_text)
 
     return "\n".join(parts)
+
+
+async def _load_layout_image_bytes(session, asset) -> bytes:
+    """Read a selected image from Content storage or from its DAM source."""
+    from app.api.assets import get_storage
+
+    storage = get_storage()
+    if getattr(asset, "storage_uri", None):
+        try:
+            return await storage.get_file(asset.storage_uri)
+        except Exception:
+            return b""
+    source = asset.metadata_json.get("source") if isinstance(getattr(asset, "metadata_json", None), dict) else None
+    media_id = source.get("id") if isinstance(source, dict) else None
+    if getattr(asset, "source_domain", None) != "dam" or not media_id:
+        return b""
+    from uuid import UUID
+
+    import httpx
+    from sqlalchemy import select
+
+    from app.adapters.dam_contract import get_dam_contract_client
+    from app.application.dam_identity_service import dam_binding_resolver
+    from app.models.offer import Offer
+    from app.models.user import User
+
+    offer = await session.get(Offer, asset.scope_id) if getattr(asset, "scope_type", None) == "offer" else None
+    workspace_id = getattr(offer, "workspace_id", None) or (asset.scope_id if getattr(asset, "scope_type", None) == "workspace" else None)
+    if workspace_id is None:
+        return b""
+    user = (await session.execute(select(User).where(User.workspace_id == workspace_id).limit(1))).scalar_one_or_none()
+    if user is None:
+        return b""
+    binding = await dam_binding_resolver.resolve(session, local_user_id=user.id, local_workspace_id=workspace_id)
+    access = await get_dam_contract_client().get_media_download(binding=binding, media_id=UUID(str(media_id)), audience="server")
+    async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
+        response = await client.get(access.url)
+    return response.content if response.status_code == 200 else b""
+
+
+async def _describe_layout_image(session, asset) -> str:
+    """Describe one selected image so the writer can place it."""
+    import base64
+
+    from app.adapters.ai import StubAIAdapter, get_ai_adapter
+
+    raw = await _load_layout_image_bytes(session, asset)
+    if not raw:
+        return ""
+    adapter = await get_ai_adapter(session, scene_key="asset_tagging", model_type="vision_llm")
+    if isinstance(adapter, StubAIAdapter) or not hasattr(adapter, "_chat_vision"):
+        return ""
+    data_url = "data:image/jpeg;base64," + base64.b64encode(raw).decode()
+    try:
+        described = await adapter._chat_vision(
+            "你是图片说明助手",
+            "用一两句中文描述这张图片的主体、场景和可见文字，只描述看得见的内容。",
+            data_url,
+            temperature=0.2,
+        )
+    except Exception:
+        return ""
+    return str(described or "").strip()
+
+
+async def _prepare_layout_images(session, request, offer_id):
+    """Resolve selected images into a prompt block and persisted figure list."""
+    from uuid import UUID
+
+    from app.models.asset import Asset
+
+    figures = []
+    lines = []
+    for raw_id in list(request.layout_image_ids or [])[:6]:
+        try:
+            asset_id = UUID(str(raw_id))
+        except (TypeError, ValueError):
+            continue
+        asset = await session.get(Asset, asset_id)
+        if asset is None or getattr(asset, "asset_type", None) != "image":
+            continue
+        if getattr(asset, "scope_type", None) == "offer" and asset.scope_id != offer_id:
+            continue
+        description = await _describe_layout_image(session, asset)
+        if not description:
+            description = getattr(asset, "title", None) or getattr(asset, "file_name", None) or "图片"
+        number = len(figures) + 1
+        figures.append({
+            "n": number,
+            "asset_id": str(asset.id),
+            "description": description,
+            "title": getattr(asset, "title", None) or getattr(asset, "file_name", None) or "",
+        })
+        lines.append(f"图{number}：{description}")
+    if not figures:
+        return "", []
+    return "\n".join(["配图（按编号引用）：", *lines, "在正文对应位置用单独一行 [[IMG:n]] 引用。"]), figures
 
 
 def _coerce_positive_int(value, default: int | None = None) -> int | None:
@@ -799,11 +914,15 @@ class ScriptWriterService:
 
         system_prompt += _knowledge_scope_rule(request.language)
         system_prompt += _creative_scope_rule(request.language)
+        layout_block, _layout_figures = await _prepare_layout_images(self.session, request, request.offer_id)
+        if layout_block:
+            user_message = user_message + "\n\n" + layout_block
         return self.ai, system_prompt, user_message, len(knowledge_items), platform, structure
 
     async def generate(self, request: ScriptWriterRequest) -> dict:
         """Non-streaming generation. Returns {"script": str, "knowledge_count": int, "structured_content": dict|None}."""
         adapter, system_prompt, user_message, knowledge_count, platform, structure = await self._prepare(request)
+        _layout_block, layout_figures = await _prepare_layout_images(self.session, request, request.offer_id)
 
         if not isinstance(adapter, OpenAICompatibleAdapter):
             return {"script": "[Stub] No LLM configured.", "knowledge_count": knowledge_count, "structured_content": None}
@@ -832,6 +951,9 @@ class ScriptWriterService:
             result = await adapter._chat(system_prompt, user_message, temperature=0.8)
             _, clean_text = _extract_thinking(result)
 
+        if layout_figures:
+            structured_content = dict(structured_content or {})
+            structured_content["figures"] = layout_figures
         creation_id = None
         if request.save_creation and clean_text.strip():
             creation_id = await self._save_creation(request, clean_text, structured_content)
@@ -1056,6 +1178,7 @@ class ScriptWriterService:
         """Yield SSE events: thinking, thinking_done, token, done."""
         t0 = time.monotonic()
         adapter, system_prompt, user_message, knowledge_count, platform, structure = await self._prepare(request)
+        _layout_block, layout_figures = await _prepare_layout_images(self.session, request, request.offer_id)
 
         # Non-streaming fallback for StubAIAdapter
         if not isinstance(adapter, OpenAICompatibleAdapter):
@@ -1165,6 +1288,9 @@ class ScriptWriterService:
                 structured_content = _parse_markdown_to_structured_content(clean_text, platform)
                 clean_text = _structured_content_to_plain_text_with_metadata(structured_content)
 
+        if layout_figures:
+            structured_content = dict(structured_content or {})
+            structured_content["figures"] = layout_figures
         creation_id = None
         if request.save_creation and clean_text.strip():
             creation_id = await self._save_creation(request, clean_text, structured_content)

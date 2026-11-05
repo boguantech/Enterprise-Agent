@@ -2555,7 +2555,8 @@ async def upload_asset_from_url(
     from app.schemas.asset import AssetResponse, AssetUploadMeta
     from app.domain.enums import AssetType, ScopeType
 
-    MAX_BYTES = 50 * 1024 * 1024  # 50 MB
+    from app.application.asset_service import ASSET_UPLOAD_MAX_BYTES
+    MAX_BYTES = ASSET_UPLOAD_MAX_BYTES
 
     try:
         async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:

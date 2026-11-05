@@ -215,19 +215,15 @@ async def patch_local_proposal(
     if not is_owner_or_operator_or_admin(proposal.created_by, current_user.id, dam_role):
         raise HTTPException(status_code=403, detail="No permission to modify this proposal")
 
-    changed = False
-    if body.title is not None:
-        proposal.title = body.title
-        changed = True
-    if body.summary is not None:
-        proposal.summary = body.summary
-        changed = True
-
-    task = (await db.execute(select(ReviewTask).where(ReviewTask.target_id == proposal.id, ReviewTask.workspace_id == workspace_id, ReviewTask.target_type == "proposal", ReviewTask.source_domain == "dam").order_by(ReviewTask.updated_at.desc()))).scalars().first()
+    task = (await db.execute(select(ReviewTask).where(ReviewTask.target_id == proposal.id, ReviewTask.workspace_id == workspace_id, ReviewTask.target_type == "proposal", ReviewTask.source_domain == "dam").order_by(ReviewTask.updated_at.desc()).with_for_update())).scalars().first()
     if task is None:
         task = ReviewTask(workspace_id=workspace_id, target_type="proposal", target_id=proposal.id, source_domain="dam", created_by=proposal.created_by)
         db.add(task)
-    if changed:
+    if body.title is not None or body.summary is not None:
+        if body.title is not None:
+            proposal.title = body.title
+        if body.summary is not None:
+            proposal.summary = body.summary
         proposal.status = "pending_review"
         task.status = "pending_review"
         task.display_title = proposal.title

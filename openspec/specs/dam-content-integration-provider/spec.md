@@ -88,11 +88,15 @@ For a DAM-local Script, `approved`, `rejected` and `archived` SHALL be written o
 
 ### Requirement: DAM media remains the binary and metadata authority
 
-DAM SHALL reuse `MediaFile`, `MediaTag` and one provider-neutral object-storage adapter for D-03 through D-05, expose Workspace-scoped stable media projections, and return only short-lived access URLs. Local verification SHALL use a real MinIO S3-compatible service; production SHALL select the provider by configuration without changing domain or router code. Provider-specific callbacks, signing extensions and media-processing features SHALL remain inside the adapter and SHALL NOT become domain fields or fake success paths.
+DAM SHALL reuse `MediaFile`, `MediaTag` and one provider-neutral object-storage adapter for D-03 through D-05, expose Workspace-scoped stable media projections including `folder_name` and `relative_path`, and return only short-lived access URLs. D-05 SHALL distinguish a derived thumbnail representation from an explicitly requested original representation; list surfaces use the thumbnail and an opened image may request the original. Local verification SHALL use a real MinIO S3-compatible service; production SHALL select the provider by configuration without changing domain or router code. Provider-specific callbacks, signing extensions and media-processing features SHALL remain inside the adapter and SHALL NOT become domain fields or fake success paths.
 
 #### Scenario: Media source changes
 - **WHEN** media availability, deletion or source tags change
 - **THEN** the change is represented by the DAM lifecycle fact and can be reconciled by stable pagination and update cursors
+
+#### Scenario: Nested media paths remain navigable
+- **WHEN** a media file has a folder root and a nested `relative_path`
+- **THEN** D-03 exposes both values, folder summaries project every real prefix, and D-05 thumbnail/original selection remains explicit
 
 ### Requirement: DAM stores one explicit source relation
 

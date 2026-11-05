@@ -7,7 +7,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from config import settings
@@ -18,7 +18,7 @@ from models.media_file import MediaFile
 from models.upload_task import FolderDownloadTask
 from integrations.contract import contract_ok, contract_page
 from schemas.media import FolderDownloadLinkResponse, FolderDownloadTaskResponse, FolderSummaryResponse
-from schemas.upload_task import normalize_folder_name
+from schemas.upload_task import normalize_folder_name, normalize_relative_upload_path
 
 router = APIRouter(prefix="/media/folders", tags=["folders"])
 
@@ -33,7 +33,7 @@ async def list_folders(
 ):
     """返回真实素材文件夹摘要，按 Workspace 隔离并支持稳定分页。"""
     result = await db.execute(
-        select(MediaFile.folder_name, MediaFile.file_size).where(
+        select(MediaFile.folder_name, MediaFile.relative_path, MediaFile.file_size).where(
             MediaFile.workspace_id == workspace_id,
             MediaFile.folder_name != "",
             MediaFile.storage_key != "",
@@ -41,13 +41,8 @@ async def list_folders(
         )
     )
     summaries: dict[str, list[int]] = {}
-    for folder_name, file_size in result.all():
-        name = normalize_folder_name(folder_name)
-        if not name:
-            continue
-        segments = name.split("/")
-        for depth in range(1, len(segments) + 1):
-            path = "/".join(segments[:depth])
+    for folder_name, relative_path, file_size in result.all():
+        for path in _folder_prefixes(folder_name, relative_path):
             if prefix and path != prefix and not path.startswith(prefix.rstrip("/") + "/"):
                 continue
             bucket = summaries.setdefault(path, [0, 0])
@@ -63,6 +58,42 @@ async def list_folders(
     return contract_page(data, total, page, page_size)
 
 
+def _folder_prefixes(folder_name: str, relative_path: str) -> list[str]:
+    """Return every real directory containing a media file."""
+    root = normalize_folder_name(folder_name)
+    if not root:
+        return []
+    relative = normalize_relative_upload_path(relative_path)
+    relative_dir = relative.rsplit("/", 1)[0] if "/" in relative else ""
+    combined = "/".join(part for part in (root, relative_dir) if part)
+    segments = combined.split("/")
+    return ["/".join(segments[:depth]) for depth in range(1, len(segments) + 1)]
+
+
+def _folder_media_conditions(folder_name: str):
+    """Match files stored directly in or below a folder prefix."""
+    folder_name = normalize_folder_name(folder_name)
+    if not folder_name:
+        return MediaFile.folder_name == ""
+    segments = folder_name.split("/")
+    if len(segments) == 1:
+        return MediaFile.folder_name == folder_name
+    conditions = [
+        MediaFile.folder_name == folder_name,
+        MediaFile.folder_name.like(f"{folder_name}/%"),
+    ]
+    for depth in range(1, len(segments)):
+        ancestor = "/".join(segments[:depth])
+        descendant = "/".join(segments[depth:])
+        conditions.append(
+            and_(
+                MediaFile.folder_name == ancestor,
+                MediaFile.relative_path.like(f"{descendant}/%"),
+            )
+        )
+    return or_(*conditions)
+
+
 async def _count_folder_size(
     db: AsyncSession, workspace_id: uuid.UUID, folder_name: str
 ) -> tuple[int, int]:
@@ -71,8 +102,9 @@ async def _count_folder_size(
     result = await db.execute(
         select(func.count(), func.sum(MediaFile.file_size)).where(
             MediaFile.workspace_id == workspace_id,
-            MediaFile.folder_name == folder_name,
+            _folder_media_conditions(folder_name),
             MediaFile.storage_key != "",
+            MediaFile.availability != "deleted",
         )
     )
     row = result.one()

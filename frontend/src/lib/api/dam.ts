@@ -1,4 +1,5 @@
 import { damApi } from "@/lib/request/dam";
+import { isAxiosError } from "axios";
 
 export interface DamScript {
   id?: string;
@@ -10,6 +11,8 @@ export interface DamScript {
   created_by: string;
   created_at: string;
   updated_at: string;
+  reject_reason?: string;
+  review_comment?: string;
   metadata?: {
     shooting_date?: string;
     review_status?: "review" | "approved" | "rejected";
@@ -25,6 +28,7 @@ export interface DamMedia {
   title: string;
   original_filename: string;
   folder_name: string;
+  relative_path: string;
   file_type: string;
   file_size: number;
   mime_type: string;
@@ -76,6 +80,9 @@ export interface DamReviewTask {
   target_id: string;
   status: "pending_review" | "approved" | "rejected";
   reviewer_id?: string;
+  submitted_by_name?: string | null;
+  reviewer_name?: string | null;
+  source_script_submission_id?: string | null;
   review_comment?: string;
   reject_reason?: string;
   workspace_id: string;
@@ -84,6 +91,7 @@ export interface DamReviewTask {
   snapshot_hash?: string;
   snapshot_schema_version?: string | null;
   snapshot_json?: Record<string, unknown>;
+  body?: string | null;
   attachment_refs?: Array<{
     ref_type?: string;
     ref_id?: string;
@@ -94,7 +102,7 @@ export interface DamReviewTask {
     checksum?: string;
     availability?: string;
   }>;
-  task_version?: number;
+  task_version: number;
   resource_version?: number;
   reviewed_at?: string | null;
   created_at: string;
@@ -117,6 +125,9 @@ export interface DamVideo {
   resource_version: number;
   workspace_id: string;
   reviewed_at?: string | null;
+  uploaded_by?: string | null;
+  uploader_name?: string | null;
+  reviewer_name?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -129,6 +140,15 @@ export interface DamUploadTaskPolicy {
   upload_url: string;
   fields: Record<string, string>;
 }
+
+export interface DamUploadSession {
+  key: string;
+  workspaceId: string;
+  policy?: DamUploadTaskPolicy;
+  stored: boolean;
+}
+
+export const DAM_UPLOAD_MAX_BYTES = 500 * 1024 * 1024;
 
 /**
  * 上传任务的单对象投影（`GET upload-tasks/{id}` → `DamUploadTaskDetailProjection`）。
@@ -201,6 +221,7 @@ export const damService = {
     title?: string;
     note?: string;
     folder_name?: string;
+    relative_path?: string;
     script_ids?: string[];
   }, idempotencyKey = crypto.randomUUID()): Promise<DamUploadTaskPolicy> {
     const { workspace_id, ...body } = metadata;
@@ -228,6 +249,13 @@ export const damService = {
   async getUploadTask(workspaceId: string, taskId: string): Promise<DamUploadTaskDetail> {
     const response = await damApi.get(`/api/v1/dam-proxy/upload-tasks/${taskId}`, { params: { workspace_id: workspaceId } });
     return response.data.data as DamUploadTaskDetail;
+  },
+
+  async renewUploadPolicy(workspaceId: string, taskId: string): Promise<DamUploadTaskPolicy> {
+    const response = await damApi.post(`/api/v1/dam-proxy/upload-tasks/${taskId}/policy`, {}, {
+      params: { workspace_id: workspaceId }, headers: { "Idempotency-Key": crypto.randomUUID() },
+    });
+    return response.data.data;
   },
 
   // ========== Scripts (C-03/C-04 接口) ==========
@@ -438,6 +466,11 @@ export const damService = {
     return response.data.data.script_submission_ids;
   },
 
+  async getMediaPreviewUrl(workspaceId: string, mediaId: string, representation: "thumbnail" | "original" = "thumbnail"): Promise<string> {
+    const response = await damApi.get(`/api/v1/dam-proxy/media/${mediaId}/preview`, { params: { workspace_id: workspaceId, representation } });
+    return response.data.data.url;
+  },
+
   async getMediaDownloadUrl(workspaceId: string, mediaId: string): Promise<string> {
     const response = await damApi.get(`/api/v1/dam-proxy/media/${mediaId}/download`, { params: { workspace_id: workspaceId } });
     return response.data.data.url;
@@ -478,47 +511,39 @@ export const damService = {
   }): Promise<PaginatedResponse<DamReviewTask>> {
     const { workspace_id, status, ...query } = params;
     const response = await damApi.get(`/api/v1/dam-proxy/review-tasks`, { params: { ...query, workspace_id, review_status: status } });
-    const payload = response.data as { data?: Array<DamReviewTask & { review_task_id?: string }>; items?: Array<DamReviewTask & { review_task_id?: string }>; total?: number; page?: number; page_size?: number };
-    const data = (payload.data || payload.items || []).map((task) => ({
+    const payload = response.data as { data: Array<DamReviewTask & { review_task_id: string }>; total: number; page?: number; page_size?: number };
+    const data = payload.data.map((task) => ({
       ...task,
-      id: task.id || task.review_task_id || "",
-      target_id: task.target_id || task.source_submission_id || "",
-      target_type: task.target_type || "script",
+      id: task.review_task_id,
     }));
-    return { data, total: payload.total || 0, page: payload.page, page_size: payload.page_size };
+    return { data, total: payload.total, page: payload.page, page_size: payload.page_size };
   },
 
   async getReviewTaskDetail(workspaceId: string, taskId: string): Promise<DamReviewTask> {
     const response = await damApi.get(`/api/v1/dam-proxy/review-tasks/${taskId}`, { params: { workspace_id: workspaceId } });
-    const payload = response.data as { data?: DamReviewTask & { review_task_id?: string } };
-    const task = (payload.data || {}) as DamReviewTask & { review_task_id?: string };
+    const payload = response.data as { data: DamReviewTask & { review_task_id: string } };
+    const task = payload.data;
     return {
       ...task,
-      id: task.id || task.review_task_id || taskId,
-      target_id: task.target_id || task.source_submission_id || "",
-      target_type: task.target_type || "script",
-      workspace_id: task.workspace_id || workspaceId,
-      status: task.status || "pending_review",
-      created_at: task.created_at || new Date(0).toISOString(),
-      updated_at: task.updated_at || task.created_at || new Date(0).toISOString(),
+      id: task.review_task_id,
     };
   },
 
   /**
    * 审核通过
    */
-  async approveReviewTask(workspaceId: string, taskId: string, comment?: string): Promise<void> {
-    await damApi.post(`/api/v1/dam-proxy/review-tasks/${taskId}/review`, {
-      action: "approve", review_comment: comment,
+  async approveReviewTask(workspaceId: string, task: Pick<DamReviewTask, "id" | "task_version">, comment = "审核通过"): Promise<void> {
+    await damApi.post(`/api/v1/dam-proxy/review-tasks/${task.id}/review`, {
+      action: "approve", expected_task_version: task.task_version, review_comment: comment,
     }, { params: { workspace_id: workspaceId } });
   },
 
   /**
    * 审核驳回
    */
-  async rejectReviewTask(workspaceId: string, taskId: string, reason: string): Promise<void> {
-    await damApi.post(`/api/v1/dam-proxy/review-tasks/${taskId}/review`, {
-      action: "reject", reject_reason: reason,
+  async rejectReviewTask(workspaceId: string, task: Pick<DamReviewTask, "id" | "task_version">, reason: string): Promise<void> {
+    await damApi.post(`/api/v1/dam-proxy/review-tasks/${task.id}/review`, {
+      action: "reject", expected_task_version: task.task_version, reject_reason: reason,
     }, { params: { workspace_id: workspaceId } });
   },
 
@@ -550,6 +575,19 @@ export const damService = {
   async getVideoDownloadUrl(workspaceId: string, videoId: string): Promise<string> {
     const response = await damApi.get(`/api/v1/dam-proxy/videos/${videoId}/download`, { params: { workspace_id: workspaceId } });
     return response.data.data.url;
+  },
+
+  async getVideoPreviewUrl(workspaceId: string, videoId: string): Promise<string> {
+    const response = await damApi.get(`/api/v1/dam-proxy/videos/${videoId}/preview`, { params: { workspace_id: workspaceId } });
+    return response.data.data.url;
+  },
+
+  async updateVideo(workspaceId: string, videoId: string, body: { title?: string }): Promise<DamVideo> {
+    const response = await damApi.patch(`/api/v1/dam-proxy/videos/${videoId}`, body, {
+      params: { workspace_id: workspaceId },
+      headers: { "Idempotency-Key": `dam-video-update:${videoId}:${crypto.randomUUID()}` },
+    });
+    return response.data.data as DamVideo;
   },
 
   // ========== Folder Download Tasks (文件夹异步打包下载) ==========
@@ -584,3 +622,51 @@ export const damService = {
     });
   },
 };
+
+/** One task owns create/store/confirm, including retries after a lost response. */
+export async function uploadDamFile(
+  session: DamUploadSession,
+  file: File,
+  metadata: Pick<Parameters<typeof damService.createUploadTask>[0], "resource_type" | "title" | "script_ids" | "folder_name" | "relative_path">,
+) {
+  if (file.size > DAM_UPLOAD_MAX_BYTES) throw new Error("文件超过单文件 500 MiB 上限。");
+  if (session.policy) {
+    const task = await damService.getUploadTask(session.workspaceId, session.policy.task_id);
+    if (task.status === "ready") return;
+    if (task.status !== "pending") throw new Error(`上传任务状态为 ${task.status}，请重新选择文件。`);
+    if (!session.stored && session.policy.expire_at && Date.parse(session.policy.expire_at) <= Date.now()) {
+      session.policy = await damService.renewUploadPolicy(session.workspaceId, session.policy.task_id);
+    }
+  } else {
+    session.policy = await damService.createUploadTask({
+      ...metadata, workspace_id: session.workspaceId, filename: file.name,
+      file_size: file.size, content_type: file.type,
+    }, session.key);
+  }
+  if (!session.stored) {
+    const form = new FormData();
+    Object.entries(session.policy.fields).forEach(([key, value]) => form.append(key, value));
+    form.append("file", file);
+    const response = await fetch(session.policy.upload_url, { method: "POST", body: form });
+    if (!response.ok) {
+      if (response.status === 413) throw new Error("文件超过上传通道限制（413），请联系管理员核对 500 MiB 文件与 520 MiB 请求上限。");
+      if (response.status === 403) {
+        const detail = await response.text();
+        if (/ExpiredToken|RequestExpired|Policy (?:has )?expired/i.test(detail)) {
+          session.policy.expire_at = new Date(0).toISOString();
+          throw new Error("上传授权已过期，请重试当前任务以刷新授权。");
+        }
+        throw new Error("对象存储拒绝上传（403），请检查上传权限。");
+      }
+      throw new Error(`对象上传失败（${response.status}），请重试当前任务。`);
+    }
+    session.stored = true;
+  }
+  try {
+    await damService.confirmUploadTask(session.workspaceId, session.policy.task_id);
+  } catch (error) {
+    if (!isAxiosError(error) || error.response || !["ECONNABORTED", "ETIMEDOUT", "ERR_NETWORK"].includes(error.code ?? "")) throw error;
+    const task = await damService.getUploadTask(session.workspaceId, session.policy.task_id);
+    if (task.status !== "ready") throw error;
+  }
+}

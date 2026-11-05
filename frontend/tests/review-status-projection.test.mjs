@@ -40,8 +40,8 @@ test('delivered content awaiting an approval remains under review', () => {
 
 test('DAM pending query excludes approved history before page totals are computed', async () => {
   const tasks = [
-    { id: 'stub-pending', status: 'pending_review', target_type: 'script' },
-    { id: 'stub-approved', status: 'approved', target_type: 'script' },
+    { review_task_id: 'stub-pending', status: 'pending_review', target_type: 'script' },
+    { review_task_id: 'stub-approved', status: 'approved', target_type: 'script' },
   ];
   const damApi = axios.create({ adapter: async (config) => {
     const query = new URL(damApi.getUri(config), 'https://stub.invalid').searchParams;
@@ -77,10 +77,12 @@ test('DAM detail reread removes a concurrently approved task from pending work',
   let selected, pending = [item];
   const context = vm.createContext({
     workspaceId: 'stub-workspace',
+    statusFilter: 'pending_review',
     damService: { getReviewTaskDetail: async () => ({ status: 'approved' }) },
     setSelectedAudit: (value) => { selected = typeof value === 'function' ? value(selected) : value; },
     setAudits: (value) => { pending = value(pending); },
     setShowRejectForm() {},
+    setVideoPreview() {},
     triggerToast() { assert.fail('No error toast expected'); }, console,
   });
   vm.runInContext(code, context);
@@ -88,4 +90,32 @@ test('DAM detail reread removes a concurrently approved task from pending work',
   await vm.runInContext('handleSelectAudit(item)', context);
   assert.equal(selected.status, 'approved');
   assert.equal(pending.length, 0);
+});
+
+test('DAM detail reread keeps an approved history row visible in the approved tab', async () => {
+  const auditSource = readFileSync(new URL('../src/app/(dashboard)/dam/audits/page.tsx', import.meta.url), 'utf8');
+  const auditAst = ts.createSourceFile('audits.tsx', auditSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let handler;
+  function visit(node) {
+    if (ts.isVariableDeclaration(node) && node.name.getText(auditAst) === 'handleSelectAudit') handler = node;
+    ts.forEachChild(node, visit);
+  }
+  visit(auditAst);
+  const code = ts.transpileModule(`const ${handler.getText(auditAst)};`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  const item = { id: 'stub-approved', status: 'approved', details: {} };
+  let pending = [item];
+  const context = vm.createContext({
+    workspaceId: 'stub-workspace',
+    statusFilter: 'approved',
+    damService: { getReviewTaskDetail: async () => ({ status: 'approved' }) },
+    setSelectedAudit() {},
+    setAudits: (value) => { pending = value(pending); },
+    setShowRejectForm() {},
+    setVideoPreview() {},
+    triggerToast() { assert.fail('No error toast expected'); }, console,
+  });
+  vm.runInContext(code, context);
+  context.item = item;
+  await vm.runInContext('handleSelectAudit(item)', context);
+  assert.equal(pending.length, 1);
 });

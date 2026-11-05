@@ -75,6 +75,7 @@ export interface ScriptWriterRequest {
   save_creation?: boolean;
   source_app?: string;
   topic_plan_id?: string | null;
+  layout_image_ids?: string[];
 }
 
 export interface ScriptWriterBatchRequest extends ScriptWriterRequest {
@@ -225,7 +226,10 @@ export const appsApi = {
     model_override?: string | null;
   }) =>
     contentApi
-      .post<ScriptSuggestTopicResponse>("/api/v1/apps/script-writer/suggest-topic", payload)
+      // Topic suggestions wait on the same real LLM path used by the three
+      // studio surfaces; keep the shared 15s default for ordinary APIs while
+      // allowing the existing synchronous suggestion request to finish.
+      .post<ScriptSuggestTopicResponse>("/api/v1/apps/script-writer/suggest-topic", payload, { timeout: 90_000 })
       .then(unwrapData),
 
   streamScriptWriter: (

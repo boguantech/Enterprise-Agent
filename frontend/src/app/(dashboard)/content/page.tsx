@@ -39,11 +39,11 @@ type CreationBusinessStatus = "草稿" | "待审批" | "审批驳回" | "待发�
 const PAGE_SIZE = 10;
 
 const contentTypeConfig: Record<string, { label: string; icon: React.ReactNode; color: string; studio: string }> = {
-  article: { label: "图文", icon: <Pen className="w-3 h-3" />, color: "bg-blue-50 text-blue-700 border-blue-100", studio: "/content/article" },
-  script: { label: "脚本", icon: <FileText className="w-3 h-3" />, color: "bg-purple-50 text-purple-700 border-purple-100", studio: "/content/script" },
-  topic: { label: "选题", icon: <Lightbulb className="w-3 h-3" />, color: "bg-amber-50 text-amber-700 border-amber-100", studio: "/content/topic" },
+  article: { label: "图文", icon: <Pen className="w-3 h-3" />, color: "bg-blue-50 text-blue-700 border-blue-100", studio: "/content/studio?step=2" },
+  script: { label: "脚本", icon: <FileText className="w-3 h-3" />, color: "bg-purple-50 text-purple-700 border-purple-100", studio: "/content/studio?step=3" },
+  topic: { label: "选题", icon: <Lightbulb className="w-3 h-3" />, color: "bg-amber-50 text-amber-700 border-amber-100", studio: "/content/studio?step=1" },
   image: { label: "图片", icon: <ImageIcon className="w-3 h-3" />, color: "bg-pink-50 text-pink-700 border-pink-100", studio: "/content/image" },
-  video: { label: "视频脚本", icon: <FileText className="w-3 h-3" />, color: "bg-slate-50 text-slate-500 border-slate-200", studio: "/content/script" },
+  video: { label: "视频脚本", icon: <FileText className="w-3 h-3" />, color: "bg-slate-50 text-slate-500 border-slate-200", studio: "/content/studio?step=3" },
 };
 
 const statusConfig: Record<string, { label: string; color: string }> = {
@@ -1017,11 +1017,11 @@ export default function CreationsPage() {
             <RefreshCw className="h-4 w-4" />
             刷新
           </button>
-          <Link href="/content/article" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900">
+          <Link href="/content/studio?step=2" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900">
             <Pen className="h-4 w-4" />
             写图文
           </Link>
-          <Link href="/content/script" className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700">
+          <Link href="/content/studio?step=3" className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700">
             <FileText className="h-4 w-4" />
             写脚本
           </Link>
@@ -1085,7 +1085,7 @@ export default function CreationsPage() {
                   <p className="mt-0.5 text-xs text-slate-400">共 {totalCreations} 条创作{hasFilters ? "（已筛选）" : ""}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Link href="/content/topic" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-blue-500 hover:text-blue-600">
+                  <Link href="/content/studio?step=1" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-blue-500 hover:text-blue-600">
                     <Lightbulb className="h-3.5 w-3.5" />
                     选题工坊
                   </Link>
@@ -1108,15 +1108,15 @@ export default function CreationsPage() {
                   <p className="mb-6 text-xs text-slate-400">{hasFilters ? "尝试调整筛选条件" : "选择商品后使用创作工作室开始生产内容"}</p>
                   {!hasFilters && (
                     <div className="flex flex-wrap justify-center gap-2">
-                      <Link href="/content/script" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:border-blue-500 hover:text-blue-600">
+                      <Link href="/content/studio?step=3" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:border-blue-500 hover:text-blue-600">
                         <FileText className="h-4 w-4" />
                         写脚本
                       </Link>
-                      <Link href="/content/article" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:border-blue-500 hover:text-blue-600">
+                      <Link href="/content/studio?step=2" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:border-blue-500 hover:text-blue-600">
                         <Pen className="h-4 w-4" />
                         写图文内容
                       </Link>
-                      <Link href="/content/topic" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:border-blue-500 hover:text-blue-600">
+                      <Link href="/content/studio?step=1" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:border-blue-500 hover:text-blue-600">
                         <Lightbulb className="h-4 w-4" />
                         生成选题
                       </Link>

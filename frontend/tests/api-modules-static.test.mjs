@@ -27,9 +27,7 @@ const requiredApiFiles = [
 
 const jsonApiFiles = requiredApiFiles.filter((file) => file !== "types.ts");
 const pageFiles = [
-  "frontend/src/app/(dashboard)/content/topic/page.tsx",
-  "frontend/src/app/(dashboard)/content/script/page.tsx",
-  "frontend/src/app/(dashboard)/content/article/page.tsx",
+  "frontend/src/app/(dashboard)/content/studio/page.tsx",
   "frontend/src/app/(dashboard)/content/image/page.tsx",
 ];
 
@@ -85,6 +83,7 @@ test("script topic suggestion helper carries optional channel and background con
   assert.match(appsSource, /external_context_text\?: string \| null/, "suggest-topic payload should allow supplemental background text");
   assert.match(appsSource, /external_context_url\?: string \| null/, "suggest-topic payload should allow supplemental background URL");
   assert.match(appsSource, /\/api\/v1\/apps\/script-writer\/suggest-topic/, "suggest-topic helper should keep the existing endpoint");
+  assert.match(appsSource, /suggest-topic[\s\S]*timeout:\s*90_000/, "suggest-topic should allow the real LLM response window");
   assert.doesNotMatch(appsSource, /suggest-topic\/stream|suggestTopicStream/, "suggest-topic must not introduce a parallel stream endpoint");
 });
 

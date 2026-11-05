@@ -9,7 +9,7 @@ import boto3
 from botocore.client import Config as BotoConfig
 from botocore.exceptions import ClientError
 
-from config import settings
+from config import settings, MAX_UPLOAD_BYTES
 from integrations.contract import redact_log_value
 
 logger = logging.getLogger(__name__)
@@ -61,13 +61,13 @@ def _client(public: bool = False):
     )
 
 
-def get_oss_presign_post(storage_key: str, expire_seconds: int = 300, max_size_mb: int = 500) -> dict:
+def get_oss_presign_post(storage_key: str, expire_seconds: int = 300) -> dict:
     try:
         # The browser must receive a host-reachable URL; server-side HEAD/read
         # operations use the internal Compose endpoint separately.
         result = _client(public=True).generate_presigned_post(
             Bucket=_bucket_name(), Key=storage_key,
-            Conditions=[["content-length-range", 0, max_size_mb * 1024 * 1024], ["eq", "$key", storage_key]],
+            Conditions=[["content-length-range", 0, MAX_UPLOAD_BYTES], ["eq", "$key", storage_key]],
             ExpiresIn=expire_seconds,
         )
         return {"upload_url": result["url"], "fields": result["fields"]}
@@ -92,13 +92,22 @@ def head_object(storage_key: str) -> dict | None:
         raise _provider_error(exc) from exc
 
 
-def get_preview_url(storage_key: str, expire_seconds: int = 3600, process: str | None = None) -> str | None:
+def put_object_bytes(storage_key: str, content: bytes, content_type: str) -> dict:
+    if not _enabled():
+        raise RuntimeError("STORAGE_PROVIDER_UNAVAILABLE")
+    try:
+        result = _client().put_object(Bucket=_bucket_name(), Key=storage_key, Body=content, ContentType=content_type)
+    except Exception as exc:
+        raise _provider_error(exc) from exc
+    etag = str(result.get("ETag", "")).strip('"')
+    return {"content_length": len(content), "content_type": content_type, "etag": etag, "checksum": f"etag:{etag}" if etag else ""}
+
+
+def get_preview_url(storage_key: str, expire_seconds: int = 3600, *, public: bool = True) -> str | None:
     try:
         if not _enabled():
             return None
-        if process:
-            logger.info("provider-neutral storage does not guarantee media processing; serving original object")
-        return _client(public=True).generate_presigned_url("get_object", Params={"Bucket": _bucket_name(), "Key": storage_key}, ExpiresIn=expire_seconds)
+        return _client(public=public).generate_presigned_url("get_object", Params={"Bucket": _bucket_name(), "Key": storage_key}, ExpiresIn=expire_seconds)
     except Exception as exc:
         raise _provider_error(exc) from exc
 

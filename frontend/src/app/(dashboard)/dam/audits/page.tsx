@@ -1,30 +1,29 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   FileCheck,
   CheckCircle,
   XCircle,
   FileText,
-  User,
   Clock,
   ChevronRight,
   Download,
   Info,
-  Sparkles,
   AlertCircle,
 } from "lucide-react";
 import { damService } from "@/lib/api/dam";
 import { getApiErrorMessage } from "@/lib/api/http";
 import { openDamDownload, resolveDamDownloadUrl } from "@/lib/dam-download";
 import { useGeneralStore } from "@/lib/store";
+import { MarkdownMessage } from "@/components/markdown-message";
 
 interface AuditItem {
   id: string;
   title: string;
   submittedAt: string;
   type: "script" | "proposal" | "media" | "finished_video";
-  summary: string;
+  body: string;
   details: {
     fileName?: string;
     fileSize?: string | number;
@@ -32,24 +31,29 @@ interface AuditItem {
   target_id: string;
   target_type: string;
   status: "pending_review" | "approved" | "rejected";
-  sourceDomain?: string;
-  sourceSubmissionId?: string;
-  snapshotHash?: string;
-  snapshotSchemaVersion?: string;
-  taskVersion?: number;
-  resourceVersion?: number;
+  taskVersion: number;
+  submittedByName?: string | null;
+  reviewerName?: string | null;
+  reviewedAt?: string | null;
+  rejectReason?: string | null;
+  sourceScriptId?: string | null;
   attachmentRefs?: Array<{ filename?: string; role?: string; size?: number; availability?: string }>;
 }
 
 export default function AuditsPage() {
   const [activeTab, setActiveTab] = useState<"script" | "proposal" | "media" | "finished_video">("script");
+  const [statusFilter, setStatusFilter] = useState<"pending_review" | "approved" | "rejected">("pending_review");
   const [audits, setAudits] = useState<AuditItem[]>([]);
+  const [scripts, setScripts] = useState<Array<{ id: string; title: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedAudit, setSelectedAudit] = useState<AuditItem | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [showRejectForm, setShowRejectForm] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const reviewLock = useRef(false);
+  const [videoPreview, setVideoPreview] = useState<{ id: string; url: string | null; reason: string | null } | null>(null);
 
   const workspaceId = useGeneralStore((state) => state.currentWorkspace?.id || "");
 
@@ -58,19 +62,20 @@ export default function AuditsPage() {
     try {
       setLoading(true);
       setError(null);
-      const response = await damService.getReviewTasks({
+      const [response, scriptResponse] = await Promise.all([damService.getReviewTasks({
         workspace_id: workspaceId,
-        status: "pending_review",
+        status: statusFilter,
         page: 1,
         page_size: 100,
-      });
+      }), damService.getApprovedScripts(workspaceId)]);
+      setScripts(scriptResponse.data.map(script => ({ id: script.publishing_job_id || script.id || "", title: script.title })));
 
       const transformed: AuditItem[] = response.data.map((task) => ({
         id: task.id,
         title: task.title || task.display_title || `${task.target_type} - ${task.target_id}`,
         submittedAt: new Date(task.created_at).toLocaleString("zh-CN"),
         type: task.target_type as AuditItem["type"],
-        summary: task.summary || task.display_summary || `待审核的 ${task.target_type}`,
+        body: task.summary || task.display_summary || "",
         details: {
           fileName: task.attachment_refs?.[0]?.filename,
           fileSize: task.attachment_refs?.[0]?.size,
@@ -78,12 +83,12 @@ export default function AuditsPage() {
         target_id: task.target_id,
         target_type: task.target_type,
         status: task.status,
-        sourceDomain: task.source_domain,
-        sourceSubmissionId: task.source_submission_id || undefined,
-        snapshotHash: task.snapshot_hash,
-        snapshotSchemaVersion: task.snapshot_schema_version || undefined,
         taskVersion: task.task_version,
-        resourceVersion: task.resource_version,
+        submittedByName: task.submitted_by_name,
+        reviewerName: task.reviewer_name,
+        reviewedAt: task.reviewed_at,
+        rejectReason: task.reject_reason,
+        sourceScriptId: task.source_script_submission_id,
         attachmentRefs: task.attachment_refs,
       }));
 
@@ -94,7 +99,7 @@ export default function AuditsPage() {
     } finally {
       setLoading(false);
     }
-  }, [workspaceId]);
+  }, [statusFilter, workspaceId]);
 
   // 加载审核任务
   useEffect(() => {
@@ -104,20 +109,32 @@ export default function AuditsPage() {
   const handleSelectAudit = async (item: AuditItem) => {
     setSelectedAudit(item);
     setShowRejectForm(false);
+    setVideoPreview(item.type === "finished_video" ? { id: item.target_id, url: null, reason: null } : null);
+    if (item.type === "finished_video") {
+      try {
+        const url = await damService.getVideoPreviewUrl(workspaceId, item.target_id);
+        setVideoPreview((current) => (current?.id === item.target_id ? { id: item.target_id, url, reason: null } : current));
+      } catch (error) {
+        const reason = getApiErrorMessage(error, "该成片的在线预览地址暂不可用。");
+        setVideoPreview((current) => (current?.id === item.target_id ? { id: item.target_id, url: null, reason } : current));
+      }
+    }
     try {
       const detail = await damService.getReviewTaskDetail(workspaceId, item.id);
-      if (detail.status !== "pending_review") setAudits((current) => current.filter((audit) => audit.id !== item.id));
+      if (statusFilter === "pending_review" && detail.status !== "pending_review") {
+        setAudits((current) => current.filter((audit) => audit.id !== item.id));
+      }
       setSelectedAudit((current) => current?.id === item.id ? {
         ...current,
         status: detail.status,
         title: detail.display_title || current.title,
-        summary: detail.display_summary || current.summary,
-        sourceDomain: detail.source_domain || current.sourceDomain,
-        sourceSubmissionId: detail.source_submission_id || current.sourceSubmissionId,
-        snapshotHash: detail.snapshot_hash || current.snapshotHash,
-        snapshotSchemaVersion: detail.snapshot_schema_version || current.snapshotSchemaVersion,
+        body: typeof detail.snapshot_json?.body === "string" ? detail.snapshot_json.body : detail.body ?? detail.display_summary ?? "",
         taskVersion: detail.task_version || current.taskVersion,
-        resourceVersion: detail.resource_version || current.resourceVersion,
+        submittedByName: detail.submitted_by_name,
+        reviewerName: detail.reviewer_name,
+        reviewedAt: detail.reviewed_at,
+        rejectReason: detail.reject_reason,
+        sourceScriptId: detail.source_script_submission_id,
         attachmentRefs: detail.attachment_refs || current.attachmentRefs,
         details: {
           ...current.details,
@@ -154,23 +171,35 @@ export default function AuditsPage() {
   };
 
   const handleApprove = async (id: string) => {
+    if (!selectedAudit || selectedAudit.id !== id) return;
+    if (reviewLock.current) return;
+    reviewLock.current = true;
+    setReviewBusy(true);
     try {
-      await damService.approveReviewTask(workspaceId, id, "审核通过");
-      setAudits(audits.filter((a) => a.id !== id));
+      await damService.approveReviewTask(workspaceId, { id, task_version: selectedAudit.taskVersion }, "审核通过");
+      await loadAudits();
       setSelectedAudit(null);
       triggerToast("已通过审核！回执已异步派发至业务模块。");
     } catch (err) {
       console.error("Failed to approve:", err);
-      triggerToast("审核通过失败，请重试");
+      triggerToast(getApiErrorMessage(err, "审核通过失败，请刷新当前状态后重试。"));
+      await loadAudits();
+      setSelectedAudit(null);
+    } finally {
+      reviewLock.current = false;
+      setReviewBusy(false);
     }
   };
 
   const handleRejectSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedAudit) return;
+    if (reviewLock.current) return;
+    reviewLock.current = true;
+    setReviewBusy(true);
 
     try {
-      await damService.rejectReviewTask(workspaceId, selectedAudit.id, rejectReason);
+      await damService.rejectReviewTask(workspaceId, { id: selectedAudit.id, task_version: selectedAudit.taskVersion }, rejectReason);
       setAudits(audits.filter((a) => a.id !== selectedAudit.id));
       setSelectedAudit(null);
       setShowRejectForm(false);
@@ -178,11 +207,16 @@ export default function AuditsPage() {
       triggerToast("审核已被驳回，已通知提交人修改。");
     } catch (err) {
       console.error("Failed to reject:", err);
-      triggerToast("驳回失败，请重试");
+      triggerToast(getApiErrorMessage(err, "驳回失败，请刷新当前状态后重试。"));
+      await loadAudits();
+      setSelectedAudit(null);
+    } finally {
+      reviewLock.current = false;
+      setReviewBusy(false);
     }
   };
 
-  const filteredItems = audits.filter((a) => a.type === activeTab);
+  const filteredItems = audits.filter((audit) => audit.type === activeTab && audit.status === statusFilter);
 
   return (
     <div className="space-y-6">
@@ -211,13 +245,32 @@ export default function AuditsPage() {
         </p>
       </div>
 
+      <div className="flex gap-2">
+        {([
+          ["pending_review", "待审核"],
+          ["approved", "已通过"],
+          ["rejected", "已驳回"],
+        ] as const).map(([status, label]) => (
+          <button
+            key={status}
+            type="button"
+            onClick={() => { setStatusFilter(status); setSelectedAudit(null); }}
+            className={`rounded-lg border px-3 py-1.5 text-sm font-semibold ${
+              statusFilter === status ? "border-blue-600 bg-blue-50 text-blue-700" : "border-slate-200 bg-white text-slate-600"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       {/* Tabs */}
       <div className="flex border-b border-slate-200 gap-4">
         {[
-          { id: "script", name: "待审核脚本", count: audits.filter(a => a.type === "script").length },
-          { id: "proposal", name: "待审核方案", count: audits.filter(a => a.type === "proposal").length },
-          { id: "media", name: "待审核素材", count: audits.filter(a => a.type === "media").length },
-          { id: "finished_video", name: "待审核成片", count: audits.filter(a => a.type === "finished_video").length },
+          { id: "script", name: "脚本", count: audits.filter(a => a.type === "script").length },
+          { id: "proposal", name: "方案", count: audits.filter(a => a.type === "proposal").length },
+          { id: "media", name: "素材", count: audits.filter(a => a.type === "media").length },
+          { id: "finished_video", name: "成片", count: audits.filter(a => a.type === "finished_video").length },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -254,7 +307,9 @@ export default function AuditsPage() {
               </div>
             </div>
           ) : filteredItems.length === 0 ? (
-            <div className="p-12 text-center text-slate-400 text-sm">暂无等待审核的项目</div>
+            <div className="p-12 text-center text-slate-400 text-sm">
+              {statusFilter === "pending_review" ? "暂无等待审核的项目" : "暂无已通过的项目"}
+            </div>
           ) : (
             filteredItems.map((item) => (
               <div
@@ -298,7 +353,7 @@ export default function AuditsPage() {
                           : "素材审批"}
                   </div>
                   <h2 className="text-base font-bold text-slate-800">{selectedAudit.title}</h2>
-                  <p className="text-xs text-slate-400 mt-2">{selectedAudit.summary}</p>
+                  <div className="mt-2 text-sm text-slate-700"><MarkdownMessage content={selectedAudit.body || "暂无正文。"} /></div>
                   <div className="mt-3 inline-flex rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-700">
                     {selectedAudit.status === "pending_review" ? "等待审核" : selectedAudit.status === "approved" ? "审核通过" : "已驳回"}
                   </div>
@@ -307,13 +362,13 @@ export default function AuditsPage() {
                 {/* Details rendering based on type */}
                 <div className="text-xs space-y-4">
                   <div className="grid grid-cols-2 gap-3 rounded-lg border border-blue-100 bg-blue-50/50 p-3">
-                    <div><span className="text-slate-400 block">来源域</span><span className="font-semibold text-slate-700">{selectedAudit.sourceDomain || "未返回"}</span></div>
-                    <div><span className="text-slate-400 block">任务版本</span><span className="font-semibold text-slate-700">v{selectedAudit.taskVersion || 1}</span></div>
-                    <div className="col-span-2"><span className="text-slate-400 block">来源提交</span><span className="font-mono text-[10px] text-slate-700 break-all">{selectedAudit.sourceSubmissionId || selectedAudit.target_id}</span></div>
-                    <div className="col-span-2"><span className="text-slate-400 block">快照哈希</span><span className="font-mono text-[10px] text-slate-700 break-all">{selectedAudit.snapshotHash || "未返回"}</span></div>
-                    <div><span className="text-slate-400 block">快照版本</span><span className="font-semibold text-slate-700">{selectedAudit.snapshotSchemaVersion || "未返回"}</span></div>
-                    <div><span className="text-slate-400 block">资源版本</span><span className="font-semibold text-slate-700">v{selectedAudit.resourceVersion || 1}</span></div>
+                    <div><span className="text-slate-400 block">提交人</span><span className="font-semibold text-slate-700">{selectedAudit.submittedByName || "未返回"}</span></div>
+                    <div><span className="text-slate-400 block">提交时间</span><span className="font-semibold text-slate-700">{selectedAudit.submittedAt}</span></div>
+                    {selectedAudit.type === "finished_video" && <div className="col-span-2"><span className="text-slate-400 block">关联脚本</span><span className="font-semibold text-slate-700">{scripts.find(script => script.id === selectedAudit.sourceScriptId)?.title || "未返回"}</span></div>}
+                    <div><span className="text-slate-400 block">审核人</span><span className="font-semibold text-slate-700">{selectedAudit.reviewerName || "未返回"}</span></div>
+                    <div><span className="text-slate-400 block">审核时间</span><span className="font-semibold text-slate-700">{selectedAudit.reviewedAt ? new Date(selectedAudit.reviewedAt).toLocaleString("zh-CN") : "未审核"}</span></div>
                   </div>
+                  {selectedAudit.status === "rejected" && <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-800"><span className="font-semibold">驳回理由：</span>{selectedAudit.rejectReason || "未返回"}</div>}
                   {selectedAudit.type === "proposal" && (
                     <div className="space-y-3">
                       <h4 className="font-bold text-slate-700">策划方案详情</h4>
@@ -325,6 +380,27 @@ export default function AuditsPage() {
                             <span className="text-[10px] text-slate-400">({selectedAudit.details.fileSize})</span>
                           </div>
                         </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {selectedAudit.type === "finished_video" && (
+                    <div className="space-y-3">
+                      <h4 className="font-bold text-slate-700">在线预览</h4>
+                      <div className="aspect-video overflow-hidden rounded-lg bg-black">
+                        {videoPreview?.id === selectedAudit.target_id && videoPreview.url ? (
+                          <video
+                            src={videoPreview.url}
+                            controls
+                            playsInline
+                            preload="metadata"
+                            className="h-full w-full object-contain"
+                          />
+                        ) : (
+                          <p className="flex h-full items-center justify-center px-3 text-center text-[11px] text-slate-300">
+                            {videoPreview?.reason || "正在获取该成片的在线预览地址…"}
+                          </p>
+                        )}
                       </div>
                     </div>
                   )}
@@ -357,6 +433,7 @@ export default function AuditsPage() {
                   <div className="flex gap-3">
                     <button
                       onClick={() => setShowRejectForm(true)}
+                      disabled={reviewBusy}
                       className="flex-1 py-2 border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <XCircle className="w-4 h-4" />
@@ -364,6 +441,7 @@ export default function AuditsPage() {
                     </button>
                     <button
                       onClick={() => handleApprove(selectedAudit.id)}
+                      disabled={reviewBusy}
                       className="flex-1 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <CheckCircle className="w-4 h-4" />
@@ -396,6 +474,7 @@ export default function AuditsPage() {
                       </button>
                       <button
                         type="submit"
+                        disabled={reviewBusy}
                         className="px-4 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold"
                       >
                         确认驳回

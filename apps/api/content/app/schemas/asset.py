@@ -104,7 +104,7 @@ class AssetResponse(BaseModel):
     source_domain: str | None = None
     source_resource_id: str | None = None
     availability: Literal["available", "unavailable", "deleted"] = "unavailable"
-    preview_availability: Literal["available", "fallback", "unavailable"] = "unavailable"
+    preview_availability: Literal["available", "unavailable"] = "unavailable"
     created_at: datetime
     updated_at: datetime
 

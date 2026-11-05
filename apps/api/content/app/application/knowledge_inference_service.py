@@ -233,28 +233,16 @@ class KnowledgeInferenceService:
 
         for kt in _KNOWLEDGE_TYPES:
             for item in raw.get(kt) or []:
-                if not isinstance(item, dict):
-                    continue
-                title = (item.get("title") or "").strip()
-                if not title:
-                    continue  # malformed — skip
-
-                confidence = item.get("confidence")
-                try:
-                    confidence = float(confidence) if confidence is not None else None
-                except (TypeError, ValueError):
-                    confidence = None
-
                 rows.append({
                     "scope_type": "offer",
                     "scope_id": offer_id,
                     "knowledge_type": kt,
-                    "title": title,
-                    "content_raw": item.get("content_raw") or "",
+                    "title": item["title"],
+                    "content_raw": item["content_raw"],
                     "source_type": "ai_inferred",
                     "source_ref": source_ref,
                     "language": lang,
-                    "confidence": confidence,
+                    "confidence": item["confidence"],
                 })
                 by_type[kt] = by_type.get(kt, 0) + 1
 

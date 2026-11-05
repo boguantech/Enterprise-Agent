@@ -943,12 +943,13 @@ class DamContractClient:
         *,
         binding: DamActorBinding,
         task_id: uuid.UUID,
+        expected_task_version: int,
         action: str,
         reject_reason: str = "",
         review_comment: str = "",
         actor_id: uuid.UUID | None = None,
     ) -> DamReviewTaskProjection:
-        body: dict[str, Any] = {"action": action, "reject_reason": reject_reason, "review_comment": review_comment}
+        body: dict[str, Any] = {"action": action, "expected_task_version": expected_task_version, "reject_reason": reject_reason, "review_comment": review_comment}
         if actor_id is not None:
             body["actor_id"] = str(actor_id)
         response = await self._request(
@@ -957,7 +958,7 @@ class DamContractClient:
             query=None, body=body,
             response_model=DamSingleResponse[DamReviewTaskProjection],
             workspace_hash=_workspace_hash(binding.dam_workspace_id),
-            idempotency_key=f"dam-review:{task_id}:{action}:{binding.dam_actor_id}",
+            idempotency_key=f"dam-review:{task_id}:{expected_task_version}:{action}:{binding.dam_actor_id}",
         )
         return response.data
 
@@ -1040,6 +1041,25 @@ class DamContractClient:
         )
         return response.data
 
+    async def get_media_preview(
+        self,
+        *,
+        binding: DamActorBinding,
+        media_id: uuid.UUID,
+        audience: str = "browser",
+        representation: str = "thumbnail",
+    ) -> DamShortLivedAccess:
+        response = await self._request(
+            operation="D-05.preview",
+            method="GET",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/media/{media_id}/preview",
+            query={"actor_id": str(binding.dam_actor_id), "audience": audience, "representation": representation},
+            body=None,
+            response_model=DamSingleResponse[DamShortLivedAccess],
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+        )
+        return response.data
+
     async def delete_media(
         self,
         *,
@@ -1089,6 +1109,43 @@ class DamContractClient:
             query={"actor_id": str(binding.dam_actor_id)},
             body=None,
             response_model=DamSingleResponse[DamFinishedVideoProjection],
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+        )
+        return response.data
+
+    async def update_video(
+        self,
+        *,
+        binding: DamActorBinding,
+        video_id: uuid.UUID,
+        body: Mapping[str, Any],
+        idempotency_key: str,
+    ) -> DamFinishedVideoProjection:
+        response = await self._request(
+            operation="D-07.update",
+            method="PATCH",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/videos/{video_id}",
+            query={"actor_id": str(binding.dam_actor_id)},
+            body=body,
+            response_model=DamSingleResponse[DamFinishedVideoProjection],
+            workspace_hash=_workspace_hash(binding.dam_workspace_id),
+            idempotency_key=idempotency_key,
+        )
+        return response.data
+
+    async def get_video_preview(
+        self,
+        *,
+        binding: DamActorBinding,
+        video_id: uuid.UUID,
+    ) -> DamShortLivedAccess:
+        response = await self._request(
+            operation="D-08.preview",
+            method="GET",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/videos/{video_id}/preview",
+            query={"actor_id": str(binding.dam_actor_id)},
+            body=None,
+            response_model=DamSingleResponse[DamShortLivedAccess],
             workspace_hash=_workspace_hash(binding.dam_workspace_id),
         )
         return response.data
@@ -1404,6 +1461,7 @@ class DamContractClient:
         self, *, binding: DamActorBinding, request: DamUploadTaskCreate, idempotency_key: str
     ) -> DamUploadTaskCreateProjection:
         request = request.model_copy(update={"actor_id": binding.dam_actor_id})
+        source_bytes = request.source_bytes
         response = await self._request(
             operation="upload.create", method="POST",
             path=f"/api/v1/dam/{binding.dam_workspace_id}/upload-tasks",
@@ -1412,6 +1470,13 @@ class DamContractClient:
             workspace_hash=_workspace_hash(binding.dam_workspace_id),
             idempotency_key=idempotency_key,
         )
+        if source_bytes is not None:
+            # The browser form is the normal way bytes arrive. A server-side
+            # return already holds them, so they land on the same object the
+            # task was created for and the normal confirm verifies them.
+            from app.adapters.dam_object_store import put_returned_object
+
+            put_returned_object(response.data.storage_key, source_bytes, request.content_type)
         return response.data
 
     async def confirm_upload_task(
@@ -1437,6 +1502,15 @@ class DamContractClient:
             response_model=DamSingleResponse[DamUploadTaskDetailProjection],
             workspace_hash=_workspace_hash(binding.dam_workspace_id),
         )
+        return response.data
+
+    async def renew_upload_policy(self, *, binding: DamActorBinding, task_id: uuid.UUID,
+        idempotency_key: str) -> DamUploadTaskCreateProjection:
+        response = await self._request(operation="upload.policy", method="POST",
+            path=f"/api/v1/dam/{binding.dam_workspace_id}/upload-tasks/{task_id}/policy",
+            query={"actor_id": str(binding.dam_actor_id)}, body={},
+            response_model=DamSingleResponse[DamUploadTaskCreateProjection],
+            workspace_hash=_workspace_hash(binding.dam_workspace_id), idempotency_key=idempotency_key)
         return response.data
 
 
